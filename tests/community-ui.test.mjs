@@ -58,6 +58,9 @@ test('the client covers messaging, realtime, friends, files, AI and notification
   assert.match(js, /onlyIfAuto: true/);
   assert.match(js, /channels\/\$\{enc\(ch\.id\)\}\/design/);
   assert.match(js, /vc-design-brand-badge/);
+  assert.ok(js.includes('function threadHtml(id, replies, design = null)'), 'thread replies use the channel design');
+  assert.ok(js.includes('syncMention = initVioraMention'), 'the composer keeps the @Viora bubble');
+  assert.ok(js.includes("'@Viora ' + text"), 'snippet buttons add the @Viora mention');
   assert.doesNotMatch(js, /localStorage\.setItem\(['"]viora_(?:messages|community|chat)/);
 });
 
@@ -87,6 +90,23 @@ test('the stylesheet follows the app theme and is responsive', async () => {
   assert.match(css, /vc-design-loading/);
   assert.match(css, /vc-pinned-card/);
   assert.match(css, /max-height:700px/);
+  assert.match(css, /\.vc-chat\.vc-designed\{[^}]*--vc-text:#ede2ff/);
+  assert.match(css, /\.vc-chat\.vc-designed\{[^}]*color:var\(--vc-text\)/);
+  assert.match(css, /\.vc-chat\.vc-designed\{[^}]*background:var\(--vc-bg\)/);
+  assert.match(css, /\.vc-preview-chat\{--vc-text:#ede2ff;--vc-muted:#b9a9d6;--vc-faint:#9a8bb4;color:var\(--vc-text\)/);
+  assert.match(css, /\.vc-design-mode\{[^}]*background:var\(--vc-panel-2\)/);
+});
+
+test('designed channel text is readable on its dark surface', () => {
+  const lin = c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  const lum = hex => {
+    const n = hex.replace('#', '');
+    const [r, g, b] = [0, 2, 4].map(i => lin(parseInt(n.slice(i, i + 2), 16) / 255));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  assert.ok(ratio('#ede2ff', '#0e0a16') >= 4.5, 'channel text needs 4.5:1 contrast');
+  assert.ok(ratio('#b9a9d6', '#0e0a16') >= 4.5, 'muted channel text needs 4.5:1 contrast');
 });
 
 test('community banners use a 2048 by 768 image', async () => {

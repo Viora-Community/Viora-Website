@@ -87,14 +87,14 @@ function renderChat() {
   if (state.view.type === 'dm' && !currentDM()) { state.view = { type: 'home' }; return renderView(); }
   const c = currentCommunity(), ch = currentChannel(), dm = currentDM();
   if (ch) return renderDesignedChannel(c, ch);
-  const name = ch ? '#' + ch.name : dm?.name || 'Conversation';
-  const sub = ch ? (c?.name || '') + (ch.type === 'private' ? ' · private' : ch.type === 'announcement' ? ' · announcements' : '') : dm ? (dm.type === 'group' ? dm.members.length + ' people' : 'Direct message') : '';
-  const headAvatar = ch ? `<span class="vc-avatar" style="border-radius:11px;background:var(--vc-raised);color:var(--vc-accent-2);font-size:12px">${ic(ch.type === 'private' ? 'lock' : ch.type === 'announcement' ? 'megaphone' : 'hash')}</span>` : avatar({ name: dm?.name || '', avatar: dm?.avatar }, 'sm');
+  const name = dm?.name || 'Conversation';
+  const sub = dm ? (dm.type === 'group' ? dm.members.length + ' people' : 'Direct message') : '';
+  const headAvatar = avatar({ name: dm?.name || '', avatar: dm?.avatar }, 'sm');
   const banner = c?.bannerUrl ? `<div class="vc-chat-banner"><img src="${esc(c.bannerUrl)}" alt=""></div>` : '';
   view.innerHTML = `<div class="vc-chat">${banner}
     <div class="vc-chat-head">${headAvatar}<div class="vc-row-copy"><b>${esc(name)}</b><small>${esc(sub)}</small></div>
       <span class="vc-chip purple" title="Viora Flash reads a message only when you address it">${ic('bot')} Viora Flash</span>
-      <div class="vc-chat-tools">${ch && canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('user')}</button></div>
+      <div class="vc-chat-tools"><button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('user')}</button></div>
     </div>
     <div class="vc-chat-scroll" id="chat-scroll"><div class="vc-load-old" id="load-old" hidden><button type="button" class="vc-btn sm ghost" data-act="load-old">Load older messages</button></div><div id="chat-msgs"></div><div class="vc-typing" id="typing-line"></div><div id="ai-live"></div></div>
     ${composerHtml(null, dm, null)}
@@ -858,7 +858,7 @@ async function doAction(act, el, event) {
     case 'profile': return openProfile(id);
     case 'join-community': return joinCommunity(id, el.dataset.visibility || 'public');
     case 'leave-community': return leaveCommunity();
-    case 'snippet': { const input = $('#composer-input'); if (input) { input.value = el.dataset.text || ''; input.focus(); autoGrow(input); renderComposerExtras(); } return; }
+    case 'snippet': { const input = $('#composer-input'); if (input) { const text = el.dataset.text || ''; input.value = /^@/.test(text) ? text : '@Viora ' + text; input.focus(); autoGrow(input); renderComposerExtras(); } return; }
     case 'reminder-help': { const c = state.communities.find(x => x.channels.length); if (c) { openCommunity(c.id); setTimeout(() => { const input = $('#composer-input'); if (input) { input.value = '@Viora Remind me tomorrow to '; input.focus(); autoGrow(input); renderComposerExtras(); } }, 350); } else toast('Create a community first, then ask Viora for a reminder.'); return; }
     case 'attach': { const input = $('#file-input'); if (input) input.click(); return; }
     case 'emoji-input': { const input = $('#composer-input'); if (input) { const at = input.selectionStart || input.value.length; input.value = input.value.slice(0, at) + '💜' + input.value.slice(at); input.focus(); renderComposerExtras(); } return; }
