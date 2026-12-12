@@ -43,6 +43,83 @@ export const preferenceDimension = text => (PREF_DIMENSIONS.find(([, re]) => re.
 
 /* Two memories with the same words are one fact, however often the person said it. */
 const signature = text => [...new Set(tokens(text).map(stem))].sort().join(' ');
+const normText = value => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+const when = memory => { const n = typeof memory?.at === 'number' ? memory.at : Date.parse(memory?.at || ''); return Number.isFinite(n) ? n : 0; };
+
+/** What kind of memory this is, for the panel's filters. Project scope wins over the text. */
+export function memoryKind(memory) {
+  const t = String(memory?.t || '');
+  if (!t) return 'fact';
+  if (memory?.pid) return 'project';
+  if (/^Context:/i.test(t)) return 'context';
+  if (preferenceDimension(t)) return 'preference';
+  return 'fact';
+}
+
+/** Standing preferences apply everywhere; other details stay inside a project. */
+export const memoryScope = (text, pid = null) => memoryKind({ t: text }) === 'preference' ? null : (pid || null);
+
+/** Add one memory, or update the existing fact or the older preference it corrects. Never mutates the input. */
+export function upsertMemory(memories, item, { max = 500 } = {}) {
+  const list = Array.isArray(memories) ? memories.filter(m => m && typeof m.t === 'string' && m.t.trim()) : [];
+  const t = normText(item?.t);
+  if (!t) return { list, item: null, added: false, changed: false };
+  const pid = item.pid || null, at = when(item), auto = item.auto === true, pinned = item.pinned === true;
+  const same = list.find(m => normText(m.t).toLowerCase() === t.toLowerCase() && (m.pid || null) === pid);
+  if (same) {
+    const flagsChanged = (auto && same.auto !== true) || (pinned && same.pinned !== true);
+    if (same.t.trim().toLowerCase() === t.toLowerCase() && !flagsChanged) return { list, item: same, added: false, changed: false };
+    const next = { ...same, t, at: at || same.at || 0, auto: same.auto === true || auto, pinned: same.pinned === true || pinned };
+    return { list: list.map(m => m === same ? next : m), item: next, added: false, changed: true };
+  }
+  const dim = /^Context:/i.test(t) ? '' : preferenceDimension(t);
+  const older = dim ? list.find(m => (m.pid || null) === pid && preferenceDimension(m.t) === dim) : null;
+  if (older) {
+    const next = { ...older, t, at: at || older.at || 0, auto: older.auto === true || auto, pinned: older.pinned === true || pinned };
+    return { list: list.map(m => m === older ? next : m), item: next, added: false, changed: true };
+  }
+  const next = { id: item.id || 'm' + at + '_' + list.length, t, pid, at, auto, pinned };
+  return { list: [next, ...list].slice(0, max), item: next, added: true, changed: true };
+}
+
+/** Clean saved items so every card has text, a scope and a unique stable id. */
+export function normalizeMemories(memories) {
+  const list = (Array.isArray(memories) ? memories : []).filter(m => m && typeof m === 'object' && typeof m.t === 'string' && m.t.trim());
+  const seen = new Set();
+  return list.map((m, i) => {
+    const base = m.id ? String(m.id) : 'm' + (when(m) || 0) + '_' + i;
+    let id = base, n = 0;
+    while (seen.has(id)) id = base + '_' + ++n;
+    seen.add(id);
+    return {
+      ...m,
+      id,
+      t: String(m.t).replace(/\s+/g, ' ').trim().slice(0, 300),
+      pid: m.pid || null,
+      auto: m.auto === true,
+      pinned: m.pinned === true,
+    };
+  });
+}
+
+/** The memories for one view: search text, kind filter, pin first, newest first. */
+export function filterMemories(memories, { query = '', kind = 'all', projects = [] } = {}) {
+  const q = String(query || '').trim().toLowerCase();
+  const projectList = Array.isArray(projects) ? projects : [];
+  const projectName = id => String(projectList.find(p => p && p.id === id)?.name || '').toLowerCase();
+  return (Array.isArray(memories) ? memories : []).filter(m => m && typeof m.t === 'string' && m.t.trim())
+    .filter(m => kind === 'all' || memoryKind(m) === kind)
+    .filter(m => !q || String(m.t).toLowerCase().includes(q) || projectName(m.pid).includes(q))
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || when(b) - when(a));
+}
+
+/** Counts for the panel header and filter chips. */
+export function memoryStats(memories) {
+  const list = (Array.isArray(memories) ? memories : []).filter(m => m && typeof m.t === 'string' && m.t.trim());
+  const out = { total: list.length, pinned: 0, preference: 0, fact: 0, project: 0, context: 0, auto: 0 };
+  for (const m of list) { out[memoryKind(m)]++; if (m.pinned) out.pinned++; if (m.auto) out.auto++; }
+  return out;
+}
 
 /* Extract only explicit, low-risk facts the user states about themself. Never infer from tone,
    uploaded material, or questions. Sensitive topics are deliberately excluded. */
@@ -80,8 +157,10 @@ export function extractExplicitMemories(input) {
 
 const NOT_NAMES = new Set(['not', 'a', 'an', 'the', 'just', 'no', 'kind', 'whatever', 'anything', 'secret', 'private']);
 /** The name the user asked to be called in a saved memory ("Call me Sam", "My name is Sam Lee"), newest first. */
-export function preferredName(memories) {
-  for (const m of memories || []) {
+export function preferredName(memories, { pid = null, enabled = true } = {}) {
+  if (!enabled || !Array.isArray(memories)) return '';
+  for (const m of memories) {
+    if (!m || typeof m.t !== 'string' || memoryKind(m) === 'context' || (m.pid && m.pid !== pid)) continue;
     const hit = String(m && m.t || '').match(/\b(?:[Cc]all me|[Mm]y (?:preferred )?name is|I'm called|I am called)\s+([\p{L}][\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*)?)/u);
     if (!hit || NOT_NAMES.has(hit[1].toLowerCase())) continue;
     return hit[1].charAt(0).toUpperCase() + hit[1].slice(1);
@@ -91,12 +170,13 @@ export function preferredName(memories) {
 
 /** Pick strong question matches plus explicit standing response preferences. Memories are newest-first.
     Unrelated personal details are omitted. Returns at most `max` strings. */
-export function retrieveMemory(memories, query, { max = 12, pid = null } = {}) {
-  const pool = (memories || []).filter(m => m && m.t && (!m.pid || m.pid === pid)), qs = tokens(query);
+export function retrieveMemory(memories, query, { max = 12, pid = null, maxPinned = 4 } = {}) {
+  const pool = (memories || []).filter(m => m && typeof m.t === 'string' && m.t.trim() && (!m.pid || m.pid === pid)), qs = tokens(query);
   const ranked = pool.map((m, i) => ({ m, i, v: score(qs, m.t) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v || a.i - b.i);
   const out = [], seen = new Set();
-  const keep = m => { const k = signature(m.t); if (!k || seen.has(k)) return; seen.add(k); out.push(m); };
-  for (const x of ranked.slice(0, max)) keep(x.m);
+  const keep = m => { if (out.length >= max) return; const k = signature(m.t); if (!k || seen.has(k)) return; seen.add(k); out.push(m); };
+  for (const m of pool.filter(m => m.pinned === true).slice(0, maxPinned)) keep(m);
+  for (const x of ranked) keep(x.m);
   const dimensions = new Set(out.map(m => preferenceDimension(m.t)).filter(Boolean));
   for (const m of pool) {
     if (out.length >= max) break;

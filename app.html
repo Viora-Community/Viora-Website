@@ -48,8 +48,7 @@ dialog input[type=url],dialog input[type=text],dialog input[type=search],dialog 
 dialog textarea{min-height:100px;resize:vertical}dialog input:focus,dialog textarea:focus{border-color:var(--accent)}
 .btn{border:1px solid var(--line);background:none;color:var(--paper);border-radius:999px;padding:8px 18px;cursor:pointer;font:inherit}.btn.p{background:var(--accent);color:var(--on-accent);border:0;font-weight:600}.btn:disabled{opacity:.6}
 .dl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#derr{color:#ff7b8f;font-size:14px;margin-bottom:8px}
-.mi{display:flex;gap:6px;align-items:center;margin-bottom:6px}.mi input{margin:0!important;flex:1}.mi small{color:var(--faint);white-space:nowrap}.mi button{border:0;background:none;color:var(--faint);font-size:18px;cursor:pointer}
-#mlist{max-height:240px;overflow:auto;margin-bottom:10px}.emp{color:var(--faint);padding:8px;font-size:14px}
+
 #art{position:fixed;top:14px;right:14px;bottom:14px;width:min(680px,calc(100vw - 28px));z-index:50;display:flex;flex-direction:column;background:var(--ink-2);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow-lg);overflow:hidden}
 .a-h{display:flex;gap:6px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}.a-h b{margin-right:auto;text-transform:capitalize}
 .a-h button,.a-h select{border:1px solid var(--line);background:none;color:var(--muted);border-radius:8px;padding:4px 10px;cursor:pointer;font:inherit;font-size:13px}.a-h select{background:var(--ink-2)}.a-h button[aria-selected=true]{background:var(--raised);color:var(--paper)}
@@ -560,6 +559,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 <link rel="stylesheet" href="assets/x/character.css?v=20261211-3">
 <link rel="stylesheet" href="assets/x/themes.css?v=20261211-1">
 <link rel="stylesheet" href="assets/x/credit-smash.css?v=20261211-6">
+<link rel="stylesheet" href="assets/x/memory.css?v=20261212-8">
 <style id="account-menu-style">
 .bar-actions .acct{position:relative;display:flex;align-items:center}
 .bar .vc-wrap{order:2;margin-left:auto}
@@ -604,7 +604,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
     <a href="research.html" data-ic="search"> Deep Research</a>
     <a href="notebooks.html" data-ic="notebooks"> Notebooks</a>
     <a href="plugins/" data-ic="plugins"> Plugins</a>
-    <button type="button" id="mem" data-ic="user"> About you &amp; memory</button>
+    <button type="button" id="mem" data-ic="user"> You &amp; Memory</button>
     <button type="button" id="nav-more" class="sh-more-toggle" data-ic="more" aria-expanded="false" aria-controls="nav-more-list"> More<span class="rw-caret" data-ic="caret"></span></button>
     <div class="sh-subnav" id="nav-more-list" hidden>
       <a href="customize.html" id="nav-customize"><img class="rw-ico" src="assets/character-icon.svg" alt="" width="18" height="18">Customize Character</a>
@@ -909,17 +909,53 @@ button:disabled{cursor:not-allowed;opacity:.55}
   <textarea id="p-notes" placeholder="Notes: background facts, goals, links"></textarea>
   <div class="dl"><button class="btn" id="p-del" type="button" hidden>Delete</button><span style="flex:1"></span><button class="btn" id="p-x" type="button">Cancel</button><button class="btn p" id="p-ok" type="button">Save</button></div>
 </dialog>
-<dialog id="mdlg">
-  <h3>About you</h3><p>Viora uses this in every chat so it knows who you are.</p>
-  <input type="text" id="u-name" maxlength="60" aria-label="What should Viora call you?">
-  <textarea id="u-about" maxlength="600" placeholder="What should Viora know about you? e.g. I'm in 10th grade, I love robotics, and I like short answers with examples." aria-label="About you"></textarea>
-  <h3 style="margin-top:14px">Memory</h3><p>Viora can remember explicit, non-sensitive preferences, interests, and goals you share. Memories stay on this device; review, edit, or delete them here. Passwords, health details, and other sensitive topics are skipped.</p>
-  <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px;font-size:14px"><input type="checkbox" id="m-auto"> Automatically remember details I share</label>
-  <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:14px"><input type="checkbox" id="m-on"> Use memory in chats</label>
-  <input type="search" id="m-q" placeholder="Search memory">
-  <div id="mlist"></div>
-  <div class="mi"><input type="text" id="m-new" placeholder="Add a fact, e.g. I'm in 9th grade and like robotics"><select id="m-scope" hidden></select><button class="btn p" id="m-add" type="button">Add</button></div>
-  <div class="dl"><span style="flex:1"></span><button class="btn" id="m-x" type="button">Done</button></div>
+<dialog id="mdlg" aria-labelledby="m-title" aria-describedby="m-desc">
+  <div class="mem-shell" tabindex="-1">
+    <header class="mem-head">
+      <span class="mem-head-ico" aria-hidden="true"><span data-ic="user"></span></span>
+      <div class="mem-head-copy"><h3 id="m-title">You &amp; Memory</h3><p id="m-desc">What Viora knows about you, stored in this browser.</p></div>
+      <button type="button" class="mem-close" id="m-close" aria-label="Close">&times;</button>
+    </header>
+    <div class="mem-body">
+      <aside class="mem-side">
+        <section class="mem-profile" aria-labelledby="m-profile-title">
+          <div class="mem-avatar" id="m-av" aria-hidden="true">Y</div>
+          <h4 id="m-profile-title">Your profile</h4>
+          <p class="mem-hint">Viora uses this at the start of every chat.</p>
+          <label class="mem-label" for="u-name">Name</label>
+          <input type="text" id="u-name" maxlength="60" placeholder="What should Viora call you?" autocomplete="name">
+          <div class="mem-count"><span>About you</span><span id="m-about-count">0/600</span></div>
+          <textarea id="u-about" maxlength="600" placeholder="I&#39;m in 10th grade. I love robotics. I like short answers with examples." aria-label="About you"></textarea>
+        </section>
+        <section class="mem-privacy" aria-label="Memory privacy">
+          <span data-ic="shield" aria-hidden="true"></span>
+          <p><b>Stored in this browser.</b> Your profile goes with every chat. Relevant memories go with chats when Memory is on. Automatic learning skips passwords and other sensitive topics.</p>
+        </section>
+      </aside>
+      <section class="mem-main" aria-labelledby="m-memory-title">
+        <div class="mem-main-head"><div><h4 id="m-memory-title">Memory</h4><p class="mem-sub" id="m-count">No memories yet</p></div><span class="mem-saved"><span class="mem-dot" aria-hidden="true"></span>On this device</span></div>
+        <div class="mem-toggles">
+          <label class="mem-toggle"><span class="mem-t-ico" aria-hidden="true"><span data-ic="user"></span></span><span class="mem-toggle-copy"><b>Use memory in chats</b><small>Add relevant memories to new answers.</small></span><input type="checkbox" id="m-on" class="mem-check"><span class="mem-switch" aria-hidden="true"></span></label>
+          <label class="mem-toggle"><span class="mem-t-ico" aria-hidden="true"><span data-ic="plus"></span></span><span class="mem-toggle-copy"><b>Learn automatically</b><small>Save clear preferences and goals.</small></span><input type="checkbox" id="m-auto" class="mem-check"><span class="mem-switch" aria-hidden="true"></span></label>
+        </div>
+        <div class="mem-tools">
+          <div class="mem-search"><span data-ic="search" aria-hidden="true"></span><input type="search" id="m-q" placeholder="Search memory…" aria-label="Search memory" autocomplete="off"><button type="button" id="m-clear" aria-label="Clear search" hidden>&times;</button></div>
+          <select id="m-scope" hidden aria-label="Where to save this memory"></select>
+        </div>
+        <div class="mem-filters" id="m-filters" role="group" aria-label="Filter memories">
+          <button type="button" class="on" data-mf="all" aria-pressed="true">All <span>0</span></button>
+          <button type="button" data-mf="preference" aria-pressed="false">Preferences <span>0</span></button>
+          <button type="button" data-mf="fact" aria-pressed="false">Facts <span>0</span></button>
+          <button type="button" data-mf="project" aria-pressed="false">Projects <span>0</span></button>
+          <button type="button" data-mf="context" aria-pressed="false">Chats <span>0</span></button>
+        </div>
+        <div class="mem-list" id="mlist"></div>
+        <div class="mem-add"><input type="text" id="m-new" maxlength="300" placeholder="Add something Viora should remember…" autocomplete="off" aria-label="Add a memory"><button class="mem-add-btn" id="m-add" type="button"><span data-ic="plus" aria-hidden="true"></span>Add</button></div>
+        <p class="mem-status" id="m-status" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+    <footer class="mem-foot"><span>Stored here. Shared with Viora when you chat.</span><button class="btn" id="m-x" type="button">Done</button></footer>
+  </div>
 </dialog>
 <dialog id="dlg">
   <h3>Attach a page</h3>
@@ -955,7 +991,7 @@ import { extraGuides } from './assets/x/humanize-prompt.js';
 import { isPlannerRequest, followUpTaskIds, verifyAgainstState, failedResults } from './assets/x/planner-intent.js?v=20261208';
 import { splitDocument, needsChunks, minWordsFor, isCompleteRewrite, partNote } from './assets/x/humanize-chunks.js';
 import { chatVoiceSample } from './assets/x/voice.js';
-import { retrieveMemory, retrieveNotes, wrapUntrusted, extractPersonalMemories, extractExplicitMemories, preferredName } from './assets/x/memory.js';
+import { retrieveMemory, retrieveNotes, wrapUntrusted, extractPersonalMemories, extractExplicitMemories, preferredName, memoryKind, memoryScope, upsertMemory, normalizeMemories, filterMemories, memoryStats } from './assets/x/memory.js';
 import { LIMITS, fmtSize, fmtTime, sniff, IMG_OK, VID_OK, videoSampleTimes, validateVisualPayload } from './assets/x/media.js';
 import * as NP from './assets/x/netperf.js';
 import * as LOC from './assets/x/location.js';
@@ -1021,6 +1057,8 @@ chats.forEach(c => (Array.isArray(c.messages) ? c.messages : []).forEach((m, i, 
 }));
 let thinkOn = readThink(ls, S.email); /* Think mode: stored per signed-in person, stays on until turned off */
 const dkey = 'viora_data_' + S.email; let D = ls.get(dkey, { projects: [], memory: [], memOn: true, autoMem: false }), curP = null, editP = null;
+if (!D || typeof D !== 'object' || Array.isArray(D)) D = { projects: [], memory: [], memOn: true, autoMem: false };
+if (typeof D.memOn !== 'boolean') D.memOn = true;
 if (typeof D.autoMem !== 'boolean') D.autoMem = false;
 const migrateMemoryConsent = D.autoMemConsent !== true;
 if (migrateMemoryConsent) { D.autoMem = false; D.autoMemConsent = true; }
@@ -1039,9 +1077,13 @@ function refreshLinuxUsage() {
   }, 300);
 }
 if (migrateMemoryConsent) saveD();
-if (!D.profile || typeof D.profile !== 'object') D.profile = { name: '', about: '' };
+if (!Array.isArray(D.projects)) D.projects = [];
+D.memory = normalizeMemories(D.memory);
+if (!D.profile || typeof D.profile !== 'object' || Array.isArray(D.profile)) D.profile = { name: '', about: '' };
+D.profile.name = String(D.profile.name || '').slice(0, 60);
+D.profile.about = String(D.profile.about || '').slice(0, 600);
 /* The user's name: what they typed in "About you", else the name they asked to be called, else their sign-in name. */
-const myName = () => String(D.profile.name || preferredName(D.memory) || S.name || '').trim();
+const myName = () => String(D.profile.name || preferredName(D.memory, { pid: curP, enabled: D.memOn }) || S.name || '').trim();
 const who = () => { const prefs = ls.get('viora_settings_' + S.email, {}); return userProfile({ name: myName(), about: [D.profile.about, prefs.customInstructions].filter(Boolean).join('\n\n'), facts: [] }); };
 const save = () => { if (!ls.set(key, chats.slice(0, 80)) && !ls.set(key, chats.slice(0, 30))) setStatus('Could not save chats: browser storage is full or blocked. Export your data to keep them.', 8000); };
 function clearEditingTurn(clearInput = false) {
@@ -1689,7 +1731,7 @@ async function send(text) {
   /* One id per message: the server charges it once, even if the request is retried or falls back to another assistant after a refunded failure. */
   const creditRequestId = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
   const researchRequestId = canResearch ? 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12) : '';
-  const remembered = eff !== 'human' ? rememberPersonalDetails(text, D.autoMem) : 0;
+  const remembered = eff !== 'human' ? rememberPersonalDetails(text, D.autoMem, c.pid) : 0;
   if (remembered) toast('Saved ' + remembered + (remembered === 1 ? ' detail to Memory.' : ' details to Memory.') + ' You can review or remove them in Memory.');
   const context = humanizerOnly ? { instructions: withPersona(eff, 'off', ''), notes: '', memory: [], summary: '' } : { instructions: (window.VioraVoice && window.VioraVoice.voiceModeOpen ? VOICE_STYLE + '\n\n' : '') + withPersona(eff, tone, pj ? pj.instr : '', who(), c.messages.slice(-5, -1).map(x => x.content || '').join('\n').slice(-3000) + ' ' + (c.page ? c.page.files.map(f => f.name).join(' ') : '')), notes: pj ? retrieveNotes(pj.notes, text) : '', memory: D.memOn ? retrieveMemory(D.memory, text, { pid: c.pid }) : [], summary: NP.summarizeHistory(c.messages.slice(0, -1)), location: LOC.contextFor() };
   if (writingIntent) context.instructions = [context.instructions, WRITING_GUIDANCE].filter(Boolean).join('\n\n');
@@ -2600,7 +2642,7 @@ $('#thread').onclick = async e => {
   const sg = e.target.closest('.suggestion'); if (sg) { send(sg.querySelector('.suggestion-text')?.textContent || sg.textContent); return; }
   const nbs = e.target.closest('[data-nbsave]'); if (nbs) { saveToNotebooks(nbs); return; }
   const ex = e.target.closest('[data-export]'); if (ex) { const c = chat(), md = researchReport(c, +ex.dataset.export); if (!md) return; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' })); a.download = 'viora-research-report.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return; }
-  const cp = e.target.closest('.msg-act[data-copy]'); if (cp) { const c = chat(), i = Number(cp.dataset.copy), m = c?.messages[i]; if (!m) return; const value = m.research ? researchReport(c, i) : m.content; if (await copyText(value)) { cp.innerHTML = ic('check'); setTimeout(() => { cp.innerHTML = ic('copy'); }, 1200); } else toast('Could not copy automatically. Select the response and copy it.'); return; } const rm = e.target.closest('[data-remember]'); if (rm) { if (!D.memOn) { toast('Turn on Memory in the Memory panel before saving context.'); return; } const c = chat(), at = +rm.dataset.remember; let u = null; for (let j = at - 1; j >= 0; j--) if (c.messages[j].role === 'user') { u = c.messages[j]; break; } if (!u || !u.content.trim()) { toast('There is no question to save for this reply.'); return; } const t = ('Context: ' + u.content.trim()).slice(0, 300); if (D.memory.some(x => x.t.toLowerCase() === t.toLowerCase() && (x.pid || null) === (c.pid || null))) { toast('That context is already saved in Memory.'); return; } D.memory.unshift({ id: 'm' + Date.now(), t, pid: c.pid || null }); saveD(); toast(c.pid ? 'Saved to this project’s Memory.' : 'Saved to Memory for future chats.'); return; }
+  const cp = e.target.closest('.msg-act[data-copy]'); if (cp) { const c = chat(), i = Number(cp.dataset.copy), m = c?.messages[i]; if (!m) return; const value = m.research ? researchReport(c, i) : m.content; if (await copyText(value)) { cp.innerHTML = ic('check'); setTimeout(() => { cp.innerHTML = ic('copy'); }, 1200); } else toast('Could not copy automatically. Select the response and copy it.'); return; } const rm = e.target.closest('[data-remember]'); if (rm) { if (!D.memOn) { toast('Turn on Memory in the Memory panel before saving context.'); return; } const c = chat(), at = +rm.dataset.remember; let u = null; for (let j = at - 1; j >= 0; j--) if (c.messages[j].role === 'user') { u = c.messages[j]; break; } if (!u || !u.content.trim()) { toast('There is no question to save for this reply.'); return; } const t = ('Context: ' + u.content.trim()).slice(0, 300); const before = D.memory, r = upsertMemory(D.memory, { t, pid: c.pid || null, at: Date.now() }); if (!r.changed) { toast('That context is already saved in Memory.'); return; } D.memory = r.list; if (!memSave()) { D.memory = before; return; } toast(c.pid ? 'Saved to this project’s Memory.' : 'Saved to Memory for future chats.'); return; }
   const ar = e.target.closest('[data-art]'); if (ar) { const mm = /```(\w*)\n?([\s\S]*?)(```|$)/.exec(chat().messages[+ar.dataset.art].content); if (mm) openArt(mm[2].replace(/\n$/, ''), mm[1] || 'text'); return; }
   const fu = e.target.closest('[data-fu]'); if (fu) { if (!busy) send(fu.dataset.fu); return; }
   if (e.target.closest('[data-continue]')) { if (!busy) send(CONTINUE_PROMPT); return; }
@@ -2659,28 +2701,116 @@ $('#p-del').onclick = () => { if (!confirm('Delete this project? Its chats move 
 $('#projs').onclick = e => { if (e.target.closest('#np')) return openProj(null); const pe = e.target.closest('[data-pe]'); if (pe) return openProj(pe.dataset.pe); const it = e.target.closest('[data-p]'); if (it) { curP = curP === it.dataset.p ? null : it.dataset.p; cur = null; render(); } };
 /* memory */
 const mdlg = $('#mdlg');
-function rememberPersonalDetails(text, auto = true) {
-  const facts = [...extractExplicitMemories(text), ...(auto ? extractPersonalMemories(text) : [])].slice(0, 4); let added = 0;
+let memFilter = 'all', memEditing = null, memUndo = null, memNameDirty = false;
+const MEM_LABEL = { preference: 'Preference', fact: 'Fact', project: 'Project', context: 'Chat' };
+function memSave() {
+  if (saveD()) return true;
+  memStatus('');
+  toast('Could not save Memory. Browser storage is full or blocked.');
+  return false;
+}
+function memAge(at) {
+  const n = typeof at === 'number' ? at : Date.parse(at || '');
+  if (!Number.isFinite(n) || n <= 0) return 'Saved';
+  const sec = Math.max(0, Math.floor((Date.now() - n) / 1000));
+  if (sec < 60) return 'Just now';
+  if (sec < 3600) return Math.floor(sec / 60) + 'm ago';
+  if (sec < 86400) return Math.floor(sec / 3600) + 'h ago';
+  if (sec < 604800) return Math.floor(sec / 86400) + 'd ago';
+  return new Date(n).toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+function memNameHint() { return 'What should Viora call you?' + (myName() ? ' (now: ' + myName() + ')' : ''); }
+function memAvatar() { const name = ($('#u-name').value || myName() || D.profile.name || 'You').trim(); $('#m-av').textContent = (name[0] || 'Y').toUpperCase(); }
+function memStatus(text, undo = null) { memUndo = undo; $('#m-status').innerHTML = text ? esc(text) + (undo ? ' <button type="button" data-undo>Undo</button>' : '') : ''; }
+function memFocus(selector) { requestAnimationFrame(() => { const el = $(selector); if (el) el.focus(); }); }
+function memChips() {
+  const s = memoryStats(D.memory);
+  $$('#m-filters [data-mf]').forEach(b => { const k = b.dataset.mf, n = k === 'all' ? s.total : (s[k] || 0), on = memFilter === k; b.querySelector('span').textContent = n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  $('#m-count').textContent = s.total ? s.total + (s.total === 1 ? ' memory' : ' memories') + (s.pinned ? ' · ' + s.pinned + ' pinned' : '') : 'No memories yet';
+}
+function memItem(m) {
+  const project = D.projects.find(x => x && x.id === m.pid), kind = memoryKind(m), editing = memEditing === m.id;
+  return `<article class="mem-item${m.pinned ? ' pinned' : ''}" data-mid="${esc(m.id)}">
+    <div class="mem-item-top"><span class="mem-badge ${kind}">${MEM_LABEL[kind]}</span>${m.pinned ? '<span class="mem-pinned">Pinned</span>' : ''}${project ? `<span class="mem-proj">${esc(project.name)}</span>` : ''}${m.auto ? '<span class="mem-auto">Auto</span>' : ''}<span class="mem-age">${memAge(m.at)}</span></div>
+    ${editing ? `<textarea class="mem-edit" data-mtext maxlength="300" aria-label="Edit memory">${esc(m.t)}</textarea><div class="mem-actions edit"><button type="button" data-mc>Cancel</button><button type="button" class="p" data-ms>Save</button></div>`
+      : `<p class="mem-text">${esc(m.t)}</p><div class="mem-actions"><button type="button" data-mp aria-pressed="${m.pinned ? 'true' : 'false'}">${m.pinned ? 'Unpin' : 'Pin'}</button><button type="button" data-me>Edit</button><button type="button" class="del" data-md aria-label="Delete memory" title="Delete">&times;</button></div>`}
+  </article>`;
+}
+function memList() {
+  const q = $('#m-q').value.trim(), list = filterMemories(D.memory, { query: q, kind: memFilter, projects: D.projects });
+  $('#m-clear').hidden = !q;
+  memChips();
+  $('#mlist').innerHTML = list.length ? list.map(memItem).join('') : `<div class="mem-empty"><div class="mem-empty-mark" aria-hidden="true">${q || memFilter !== 'all' ? '?' : '+'}</div><b>${q || memFilter !== 'all' ? 'No memories found' : 'No memories yet'}</b><p>${q || memFilter !== 'all' ? 'Try another search or show every memory.' : 'Add a preference or fact below. Automatic learning can save clear details for you.'}</p>${q || memFilter !== 'all' ? '<button type="button" class="mem-reset" data-mreset>Show all memories</button>' : ''}</div>`;
+}
+function rememberPersonalDetails(text, auto = true, pid = null) {
+  const facts = [...extractExplicitMemories(text), ...(auto ? extractPersonalMemories(text) : [])].slice(0, 4); let added = 0, changed = false; const before = D.memory;
   for (const fact of facts) {
-    const normalized = fact.toLowerCase().replace(/\s+/g, ' ');
-    if (D.memory.some(m => String(m.t || '').toLowerCase().replace(/\s+/g, ' ') === normalized)) continue;
-    D.memory.unshift({ id: 'm' + Date.now() + '_' + added, t: fact, pid: null, auto: true }); added++;
+    const r = upsertMemory(D.memory, { t: fact, pid: memoryScope(fact, pid), at: Date.now(), auto: true });
+    D.memory = r.list;
+    if (r.added) added++;
+    if (r.changed) changed = true;
   }
-  if (added) { saveD(); }
+  if (changed && !memSave()) { D.memory = before; return 0; }
   return added;
 }
-function memList() { const q = $('#m-q').value.trim().toLowerCase();
-  $('#mlist').innerHTML = D.memory.filter(m => m.t.toLowerCase().includes(q)).map(m => { const p = D.projects.find(x => x.id === m.pid); return `<div class="mi"><input type="text" data-m="${m.id}" value="${esc(m.t)}" aria-label="Memory"><small>${p ? '📁 ' + esc(p.name) : m.auto ? 'Auto-saved' : 'All chats'}</small><button data-md="${m.id}" aria-label="Delete">×</button></div>`; }).join('') || '<div class="emp">Nothing saved yet.</div>'; }
-$('#mem').onclick = () => { hide(); $('#u-name').value = D.profile.name || ''; $('#u-name').placeholder = 'What should Viora call you?' + (myName() ? ' (now: ' + myName() + ')' : ''); $('#u-about').value = D.profile.about || ''; $('#m-on').checked = D.memOn; $('#m-auto').checked = D.autoMem !== false; const sc = $('#m-scope'); sc.hidden = !curP; if (curP) sc.innerHTML = '<option value="">All chats</option><option value="' + curP + '">This project</option>'; $('#m-q').value = ''; memList(); mdlg.showModal(); };
-$('#u-name').oninput = e => { D.profile.name = e.target.value.slice(0, 60); saveD(); };
-$('#u-about').oninput = e => { D.profile.about = e.target.value.slice(0, 600); saveD(); };
-$('#m-q').oninput = memList; $('#m-x').onclick = () => mdlg.close();
-$('#m-on').onchange = e => { D.memOn = e.target.checked; saveD(); };
-$('#m-auto').onchange = e => { D.autoMem = e.target.checked; D.autoMemConsent = true; saveD(); toast(D.autoMem ? 'Automatic memory is on.' : 'Automatic memory is off.'); };
-$('#m-add').onclick = () => { const t = $('#m-new').value.trim(); if (!t) return; D.memory.unshift({ id: 'm' + Date.now(), t: t.slice(0, 300), pid: $('#m-scope').hidden ? null : ($('#m-scope').value || null) }); $('#m-new').value = ''; saveD(); memList(); };
-$('#m-new').addEventListener('keydown', e => { if (e.key === 'Enter') $('#m-add').click(); });
-$('#mlist').onclick = e => { const d = e.target.closest('[data-md]'); if (d) { D.memory = D.memory.filter(m => m.id !== d.dataset.md); saveD(); memList(); } };
-$('#mlist').onchange = e => { const i = e.target.closest('[data-m]'); const m = i && D.memory.find(x => x.id === i.dataset.m); if (m) { m.t = i.value.trim().slice(0, 300) || m.t; saveD(); } };
+$('#mem').onclick = () => {
+  hide(); $('#u-name').value = D.profile.name || ''; $('#u-name').placeholder = memNameHint(); memNameDirty = false;
+  $('#u-about').value = D.profile.about || ''; $('#m-about-count').textContent = (D.profile.about || '').length + '/600'; memAvatar();
+  $('#m-on').checked = D.memOn; $('#m-auto').checked = D.autoMem !== false;
+  const sc = $('#m-scope'); sc.hidden = !curP; sc.innerHTML = curP ? '<option value="">All chats</option><option value="' + esc(curP) + '">This project</option>' : ''; if (curP) sc.value = curP;
+  $('#m-new').value = ''; $('#m-new').placeholder = curP ? 'Add something about this project…' : 'Add something Viora should remember…';
+  $('#m-q').value = ''; memFilter = 'all'; memEditing = null; memStatus(''); memList(); mdlg.showModal(); mdlg.querySelector('.mem-shell')?.focus({ preventScroll: true });
+};
+$('#u-name').oninput = e => { D.profile.name = e.target.value.slice(0, 60); memAvatar(); $('#u-name').placeholder = memNameHint(); memNameDirty = true; memSave(); };
+$('#u-about').oninput = e => { D.profile.about = e.target.value.slice(0, 600); $('#m-about-count').textContent = D.profile.about.length + '/600'; memSave(); };
+$('#m-close').onclick = $('#m-x').onclick = () => mdlg.close();
+mdlg.addEventListener('close', () => { if (!memNameDirty) return; memNameDirty = false; render(); });
+$('#m-on').onchange = e => { const old = D.memOn; D.memOn = e.target.checked; if (!memSave()) { D.memOn = old; e.target.checked = old; return; } $('#u-name').placeholder = memNameHint(); memAvatar(); render(); };
+$('#m-auto').onchange = e => { const old = D.autoMem, oldConsent = D.autoMemConsent; D.autoMem = e.target.checked; D.autoMemConsent = true; if (!memSave()) { D.autoMem = old; D.autoMemConsent = oldConsent; e.target.checked = old; return; } toast(D.autoMem ? 'Automatic memory is on.' : 'Automatic memory is off.'); };
+$('#m-q').oninput = memList;
+$('#m-clear').onclick = () => { $('#m-q').value = ''; memList(); $('#m-q').focus(); };
+$('#m-filters').onclick = e => { const b = e.target.closest('[data-mf]'); if (!b) return; memFilter = b.dataset.mf; memStatus(''); memList(); };
+function memAdd() {
+  const t = $('#m-new').value.trim(); if (!t) { $('#m-new').focus(); return; }
+  const before = D.memory, r = upsertMemory(D.memory, { t, pid: $('#m-scope').hidden ? null : ($('#m-scope').value || null), at: Date.now() });
+  if (!r.changed) { $('#m-new').value = ''; memEditing = null; memFilter = 'all'; $('#m-q').value = ''; memList(); memStatus('That memory is already saved.'); return; }
+  D.memory = r.list;
+  if (!memSave()) { D.memory = before; memList(); memFocus('#m-new'); return; }
+  $('#m-new').value = ''; memEditing = null; memFilter = 'all'; $('#m-q').value = '';
+  memList(); memStatus(r.added ? 'Added to memory.' : 'Memory updated.'); memFocus('#m-new');
+}
+$('#m-add').onclick = memAdd;
+$('#m-new').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); memAdd(); } });
+$('#mlist').onclick = e => {
+  const reset = e.target.closest('[data-mreset]');
+  if (reset) { $('#m-q').value = ''; memFilter = 'all'; memEditing = null; memList(); return; }
+  const id = e.target.closest('[data-mid]')?.dataset.mid, m = D.memory.find(x => x.id === id);
+  if (e.target.closest('[data-mp]') && m) { const old = m.pinned; m.pinned = !m.pinned; const focus = '#mlist [data-mid="' + CSS.escape(String(m.id)) + '"] [data-mp]'; if (!memSave()) { m.pinned = old; memList(); memFocus(focus); return; } memList(); memStatus(m.pinned ? 'Memory pinned.' : 'Memory unpinned.'); memFocus(focus); return; }
+  if (e.target.closest('[data-me]') && m) { memEditing = m.id; memList(); requestAnimationFrame(() => $('#mlist [data-mtext]')?.focus()); return; }
+  if (e.target.closest('[data-md]') && m) { const i = D.memory.indexOf(m); const [gone] = D.memory.splice(i, 1); memEditing = null; if (!memSave()) { D.memory.splice(i, 0, gone); memList(); memFocus('#mlist [data-mid="' + CSS.escape(String(gone.id)) + '"] [data-md]'); return; } memList(); memStatus('Memory deleted.', { m: gone, index: i }); memFocus('#m-status [data-undo]'); return; }
+  if (e.target.closest('[data-mc]') && m) { memEditing = null; memList(); memStatus('Edit canceled.'); memFocus('#mlist [data-mid="' + CSS.escape(String(m.id)) + '"] [data-me]'); return; }
+  if (e.target.closest('[data-ms]') && m) {
+    const value = e.target.closest('[data-mid]')?.querySelector('[data-mtext]')?.value.trim().slice(0, 300);
+    if (!value) { memStatus('A memory cannot be empty.'); return; }
+    if (value === m.t) { memEditing = null; memList(); memStatus(''); return; }
+    const before = D.memory, r = upsertMemory(D.memory.filter(x => x.id !== m.id), { ...m, t: value, at: Date.now() });
+    D.memory = r.list; memEditing = null;
+    if (!memSave()) {
+      D.memory = before; memEditing = m.id; memList();
+      const box = $('#mlist [data-mid="' + CSS.escape(String(m.id)) + '"] [data-mtext]');
+      if (box) { box.value = value; box.focus(); }
+      return;
+    }
+    memList(); memStatus('Changes saved.'); memFocus('#mlist [data-mid="' + CSS.escape(String(m.id)) + '"] [data-me]');
+  }
+};
+$('#m-status').onclick = e => {
+  if (!e.target.closest('[data-undo]') || !memUndo) return;
+  const item = memUndo.m, before = D.memory.slice(), at = Math.max(0, Math.min(memUndo.index, D.memory.length));
+  D.memory.splice(at, 0, item);
+  if (!memSave()) { D.memory = before; memList(); memFocus('#mlist [data-mid="' + CSS.escape(String(item.id)) + '"] [data-me]'); return; }
+  memList(); memStatus('Memory restored.'); memFocus('#mlist [data-mid="' + CSS.escape(String(item.id)) + '"] [data-me]');
+};
 $('#thread').addEventListener('scroll', jump, { passive: true });
 $('#thread').addEventListener('toggle', e => { /* remember which Linux activity blocks were opened, across re-renders */
   const d = e.target.closest && e.target.closest('details[data-lx]'); if (!d) return;
