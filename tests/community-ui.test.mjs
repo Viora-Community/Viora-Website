@@ -57,6 +57,10 @@ test('the client covers messaging, realtime, friends, files, AI and notification
   assert.match(js, /design-ai/);
   assert.match(js, /onlyIfAuto: true/);
   assert.match(js, /channels\/\$\{enc\(ch\.id\)\}\/design/);
+  assert.ok(js.includes('refineCommunityChannelsWithAI(out.community.id)'), 'a new community asks Viora AI to style its channels');
+  assert.ok(js.includes('async function refineCommunityChannelsWithAI'), 'the new-community AI pass exists');
+  assert.ok(js.includes("refineNewChannelWithAI(communityId, ch.id, { silent: true })"), 'the AI pass styles each channel once');
+  assert.ok(js.includes('Viora AI styled ${styled}'), 'the AI pass reports one combined result');
   assert.match(js, /vc-design-brand-badge/);
   assert.ok(js.includes('function threadHtml(id, replies, design = null)'), 'thread replies use the channel design');
   assert.ok(js.includes('syncMention = initVioraMention'), 'the composer keeps the @Viora bubble');

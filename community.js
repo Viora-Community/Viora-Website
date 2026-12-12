@@ -1177,6 +1177,7 @@ function openCreateCommunity() {
       const out = await api('/communities', { method: 'POST', body: { name: card.querySelector('#cc-name').value.trim(), description: card.querySelector('#cc-desc').value.trim(), visibility: card.querySelector('#cc-visibility').value, brand, iconId: icon?.key || '', bannerId: banner?.key || '', channels } });
       rememberLocalBrand(out.community?.id, brand);
       closeModal(); await refresh(); toast('Community created.'); openCommunity(out.community.id);
+      refineCommunityChannelsWithAI(out.community.id);
     } catch (e) { toast(e.message, true); submit.disabled = false; submit.textContent = 'Create community'; }
   };
 }
@@ -1495,27 +1496,38 @@ function insertCode() {
   state.draft = input.value; autoGrow(input); renderComposerExtras(); input.focus();
 }
 
-async function refineNewChannelWithAI(communityId, channelId) {
-  if (!state.capabilities.ai || !canManage()) return;
-  const initial = communityById(communityId)?.channels.find(x => x.id === channelId);
-  if (!initial || initial.type === 'announcement') return;
+async function refineNewChannelWithAI(communityId, channelId, { silent = false } = {}) {
+  const target = communityById(communityId);
+  if (!state.capabilities.ai || !['owner', 'admin'].includes(target?.role || '')) return false;
+  const initial = (target.channels || []).find(x => x.id === channelId);
+  if (!initial || initial.type === 'announcement') return false;
   const revision = designRevision(channelId), beforeDesign = JSON.stringify(initial.design || null);
   try {
     const out = await api(`/communities/${enc(communityId)}/channels/${enc(channelId)}/design`, { method: 'POST', body: {} });
     const preset = out.suggestion?.preset;
-    if (!DESIGN_PRESETS[preset]) return;
+    if (!DESIGN_PRESETS[preset]) return false;
     const c = communityById(communityId), ch = c?.channels.find(x => x.id === channelId);
-    if (!ch || ch.type === 'announcement') return;
-    if (designRevision(channelId) !== revision || JSON.stringify(ch.design || null) !== beforeDesign) return;
-    if (designOf(ch, c).preset === preset) return;
+    if (!ch || ch.type === 'announcement') return false;
+    if (designRevision(channelId) !== revision || JSON.stringify(ch.design || null) !== beforeDesign) return false;
+    if (designOf(ch, c).preset === preset) return false;
     const design = { mode: 'manual', preset, by: 'ai' };
     const saved = await api(`/communities/${enc(communityId)}/channels/${enc(channelId)}`, { method: 'PATCH', body: { design, onlyIfAuto: true } });
     ch.design = saved.channel?.design || design;
     bumpDesignRevision(channelId);
     renderShell();
     if (currentChannel()?.id === channelId) renderChat();
-    toast('Viora AI styled the new channel.');
-  } catch {}
+    if (!silent) toast('Viora AI styled the new channel.');
+    return true;
+  } catch { return false; }
+}
+
+async function refineCommunityChannelsWithAI(communityId) {
+  const c = communityById(communityId);
+  if (!state.capabilities.ai || !['owner', 'admin'].includes(c?.role || '')) return;
+  const channels = (c.channels || []).filter(ch => ch.type !== 'announcement');
+  let styled = 0;
+  for (const ch of channels) if (await refineNewChannelWithAI(communityId, ch.id, { silent: true })) styled++;
+  if (styled) toast(`Viora AI styled ${styled} new ${styled === 1 ? 'channel' : 'channels'}.`);
 }
 
 async function pinMessage(id) {
