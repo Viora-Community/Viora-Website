@@ -1,9 +1,12 @@
 /* Viora Community — the browser side of the community service in viora-auth/community.js.
    Everything shown here comes from the server: communities, channels, messages, friends, notifications and
-   Viora AI actions. localStorage holds only the existing Viora session token, never conversation data. */
+   Viora AI actions. localStorage holds the Viora session token plus local design fallbacks for an older
+   community service; messages and conversation data always come from the server. */
 import { ic } from './assets/x/ic.js';
-import { render as md, esc } from './md.js';
+import { render as md, esc } from './md.js?v=20261212-9';
 import { initVioraMention } from './assets/x/viora-mention.js?v=20261212-3';
+import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
+import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 const API = 'https://viora-auth-website.onrender.com';
 const BASE = API + '/api/community';
@@ -16,11 +19,45 @@ const state = {
   me: null, communities: [], dms: [], friends: [], requests: { incoming: [], outgoing: [] }, blocked: [],
   notifications: { items: [], unread: 0 }, reminders: [], discover: [], discoverQuery: '', threadId: '', openThreads: new Set(),
   settings: { notifications: {} }, capabilities: {}, view: { type: 'home' },
-  messages: [], hasMore: false, channel: null, communityDetails: null, memberList: [],
+  messages: [], hasMore: false, communityDetails: null, memberList: [],
   typing: {}, aiLive: null, friendTab: 'all', friendResults: [], pendingAttachments: [], replyTo: null,
   draft: '', es: null, reconnectTimer: 0, refreshTimer: 0, loadingOlder: false, modalOnClose: null,
-  pendingInvite: '', activeEmojiMessage: ''
+  pendingInvite: '', activeEmojiMessage: '', loadingMessages: false, channelFilter: '', bugStatus: 'Open'
 };
+let messageLoadSeq = 0;
+const designRevisions = new Map();
+const designRevision = id => designRevisions.get(id) || 0;
+const bumpDesignRevision = id => designRevisions.set(id, designRevision(id) + 1);
+const DESIGN_KEY = 'viora_channel_designs';
+const BRAND_KEY = 'viora_community_brands';
+function readLocalMap(key) {
+  try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; }
+}
+function localDesign(channelId) { return readLocalMap(DESIGN_KEY)[channelId] || null; }
+function rememberLocalDesign(channelId, design) {
+  const map = readLocalMap(DESIGN_KEY);
+  if (design?.mode === 'manual' && DESIGN_PRESETS[design.preset]) map[channelId] = { mode: 'manual', preset: design.preset, ...(design.by === 'ai' ? { by: 'ai' } : {}) };
+  else delete map[channelId];
+  try { localStorage.setItem(DESIGN_KEY, JSON.stringify(map)); } catch {}
+}
+function forgetLocalDesign(channelId) {
+  const map = readLocalMap(DESIGN_KEY); delete map[channelId];
+  try { localStorage.setItem(DESIGN_KEY, JSON.stringify(map)); } catch {}
+}
+function communityBrandId(community) {
+  const brand = community?.brand || readLocalMap(BRAND_KEY)[community?.id] || 'viora';
+  return COMMUNITY_BRANDS[brand] ? brand : 'viora';
+}
+function rememberLocalBrand(communityId, brand) {
+  const map = readLocalMap(BRAND_KEY);
+  if (communityId && COMMUNITY_BRANDS[brand]) map[communityId] = brand; else delete map[communityId];
+  try { localStorage.setItem(BRAND_KEY, JSON.stringify(map)); } catch {}
+}
+function designOf(channel, community) {
+  if (!channel) return null;
+  const override = channel.design || localDesign(channel.id);
+  return resolveChannelDesign(channel, { ...(community || {}), brand: communityBrandId(community) }, override);
+}
 /* ---------- chat ---------- */
 const REACTIONS = ['💜', '😂', '👍', '🔥', '🎉', '😮', '❤️', '👀'];
 const AI_SNIPPETS = [
@@ -49,6 +86,7 @@ function renderChat() {
   if (state.view.type === 'channel' && !currentCommunity()) { state.view = { type: 'home' }; return renderView(); }
   if (state.view.type === 'dm' && !currentDM()) { state.view = { type: 'home' }; return renderView(); }
   const c = currentCommunity(), ch = currentChannel(), dm = currentDM();
+  if (ch) return renderDesignedChannel(c, ch);
   const name = ch ? '#' + ch.name : dm?.name || 'Conversation';
   const sub = ch ? (c?.name || '') + (ch.type === 'private' ? ' · private' : ch.type === 'announcement' ? ' · announcements' : '') : dm ? (dm.type === 'group' ? dm.members.length + ' people' : 'Direct message') : '';
   const headAvatar = ch ? `<span class="vc-avatar" style="border-radius:11px;background:var(--vc-raised);color:var(--vc-accent-2);font-size:12px">${ic(ch.type === 'private' ? 'lock' : ch.type === 'announcement' ? 'megaphone' : 'hash')}</span>` : avatar({ name: dm?.name || '', avatar: dm?.avatar }, 'sm');
@@ -59,8 +97,29 @@ function renderChat() {
       <div class="vc-chat-tools">${ch && canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('user')}</button></div>
     </div>
     <div class="vc-chat-scroll" id="chat-scroll"><div class="vc-load-old" id="load-old" hidden><button type="button" class="vc-btn sm ghost" data-act="load-old">Load older messages</button></div><div id="chat-msgs"></div><div class="vc-typing" id="typing-line"></div><div id="ai-live"></div></div>
-    ${composerHtml(ch, dm)}
+    ${composerHtml(null, dm, null)}
   </div>`;
+  bindChatScroll();
+}
+
+function renderDesignedChannel(c, ch) {
+  const view = $('#view');
+  if (!view) return;
+  const design = designOf(ch, c);
+  const banner = c?.bannerUrl ? `<div class="vc-chat-banner"><img src="${esc(c.bannerUrl)}" alt=""></div>` : '';
+  view.innerHTML = `<div class="vc-chat vc-designed" data-design="${esc(design.preset)}" style="${designStyle(design)}">${banner}
+    ${channelHeadHtml(c, ch, design)}
+    ${designBarHtml(design, ch)}
+    <div id="pinned-slot">${pinnedHtml(ch, design)}</div>
+    <div class="vc-chat-scroll" id="chat-scroll">
+      <div class="vc-load-old" id="load-old" hidden><button type="button" class="vc-btn sm ghost" data-act="load-old">Load older messages</button></div><div id="chat-msgs"></div><div class="vc-typing" id="typing-line"></div><div id="ai-live"></div>
+    </div>
+    ${composerHtml(ch, null, design)}
+  </div>`;
+  bindChatScroll();
+}
+
+function bindChatScroll() {
   const scroller = $('#chat-scroll');
   if (scroller) scroller.addEventListener('scroll', () => { if (scroller.scrollTop < 70 && state.hasMore && !state.loadingOlder) loadOlder(); });
   const input = $('#composer-input');
@@ -69,11 +128,85 @@ function renderChat() {
   paintMessages({ stick: true });
 }
 
-function composerHtml(ch, dm) {
-  const placeholder = ch ? 'Message #' + ch.name : dm ? 'Message ' + (dm.type === 'group' ? dm.name : dm.members.find(m => m.id !== state.me?.id)?.name || 'your friend') : 'Message';
-  return `<div class="vc-composer"><form id="composer-form" autocomplete="off">
+function channelHeadHtml(c, ch, design) {
+  const sub = (c?.name || 'Community') + (ch.type === 'private' ? ' · private' : ch.type === 'announcement' ? ' · announcements' : '');
+  return `<div class="vc-chat-head vc-design-head">
+    <span class="vc-design-mark" aria-hidden="true">${ic(design.icon)}<span class="vc-design-brand-badge">${c?.iconUrl ? `<img src="${esc(c.iconUrl)}" alt="">` : esc(initials(c?.name || 'Viora'))}</span></span>
+    <div class="vc-row-copy vc-design-copy">
+      <div class="vc-design-title"><b>#${esc(ch.name)}</b><span class="vc-design-name-chip">${esc(design.label)}</span>${ch.type === 'private' ? `<span class="vc-private">${ic('lock')} private</span>` : ''}</div>
+      <small>${esc(sub)} · ${esc(design.tagline)}</small>
+    </div>
+    <span class="vc-chip purple vc-design-ai" title="Viora uses the community name, channel name and topic to choose this design">${ic('sparkle')} Viora styled</span>
+    <div class="vc-chat-tools">${canManage() ? `<button type="button" class="vc-icon" data-act="channel-design" aria-label="Channel design" title="Channel design">${ic('palette')}</button>` : ''}${canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('user')}</button></div>
+  </div>`;
+}
+
+function designBarHtml(design, ch) {
+  const controls = designControls(design, ch);
+  return `<div class="vc-design-bar" id="design-bar">
+    <div class="vc-design-read"><span class="vc-design-read-icon" aria-hidden="true">${ic(design.icon)}</span><div><b>${esc(design.label)}</b><small>${esc(designReason(design, ch))}</small></div></div>
+    ${controls ? `<div class="vc-design-controls" role="group" aria-label="Channel view controls">${controls}</div>` : ''}
+    <div class="vc-design-hints" aria-hidden="true">${design.hints.map(hint => `<span>${esc(hint)}</span>`).join('')}</div>
+  </div>`;
+}
+
+function designControls(design, ch) {
+  const active = state.channelFilter || defaultFilter(design.preset);
+  const button = (value, label, icon = '') => `<button type="button" class="vc-design-filter ${active === value ? 'on' : ''}" data-act="design-filter" data-value="${esc(value)}" aria-pressed="${active === value}">${icon ? ic(icon) : ''}${esc(label)}</button>`;
+  if (design.preset === 'bugs') return button('all', 'All') + button('open', 'Open') + button('investigating', 'Investigating') + button('fixed', 'Fixed');
+  if (design.preset === 'help') return button('all', 'All') + button('unsolved', 'Unsolved') + button('solved', 'Solved');
+  if (design.preset === 'requests') return button('new', 'Newest') + button('top', 'Top voted');
+  if (design.preset === 'announcements') return button('all', 'All') + button('pinned', 'Pinned');
+  if (design.preset === 'showcase') return button('all', 'All posts') + button('media', 'Media only');
+  if (design.preset === 'development') return `<button type="button" class="vc-design-filter action" data-act="insert-code">${ic('terminal')} Insert code</button>`;
+  return '';
+}
+
+function defaultFilter(preset) {
+  if (preset === 'requests') return 'new';
+  return 'all';
+}
+
+function pinnedHtml(ch, design) {
+  if (!ch.pinned) return '';
+  const item = ch.pinned;
+  const content = design.preset === 'bugs' ? bugStatus(item.content).text : item.content;
+  return `<div class="vc-pinned-card" role="note" aria-label="Pinned message">
+    <div class="vc-pinned-top"><span>${ic('star')} Pinned ${design.preset === 'announcements' ? 'announcement' : 'message'}</span><span class="vc-count">${esc(item.author || 'Viora member')}</span></div>
+    <div class="vc-pinned-body">${md(content || '')}</div>
+    <div class="vc-pinned-foot"><span>${item.at ? esc(timeAgo(item.at)) : ''}</span><span class="vc-pinned-actions"><button type="button" class="vc-link" data-act="jump-pin" data-mid="${esc(item.id)}">Jump to message</button>${canManage() ? `<button type="button" class="vc-link" data-act="unpin-message" data-mid="${esc(item.id)}">Unpin</button>` : ''}</span></div>
+  </div>`;
+}
+
+function refreshPinned() {
+  const ch = currentChannel(), slot = $('#pinned-slot');
+  if (ch && slot) slot.innerHTML = pinnedHtml(ch, designOf(ch, currentCommunity()));
+}
+
+function emptyChannelHtml(design, ch) {
+  const cta = design.preset === 'showcase' ? ['Upload a project', 'attach', 'camera'] : design.preset === 'development' ? ['Insert a code block', 'code', 'terminal'] : design.preset === 'announcements' ? (ch.canPost === false ? null : ['Write an announcement', 'focus', 'bolt']) : design.preset === 'bugs' ? ['Report a bug', 'focus', 'warn'] : design.preset === 'requests' ? ['Share an idea', 'focus', 'sparkle'] : design.preset === 'help' ? ['Ask a question', 'focus', 'help'] : ['Write a message', 'focus', 'chat'];
+  return `<div class="vc-design-empty">
+    <span class="vc-design-empty-mark" aria-hidden="true">${ic(design.icon)}</span>
+    <b>${esc(design.emptyTitle)}</b><p>${esc(design.emptyBody)}</p>
+    ${cta ? `<div class="vc-design-empty-actions"><button type="button" class="vc-btn sm primary" data-act="design-cta" data-cta="${cta[1]}" ${ch.canPost === false && cta[1] === 'focus' ? 'disabled' : ''}>${ic(cta[2])} ${esc(cta[0])}</button><button type="button" class="vc-btn sm ghost" data-act="snippet" data-text="@Viora ">${ic('sparkle')} Ask Viora</button></div>` : `<div class="vc-design-empty-actions"><span class="vc-chip">${ic('lock')} Only admins and moderators can post here</span></div>`}
+    <small>Viora styled this channel as ${esc(design.label.toLowerCase())}.</small>
+  </div>`;
+}
+
+function loadingChannelHtml(design) {
+  return `<div class="vc-design-loading" role="status" aria-live="polite">
+    <div class="vc-design-loading-head"><span class="vc-design-read-icon">${ic(design.icon)}</span><div><b>Loading ${esc(design.label.toLowerCase())}…</b><small>Viora is preparing this channel.</small></div></div>
+    ${[0, 1, 2].map(i => `<div class="vc-design-skeleton" style="animation-delay:${i * 90}ms"><span class="vc-sk-av"></span><div><span class="vc-sk-line short"></span><span class="vc-sk-line"></span><span class="vc-sk-line"></span></div></div>`).join('')}
+  </div>`;
+}
+
+function composerHtml(ch, dm, design) {
+  const placeholder = design ? design.placeholder : dm ? 'Message ' + (dm.type === 'group' ? dm.name : dm.members.find(m => m.id !== state.me?.id)?.name || 'your friend') : 'Message';
+  const tools = design && ch ? composerDesignTools(design, ch) : '';
+  return `<div class="vc-composer ${design ? 'vc-design-composer' : ''}"><form id="composer-form" autocomplete="off">
     <div id="reply-bar"></div>
     <div class="vc-ai-menu" id="ai-menu" hidden>${AI_SNIPPETS.map(([text, label]) => `<button type="button" data-act="snippet" data-text="${esc(text)}">${esc(label)}</button>`).join('')}</div>
+    ${tools}
     <div class="vc-pending" id="pending"></div>
     <div class="vc-composer-row">
       <button type="button" class="vc-icon" data-act="attach" aria-label="Attach a file" title="Attach a file">${ic('upload')}</button>
@@ -87,6 +220,15 @@ function composerHtml(ch, dm) {
 }
 
 let syncMention = () => {}; // redraws the @Viora bubble after code changes the message box
+function composerDesignTools(design, ch) {
+  if (design.preset === 'bugs') return `<div class="vc-design-compose-bar"><label for="bug-status">Report status</label><select id="bug-status" aria-label="Bug status for the new report">${['Open', 'Investigating', 'Fixed'].map(status => `<option value="${status}" ${state.bugStatus === status ? 'selected' : ''}>${status}</option>`).join('')}</select><span>Viora adds this status to your report.</span></div>`;
+  if (design.preset === 'development') return `<div class="vc-design-compose-bar"><span>${ic('terminal')} Code-friendly channel</span><button type="button" class="vc-design-inline-action" data-act="insert-code">${ic('plus')} Insert code block</button><span>Wrap code in triple backticks.</span></div>`;
+  if (design.preset === 'requests') return `<div class="vc-design-compose-bar"><span>${ic('sparkle')} Suggestion card</span><span>Members can vote with the vote button on your post.</span></div>`;
+  if (design.preset === 'help') return `<div class="vc-design-compose-bar"><span>${ic('help')} Question layout</span><span>When an answer works, mark the question solved.</span></div>`;
+  if (design.preset === 'announcements') return `<div class="vc-design-compose-bar"><span>${ic('bolt')} Official announcement</span><span>${ch.canPost === false ? 'Only admins and moderators can post.' : 'Keep it clear. You can pin the post after sending.'}</span></div>`;
+  if (design.preset === 'showcase') return `<div class="vc-design-compose-bar"><span>${ic('camera')} Visual post</span><span>Images appear in a larger gallery frame.</span></div>`;
+  return '';
+}
 
 function autoGrow(input) { if (!input) return; input.style.height = 'auto'; input.style.height = Math.min(174, input.scrollHeight) + 'px'; }
 
@@ -138,56 +280,113 @@ function paintLive() {
 function paintMessages({ stick = null } = {}) {
   const holder = $('#chat-msgs');
   if (!holder) return;
+  const ch = currentChannel();
+  const design = ch ? designOf(ch, currentCommunity()) : null;
   const scroller = $('#chat-scroll');
   const near = scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160 : true;
+  if (!state.messages.length) {
+    holder.innerHTML = state.loadingMessages && design ? loadingChannelHtml(design) : design ? emptyChannelHtml(design, ch) : `<div class="vc-empty" style="margin:28px auto;max-width:460px"><b>Say hello</b>Only the people in this conversation can see it.<div style="margin-top:10px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap"><span class="vc-pill">@Viora Remind me tomorrow…</span><span class="vc-pill">@Viora Make a checklist…</span></div></div>`;
+    const older = $('#load-old'); if (older) older.hidden = true;
+    paintLive();
+    return;
+  }
+  const list = design ? filteredMessages(design, ch) : state.messages;
+  const topSort = design?.preset === 'requests' && (state.channelFilter || defaultFilter('requests')) === 'top';
   let html = '', lastDay = '';
-  /* Replies in a thread sit under their question; one whose question is not loaded stays in the main list. */
   const ids = new Set(state.messages.map(m => m.id)), threads = new Map();
   for (const m of state.messages) if (m.threadId && ids.has(m.threadId)) threads.set(m.threadId, [...(threads.get(m.threadId) || []), m]);
-  for (const m of state.messages) {
+  for (const m of list) {
     if (m.threadId && ids.has(m.threadId)) continue;
-    const day = dayKey(m.createdAt);
-    if (day && day !== lastDay) { html += `<div class="vc-date">${esc(dayLabel(m.createdAt))}</div>`; lastDay = day; }
-    html += messageHtml(m) + threadHtml(m.id, threads.get(m.id));
+    if (!topSort) {
+      const day = dayKey(m.createdAt);
+      if (day && day !== lastDay) { html += `<div class="vc-date">${esc(dayLabel(m.createdAt))}</div>`; lastDay = day; }
+    }
+    html += messageHtml(m, design) + threadHtml(m.id, threads.get(m.id), design);
   }
-  if (!state.messages.length) {
-    const ch = currentChannel();
-    html = `<div class="vc-empty" style="margin:28px auto;max-width:460px"><b>${state.view.type === 'channel' ? 'This is the start of #' + esc(ch?.name || 'the channel') : 'Say hello'}</b>${state.view.type === 'channel' ? 'Share a message, a file, or ask <b>@Viora</b> for help.' : 'Only the people in this conversation can see it.'}<div style="margin-top:10px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap"><span class="vc-pill">@Viora Remind me tomorrow…</span><span class="vc-pill">@Viora Make a checklist…</span></div></div>`;
-  }
+  if (!list.length && design) html = filteredEmptyHtml(design, ch);
   holder.innerHTML = html;
   const older = $('#load-old'); if (older) older.hidden = !state.hasMore;
   paintLive();
   if (scroller && (stick === true || (stick === null && near))) scroller.scrollTop = scroller.scrollHeight;
 }
 
-function threadHtml(id, replies) {
+function threadHtml(id, replies, design = null) {
   if (!replies?.length) return '';
   const open = state.openThreads.has(id), last = replies[replies.length - 1];
   const faces = [...new Map(replies.map(m => [m.ai ? 'viora' : m.author?.id, m])).values()].slice(0, 3).map(m => m.ai
     ? '<i class="vc-face ai"><img src="assets/mark.png" alt=""></i>'
     : `<i class="vc-face" style="${m.author?.avatar ? '' : 'background:' + colorOf(m.author?.name || '')}">${m.author?.avatar ? `<img src="${esc(m.author.avatar)}" alt="">` : esc(initials(m.author?.name))}</i>`).join('');
   const ago = timeAgo(last.createdAt), when = ago === 'now' ? 'just now' : /^\d+[mhd]$/.test(ago) ? ago + ' ago' : ago;
-  return `<div class="vc-thread ${open ? 'open' : ''}"><button type="button" class="vc-thread-bar" data-act="thread-toggle" data-thread="${esc(id)}" aria-expanded="${open}"><span class="vc-faces">${faces}</span><b>${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}</b><span>Last reply ${esc(when)}</span></button>${open ? `<div class="vc-thread-body">${replies.map(messageHtml).join('')}<button type="button" class="vc-thread-reply" data-act="thread-reply" data-thread="${esc(id)}">Reply to Viora…</button></div>` : ''}</div>`;
+  return `<div class="vc-thread ${open ? 'open' : ''}"><button type="button" class="vc-thread-bar" data-act="thread-toggle" data-thread="${esc(id)}" aria-expanded="${open}"><span class="vc-faces">${faces}</span><b>${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}</b><span>Last reply ${esc(when)}</span></button>${open ? `<div class="vc-thread-body">${replies.map(m => messageHtml(m, design)).join('')}<button type="button" class="vc-thread-reply" data-act="thread-reply" data-thread="${esc(id)}">Reply to Viora…</button></div>` : ''}</div>`;
 }
 
-function messageHtml(m) {
+
+function filteredMessages(design, ch) {
+  const filter = state.channelFilter || defaultFilter(design.preset);
+  let list = state.messages.filter(m => !m.deleted);
+  if (design.preset === 'bugs') {
+    if (filter !== 'all') list = list.filter(m => !m.ai && bugStatus(m.content).status.toLowerCase() === filter);
+  } else if (design.preset === 'help') {
+    if (filter === 'solved') list = list.filter(isSolved);
+    if (filter === 'unsolved') list = list.filter(m => !isSolved(m));
+  } else if (design.preset === 'showcase') {
+    if (filter === 'media') list = list.filter(m => (m.attachments || []).some(a => a.contentType?.startsWith('image/') || a.contentType?.startsWith('video/')));
+  } else if (design.preset === 'announcements') {
+    if (filter === 'pinned') list = list.filter(m => ch?.pinned?.id === m.id);
+  } else if (design.preset === 'requests' && filter === 'top') {
+    list = list.slice().sort((a, b) => voteCount(b) - voteCount(a) || new Date(b.createdAt) - new Date(a.createdAt));
+  }
+  return list;
+}
+
+function filteredEmptyHtml(design, ch) {
+  const filter = state.channelFilter || defaultFilter(design.preset);
+  const text = design.preset === 'bugs' ? 'No ' + filter + ' bug reports right now.' : design.preset === 'help' ? 'No ' + filter + ' questions right now.' : design.preset === 'announcements' && filter === 'pinned' ? (ch?.pinned ? 'The pinned post is above.' : 'No pinned announcement yet. Admins can pin a post from its actions.') : design.preset === 'showcase' ? 'No media posts yet.' : 'Nothing in this view yet.';
+  return `<div class="vc-design-empty small"><span class="vc-design-empty-mark">${ic(design.icon)}</span><b>${esc(text)}</b><p>Switch the view to see the rest of the channel.</p><button type="button" class="vc-btn sm ghost" data-act="design-filter" data-value="all">Show all posts</button></div>`;
+}
+
+function bugStatus(content) {
+  const match = String(content || '').match(/^\s*\[(open|investigating|fixed)\]\s*/i);
+  if (!match) return { status: 'Open', text: String(content || '') };
+  return { status: titleCase(match[1].toLowerCase()), text: String(content || '').slice(match[0].length) };
+}
+const isSolved = m => !!m?.reactions?.['✅']?.length;
+const voteCount = m => (m?.reactions?.['👍'] || []).length;
+
+function messageHtml(m, design = null) {
   if (!m) return '';
   const mine = m.author?.id === state.me?.id;
+  const channel = design ? currentChannel() : null;
   const canDelete = !m.deleted && (mine || (state.view.type === 'channel' && canModerate())) && !m.ai;
   const canEdit = !m.deleted && mine && !m.ai;
   const canRegen = !m.deleted && !!m.ai && !!m.regenerable;
+  const canPin = !!design && canManage() && !m.deleted && !m.ai;
+  const pinned = !!channel && channel.pinned?.id === m.id;
+  const bug = design?.preset === 'bugs' && !m.ai && !m.deleted ? bugStatus(m.content) : null;
+  const displayContent = bug ? bug.text : (m.content || '');
+  const solved = design?.preset === 'help' && isSolved(m);
+  const mySolved = !!m.reactions?.['✅']?.includes(state.me?.id);
+  const votes = voteCount(m);
+  const myVote = !!m.reactions?.['👍']?.includes(state.me?.id);
+  const statusClass = bug ? bug.status.toLowerCase().replace(/\s+/g, '-') : '';
   const av = m.ai ? `<span class="vc-msg-av vc-msg-ai">${ic('sparkle')}</span>` : `<span class="vc-msg-av" style="${m.author?.avatar ? '' : 'background:' + colorOf(m.author?.name || '')}">${m.author?.avatar ? `<img src="${esc(m.author.avatar)}" alt="" loading="lazy">` : esc(initials(m.author?.name))}</span>`;
-  const head = `<div class="vc-msg-head"><b>${esc(m.author?.name || 'Viora Flash')}</b>${m.ai ? `<span class="vc-chip purple" style="padding:0 6px;font-size:9.5px">${ic('bot')} AI</span>` : ''}${m.private ? `<span class="vc-private" title="Only you can see this">${ic('lock')} private</span>` : ''}<time datetime="${esc(m.createdAt)}">${esc(fmtTime(m.createdAt))}</time>${m.editedAt ? `<span class="vc-count">(edited)</span>` : ''}</div>`;
+  const statusChip = bug ? `<span class="vc-bug-status ${statusClass}">${esc(bug.status)}</span>` : '';
+  const bugControl = bug && (mine || canModerate()) ? `<label class="vc-bug-control ${statusClass}"><select data-bug-select data-mid="${esc(m.id)}" aria-label="Change bug status">${['Open', 'Investigating', 'Fixed'].map(status => `<option value="${status}" ${bug.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : statusChip;
+  const head = `<div class="vc-msg-head"><b>${esc(m.author?.name || 'Viora Flash')}</b>${m.ai ? `<span class="vc-chip purple" style="padding:0 6px;font-size:9.5px">${ic('bot')} AI</span>` : ''}${design?.preset === 'announcements' && !m.ai ? `<span class="vc-announcement-badge">${ic('bolt')} Official</span>` : ''}${pinned ? `<span class="vc-pinned-chip">${ic('star')} Pinned</span>` : ''}${m.private ? `<span class="vc-private" title="Only you can see this">${ic('lock')} private</span>` : ''}<time datetime="${esc(m.createdAt)}">${esc(fmtTime(m.createdAt))}</time>${m.editedAt ? `<span class="vc-count">(edited)</span>` : ''}</div>`;
   const reply = m.replyTo ? `<div class="vc-reply"><b>${esc(m.replyTo.author)}</b><span>${esc(m.replyTo.content || 'A message')}</span></div>` : '';
-  const body = m.deleted ? `<div class="vc-deleted">This message was deleted.</div>` : `<div class="vc-msg-md">${md(m.content || '').replace(/(^|[\s>])@viora\b/gi, '$1<span class="vc-at">@Viora</span>')}</div>`;
-  const reactions = !m.deleted && m.reactions && Object.keys(m.reactions).length ? `<div class="vc-reactions">${Object.entries(m.reactions).map(([emoji, ids]) => `<button type="button" class="vc-react ${(ids || []).includes(state.me?.id) ? 'mine' : ''}" data-act="react" data-mid="${esc(m.id)}" data-emoji="${esc(emoji)}" title="${ids.length} reaction${ids.length === 1 ? '' : 's'}">${emoji}<em>${ids.length}</em></button>`).join('')}<button type="button" class="vc-react add" data-act="react-menu" data-mid="${esc(m.id)}" aria-label="Add a reaction">${ic('plus')}</button></div>` : '';
-  const actions = `<div class="vc-msg-actions">${m.deleted ? '' : `<button type="button" data-act="react-menu" data-mid="${esc(m.id)}" title="React" aria-label="React">${ic('sparkle')}</button><button type="button" data-act="reply" data-mid="${esc(m.id)}" title="Reply" aria-label="Reply">${ic('undo')}</button>`}${canRegen ? `<button type="button" data-act="regenerate" data-mid="${esc(m.id)}" title="Regenerate response" aria-label="Regenerate response">${ic('regen')}</button>` : ''}${canEdit ? `<button type="button" data-act="edit-message" data-mid="${esc(m.id)}" title="Edit" aria-label="Edit">${ic('edit')}</button>` : ''}${canDelete ? `<button type="button" data-act="delete-message" data-mid="${esc(m.id)}" title="Delete" aria-label="Delete">${ic('trash')}</button>` : ''}</div>`;
-  return `<div class="vc-msg ${m.ai ? 'ai' : ''} ${m.deleted ? 'deleted' : ''}" data-mid="${esc(m.id)}">${av}<div class="vc-msg-body">${head}${reply}${body}${attachmentsHtml(m)}${tasksHtml(m)}${pollHtml(m)}${actionHtml(m)}${reactions}</div>${actions}</div>`;
+  const ideaRow = design?.preset === 'requests' && !m.ai && !m.deleted ? `<div class="vc-idea-row"><button type="button" class="vc-idea-vote ${myVote ? 'mine' : ''}" data-act="vote-idea" data-mid="${esc(m.id)}" aria-pressed="${myVote}" title="${myVote ? 'Remove your vote' : 'Vote for this idea'}"><span aria-hidden="true">▲</span><b>${votes}</b><small>${votes === 1 ? 'vote' : 'votes'}</small></button><span class="vc-idea-label">${ic('sparkle')} Suggestion</span></div>` : '';
+  const bugRow = bug ? `<div class="vc-bug-row">${bugControl}<span class="vc-bug-note">${bug.status === 'Fixed' ? 'This report is closed.' : bug.status === 'Investigating' ? 'The team is looking into this.' : 'Waiting for triage.'}</span></div>` : '';
+  const helpRow = design?.preset === 'help' && !m.ai && !m.deleted ? `<div class="vc-help-row">${solved ? `<span class="vc-solved-chip">${ic('check')} Solved by ${m.reactions['✅'].length === 1 ? 'a member' : m.reactions['✅'].length + ' members'}</span>` : `<span class="vc-count">${ic('help')} Not solved yet</span>`}<button type="button" class="vc-btn sm ${solved ? 'ghost' : 'primary'}" data-act="mark-solved" data-mid="${esc(m.id)}">${ic('check')} ${mySolved ? 'Remove my solved mark' : solved ? 'Add my solved mark' : 'Mark solved'}</button></div>` : '';
+  const body = m.deleted ? `<div class="vc-deleted">This message was deleted.</div>` : `<div class="vc-msg-md ${design?.preset === 'development' ? 'vc-dev-copy' : ''}">${md(displayContent).replace(/(^|[\s>])@viora\b/gi, '$1<span class="vc-at">@Viora</span>')}</div>`;
+  const reactionEntries = !m.deleted && m.reactions ? Object.entries(m.reactions).filter(([emoji]) => !(design?.preset === 'requests' && emoji === '👍') && !(design?.preset === 'help' && emoji === '✅')) : [];
+  const reactions = reactionEntries.length ? `<div class="vc-reactions">${reactionEntries.map(([emoji, ids]) => `<button type="button" class="vc-react ${(ids || []).includes(state.me?.id) ? 'mine' : ''}" data-act="react" data-mid="${esc(m.id)}" data-emoji="${esc(emoji)}" title="${ids.length} reaction${ids.length === 1 ? '' : 's'}">${emoji}<em>${ids.length}</em></button>`).join('')}<button type="button" class="vc-react add" data-act="react-menu" data-mid="${esc(m.id)}" aria-label="Add a reaction">${ic('plus')}</button></div>` : '';
+  const actions = `<div class="vc-msg-actions">${m.deleted ? '' : `<button type="button" data-act="react-menu" data-mid="${esc(m.id)}" title="React" aria-label="React">${ic('sparkle')}</button><button type="button" data-act="reply" data-mid="${esc(m.id)}" title="Reply" aria-label="Reply">${ic('undo')}</button>`}${canRegen ? `<button type="button" data-act="regenerate" data-mid="${esc(m.id)}" title="Regenerate response" aria-label="Regenerate response">${ic('regen')}</button>` : ''}${canPin ? `<button type="button" data-act="${pinned ? 'unpin-message' : 'pin-message'}" data-mid="${esc(m.id)}" title="${pinned ? 'Unpin message' : 'Pin to channel'}" aria-label="${pinned ? 'Unpin message' : 'Pin to channel'}">${ic('star')}</button>` : ''}${canEdit ? `<button type="button" data-act="edit-message" data-mid="${esc(m.id)}" title="Edit" aria-label="Edit">${ic('edit')}</button>` : ''}${canDelete ? `<button type="button" data-act="delete-message" data-mid="${esc(m.id)}" title="Delete" aria-label="Delete">${ic('trash')}</button>` : ''}</div>`;
+  return `<div class="vc-msg vc-design-msg ${m.ai ? 'ai' : ''} ${m.deleted ? 'deleted' : ''} ${pinned ? 'pinned' : ''}" data-mid="${esc(m.id)}">${av}<div class="vc-msg-body">${head}${reply}${ideaRow}${bugRow}${body}${helpRow}${attachmentsHtml(m, design)}${tasksHtml(m)}${pollHtml(m)}${actionHtml(m)}${reactions}</div>${actions}</div>`;
 }
 
-function attachmentsHtml(m) {
+function attachmentsHtml(m, design = null) {
   if (!m.attachments?.length || m.deleted) return '';
-  return `<div class="vc-attachments">${m.attachments.map(a => a.contentType?.startsWith('image/') ? `<button type="button" class="vc-attach-img" data-act="lightbox" data-url="${esc(a.url)}" aria-label="Open ${esc(a.name)}"><img src="${esc(a.url)}" alt="${esc(a.name)}" loading="lazy"></button>` : a.contentType?.startsWith('video/') ? `<video class="vc-attach-video" src="${esc(a.url)}" controls preload="metadata" playsinline></video>` : `<a class="vc-attach-file" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer" download="${esc(a.name)}">${ic('note')}<span>${esc(a.name)}</span><small>${fmtSize(a.size)}</small></a>`).join('')}</div>`;
+  return `<div class="vc-attachments ${design?.preset === 'showcase' ? 'vc-showcase-grid' : ''}">${m.attachments.map(a => a.contentType?.startsWith('image/') ? `<button type="button" class="vc-attach-img" data-act="lightbox" data-url="${esc(a.url)}" aria-label="Open ${esc(a.name)}"><img src="${esc(a.url)}" alt="${esc(a.name)}" loading="lazy"></button>` : a.contentType?.startsWith('video/') ? `<video class="vc-attach-video" src="${esc(a.url)}" controls preload="metadata" playsinline></video>` : `<a class="vc-attach-file" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer" download="${esc(a.name)}">${ic('note')}<span>${esc(a.name)}</span><small>${fmtSize(a.size)}</small></a>`).join('')}</div>`;
 }
 function tasksHtml(m) {
   if (!m.tasks?.length || m.deleted) return '';
@@ -229,7 +428,8 @@ function setView(view) {
   state.view = view;
   state.messages = []; state.hasMore = false; state.typing = {}; state.aiLive = null;
   state.replyTo = null; state.threadId = ''; state.openThreads.clear(); state.pendingAttachments = []; state.draft = ''; state.channel = null;
-  state.communityDetails = null; state.memberList = [];
+  state.communityDetails = null; state.memberList = []; state.channelFilter = ''; state.bugStatus = 'Open'; state.loadingOlder = false;
+  state.loadingMessages = view.type === 'channel';
   closeSide(); updateHash(); renderShell(); renderView();
   const scroller = $('#chat-scroll'); if (scroller) scroller.scrollTop = scroller.scrollHeight;
 }
@@ -265,29 +465,42 @@ async function openReminders() {
 
 async function loadMessages(before = '') {
   if (!isChat()) return;
+  const scopeKey = () => state.view.type + ':' + (state.view.channelId || state.view.dmId || '');
+  const requestKey = scopeKey(), requestSeq = ++messageLoadSeq;
   const path = state.view.type === 'channel' ? `/channels/${enc(state.view.channelId)}/messages` + (before ? '?before=' + enc(before) : '') : `/dms/${enc(state.view.dmId)}/messages` + (before ? '?before=' + enc(before) : '');
   try {
     const data = await api(path);
+    if (requestSeq !== messageLoadSeq || requestKey !== scopeKey()) return;
     const incoming = Array.isArray(data.messages) ? data.messages : [];
     if (before) state.messages = [...incoming, ...state.messages.filter(m => !incoming.some(x => x.id === m.id))];
     else state.messages = incoming;
     state.hasMore = !!data.hasMore;
-    if (data.channel) { state.channel = data.channel; const c = currentCommunity(); if (c) { const ch = c.channels.find(x => x.id === data.channel.id); if (ch) Object.assign(ch, data.channel); } }
+    state.loadingMessages = false;
+    if (data.channel) {
+      const c = currentCommunity();
+      if (c) { const ch = c.channels.find(x => x.id === data.channel.id); if (ch) Object.assign(ch, data.channel); }
+      refreshPinned();
+    }
     if (data.conversation) { const i = state.dms.findIndex(d => d.id === data.conversation.id); if (i >= 0) state.dms[i] = { ...state.dms[i], ...data.conversation }; else state.dms.push(data.conversation); }
     paintMessages({ stick: !before });
     updateComposerState();
     if (!before) markRead();
-  } catch (e) { toast(e.message, true); }
+  } catch (e) {
+    if (requestSeq !== messageLoadSeq || requestKey !== scopeKey()) return;
+    state.loadingMessages = false; paintMessages(); toast(e.message, true);
+  }
 }
 
 async function loadOlder() {
   if (state.loadingOlder || !state.hasMore || !state.messages.length) return;
   state.loadingOlder = true;
+  const scopeKey = state.view.type + ':' + (state.view.channelId || state.view.dmId || '');
   const scroller = $('#chat-scroll');
   const height = scroller?.scrollHeight || 0, top = scroller?.scrollTop || 0;
   const first = state.messages[0]?.id;
   await loadMessages(first);
   state.loadingOlder = false;
+  if (scopeKey !== state.view.type + ':' + (state.view.channelId || state.view.dmId || '')) return;
   if (scroller) scroller.scrollTop = scroller.scrollHeight - height + top;
 }
 
@@ -295,9 +508,10 @@ async function loadCommunityDetails(id, quiet = false) {
   try {
     const data = await api(`/communities/${enc(id)}`);
     if (!data.community) return;
+    if (state.view.type !== 'channel' || state.view.communityId !== id) return;
     state.communityDetails = { id, members: data.members || [], permissions: data.permissions || {} };
     state.memberList = data.members || [];
-    if (state.view.type === 'channel' && state.view.communityId === id) { renderMembers(); renderSidebar(); }
+    renderMembers(); renderSidebar();
   } catch (e) { if (!quiet) toast(e.message, true); }
 }
 
@@ -340,6 +554,7 @@ function pickUnread() {
 /* ---------- sending, typing, attachments ---------- */
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'application/pdf', 'text/plain', 'text/markdown', 'application/zip'];
 const MAX_UPLOAD = 15 * 1024 * 1024;
+const BANNER_LABEL = `${BANNER_WIDTH} × ${BANNER_HEIGHT} px`;
 function fileType(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   if (ext === 'md') return 'text/markdown';
@@ -355,6 +570,31 @@ function readBase64(file) {
     reader.readAsDataURL(file);
   });
 }
+async function fitBanner(file) {
+  if (!file || !file.type.startsWith('image/')) return file;
+  if (file.size > MAX_UPLOAD) throw new Error('Files must be smaller than 15 MB.');
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); }
+  catch { throw new Error('That banner image could not be read.'); }
+  if (bitmap.width === BANNER_WIDTH && bitmap.height === BANNER_HEIGHT) { bitmap.close?.(); return file; }
+  if (file.type === 'image/gif') {
+    bitmap.close?.();
+    throw new Error(`GIF banners must be exactly ${BANNER_WIDTH} × ${BANNER_HEIGHT} px. Use a PNG, JPEG or WebP for automatic cropping.`);
+  }
+  const crop = bannerCrop(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = BANNER_WIDTH; canvas.height = BANNER_HEIGHT;
+  const ctx = canvas.getContext('2d');
+  if (!crop || !ctx) { bitmap.close?.(); throw new Error(`The banner could not be prepared. Use a ${BANNER_LABEL} PNG, JPEG or WebP.`); }
+  ctx.fillStyle = '#241441'; ctx.fillRect(0, 0, BANNER_WIDTH, BANNER_HEIGHT);
+  ctx.drawImage(bitmap, crop.x, crop.y, crop.w, crop.h);
+  bitmap.close?.();
+  const toBlob = type => new Promise(resolve => canvas.toBlob(resolve, type, 0.9));
+  const blob = (await toBlob('image/webp')) || (await toBlob('image/jpeg'));
+  if (!blob) throw new Error(`The banner could not be prepared. Use a ${BANNER_LABEL} PNG, JPEG or WebP.`);
+  const base = (file.name || 'banner').replace(/\.[^.]+$/, '') || 'banner', ext = blob.type === 'image/jpeg' ? '.jpg' : '.webp';
+  return new File([blob], base + ext, { type: blob.type || 'image/webp', lastModified: Date.now() });
+}
 async function uploadFile(file, scopeType, scopeId) {
   if (!file) return null;
   if (file.size > MAX_UPLOAD) throw new Error('Files must be smaller than 15 MB.');
@@ -364,6 +604,7 @@ async function uploadFile(file, scopeType, scopeId) {
   const out = await api('/media', { method: 'POST', body: { name: file.name, contentType, data, scope: { type: scopeType, id: scopeId || '' } } });
   return out.attachment;
 }
+async function uploadBanner(file) { return file ? uploadFile(await fitBanner(file), 'banner', '') : null; }
 async function addFiles(files) {
   if (!files?.length || !isChat()) return;
   const room = 5 - state.pendingAttachments.length;
@@ -393,8 +634,11 @@ async function sendMessage(event) {
   if (!input) return;
   const channel = currentChannel();
   if (state.view.type === 'channel' && channel?.canPost === false) return toast('Only admins and moderators can post here.', true);
-  const content = input.value.trim();
+  let content = input.value.trim();
   if (!content && !state.pendingAttachments.length) return;
+  if (content && channel && !/^\s*\//.test(content) && designOf(channel, currentCommunity()).preset === 'bugs' && !/^\s*\[(open|investigating|fixed)\]/i.test(content)) {
+    content = '[' + (state.bugStatus || 'Open') + '] ' + content;
+  }
   const body = { content, attachments: state.pendingAttachments.map(a => ({ key: a.key, name: a.name, contentType: a.contentType, size: a.size })) };
   if (state.replyTo) body.replyTo = state.replyTo.id;
   if (state.threadId) {
@@ -479,6 +723,7 @@ function handleEvent(name, data) {
     if (inCurrentScope(data)) {
       const i = state.messages.findIndex(x => x.id === m.id);
       if (i >= 0) state.messages[i] = m; else state.messages.push(m);
+      const ch = currentChannel(); if (ch?.pinned?.id === m.id) { ch.pinned.content = m.content; refreshPinned(); }
       paintMessages();
     }
     return;
@@ -487,6 +732,7 @@ function handleEvent(name, data) {
     if (inCurrentScope(data)) {
       const m = state.messages.find(x => x.id === data.messageId);
       if (m) { m.deleted = true; m.content = ''; m.attachments = []; m.tasks = null; m.poll = null; }
+      const ch = currentChannel(); if (ch?.pinned?.id === data.messageId) { ch.pinned = null; refreshPinned(); }
       paintMessages();
     }
     return;
@@ -538,7 +784,15 @@ function handleEvent(name, data) {
     else scheduleRefresh(800);
     return;
   }
-  if (name === 'channel' && data.channel) { scheduleRefresh(600); return; }
+  if (name === 'channel' && data.channel) {
+    const c = communityById(data.communityId);
+    const ch = c?.channels.find(x => x.id === data.channel.id);
+    if (ch) Object.assign(ch, data.channel);
+    renderShell();
+    if (currentChannel()?.id === data.channel.id) renderChat();
+    else scheduleRefresh(600);
+    return;
+  }
   if (name === 'channel-deleted') {
     if (state.view.type === 'channel' && state.view.channelId === data.channelId) openHome();
     else scheduleRefresh(600);
@@ -627,7 +881,16 @@ async function doAction(act, el, event) {
     case 'done-reminder': return doneReminder(id);
     case 'add-dm-member': return openAddDmMember();
     case 'channel-settings': return openChannelModal(currentChannel());
+    case 'channel-design': return openChannelDesign();
     case 'channel-delete': return deleteChannelAction();
+    case 'design-filter': state.channelFilter = el.dataset.value || 'all'; refreshDesignBar(); paintMessages(); return;
+    case 'design-cta': return designCta(el.dataset.cta);
+    case 'insert-code': return insertCode();
+    case 'pin-message': return pinMessage(mid);
+    case 'unpin-message': return pinMessage('');
+    case 'mark-solved': return toggleReaction(mid, '✅');
+    case 'vote-idea': return toggleReaction(mid, '👍');
+    case 'jump-pin': return jumpToPinned(mid);
     case 'notif': return followNotification(id);
     case 'mark-notifs': return markNotificationsRead();
     case 'jump': return jumpToResult(el);
@@ -682,6 +945,11 @@ document.addEventListener('input', event => {
     state.draft = el.value; autoGrow(el); renderComposerExtras(); sendTyping();
   }
   if (el.id === 'search-input') { clearTimeout(quickTimer); const q = el.value.trim(); if (q.length >= 2) quickTimer = setTimeout(() => quickSearch(q), 260); else $('#quick-results').hidden = true; }
+});
+document.addEventListener('change', event => {
+  const el = event.target;
+  if (el.id === 'bug-status') state.bugStatus = el.value;
+  if (el.matches?.('[data-bug-select]')) setBugStatus(el.dataset.mid, el.value);
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
@@ -753,7 +1021,7 @@ function openEditMessage(mid) {
     const content = card.querySelector('#edit-text').value.trim();
     if (!content) return toast('A message cannot be empty.', true);
     const scope = scopeOfView(); if (!scope) return;
-    try { const out = await api(`/messages/${enc(mid)}`, { method: 'PATCH', body: { ...scope, content } }); const i = state.messages.findIndex(x => x.id === mid); if (i >= 0) state.messages[i] = out.message; closeModal(); paintMessages(); toast('Message edited.'); }
+    try { const out = await api(`/messages/${enc(mid)}`, { method: 'PATCH', body: { ...scope, content } }); const i = state.messages.findIndex(x => x.id === mid); if (i >= 0) state.messages[i] = out.message; const ch = currentChannel(); if (ch?.pinned?.id === mid) { ch.pinned.content = out.message.content; refreshPinned(); } closeModal(); paintMessages(); toast('Message edited.'); }
     catch (e) { toast(e.message, true); }
   };
 }
@@ -764,6 +1032,7 @@ async function deleteMessageAction(mid) {
     await api(`/messages/${enc(mid)}`, { method: 'DELETE', body: scope });
     const m = state.messages.find(x => x.id === mid);
     if (m) { m.deleted = true; m.content = ''; m.attachments = []; m.tasks = null; m.poll = null; }
+    const ch = currentChannel(); if (ch?.pinned?.id === mid) { ch.pinned = null; refreshPinned(); }
     paintMessages(); toast('Message deleted.');
   } catch (e) { toast(e.message, true); }
 }
@@ -888,9 +1157,10 @@ function openCreateCommunity() {
       <div class="vc-form-grid"><div class="vc-field span2"><label for="cc-name">Name</label><input id="cc-name" maxlength="60" placeholder="Makers Guild" required></div>
       <div class="vc-field span2"><label for="cc-desc">Description</label><textarea id="cc-desc" maxlength="300" placeholder="What is this community about?"></textarea></div>
       <div class="vc-field"><label for="cc-visibility">Who can join</label><select id="cc-visibility"><option value="public">Public — anyone can join</option><option value="private">Private — invitation only</option></select></div>
-      <div class="vc-field"><label for="cc-channels">Extra text channels</label><input id="cc-channels" placeholder="projects, music, help"><div class="vc-hint">Separate names with commas. General and announcements are added for you.</div></div>
+              <div class="vc-field"><label for="cc-brand">Brand theme</label><select id="cc-brand">${Object.values(COMMUNITY_BRANDS).map(brand => `<option value="${brand.id}">${esc(brand.label)}</option>`).join('')}</select><div class="vc-hint">Channels inherit this palette, type and logo. Viora violet is the default.</div></div>
+      <div class="vc-field span2"><label for="cc-channels">Extra text channels</label><input id="cc-channels" placeholder="projects, music, help"><div class="vc-hint">Separate names with commas. General and announcements are added for you. Viora styles every channel by purpose.</div></div>
       <div class="vc-field span2"><label>Icon (optional)</label><label class="vc-file-drop" for="cc-icon">${avatar({ name: 'Viora' }, 'lg')}<div><b>Choose an icon</b><small>PNG, JPEG, WebP or GIF · up to 5 MB</small></div><input id="cc-icon" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div>
-      <div class="vc-field span2"><label>Banner (optional)</label><label class="vc-file-drop" for="cc-banner"><span class="vc-ico-slot" style="width:44px;height:44px;border-radius:11px;background:var(--vc-raised);display:grid;place-items:center;color:var(--vc-accent-2)">${ic('camera')}</span><div><b>Choose a banner</b><small>A wide image for the top of the community</small></div><input id="cc-banner" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div></div>
+      <div class="vc-field span2"><label>Banner (optional)</label><label class="vc-file-drop" for="cc-banner"><span class="vc-ico-slot" style="width:44px;height:44px;border-radius:11px;background:var(--vc-raised);display:grid;place-items:center;color:var(--vc-accent-2)">${ic('camera')}</span><div><b>Choose a banner</b><small>${BANNER_LABEL}. PNG, JPEG or WebP. The image is cropped to fit.</small></div><input id="cc-banner" type="file" accept="image/png,image/jpeg,image/webp" hidden></label></div></div>
       <div class="vc-modal-actions"><button type="button" class="vc-btn ghost" data-close-modal>Cancel</button><button type="submit" class="vc-btn primary" id="cc-submit">Create community</button></div>
       </form><div class="vc-modal-note">You become the Owner. Invite people with a link, then give trusted members the Admin or Moderator role.</div>`
   });
@@ -901,9 +1171,11 @@ function openCreateCommunity() {
     try {
       const iconFile = card.querySelector('#cc-icon').files?.[0], bannerFile = card.querySelector('#cc-banner').files?.[0];
       const icon = iconFile ? await uploadFile(iconFile, 'icon', '') : null;
-      const banner = bannerFile ? await uploadFile(bannerFile, 'banner', '') : null;
+      const banner = bannerFile ? await uploadBanner(bannerFile) : null;
       const channels = (card.querySelector('#cc-channels').value || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 8).map(name => ({ name }));
-      const out = await api('/communities', { method: 'POST', body: { name: card.querySelector('#cc-name').value.trim(), description: card.querySelector('#cc-desc').value.trim(), visibility: card.querySelector('#cc-visibility').value, iconId: icon?.key || '', bannerId: banner?.key || '', channels } });
+      const brand = card.querySelector('#cc-brand').value;
+      const out = await api('/communities', { method: 'POST', body: { name: card.querySelector('#cc-name').value.trim(), description: card.querySelector('#cc-desc').value.trim(), visibility: card.querySelector('#cc-visibility').value, brand, iconId: icon?.key || '', bannerId: banner?.key || '', channels } });
+      rememberLocalBrand(out.community?.id, brand);
       closeModal(); await refresh(); toast('Community created.'); openCommunity(out.community.id);
     } catch (e) { toast(e.message, true); submit.disabled = false; submit.textContent = 'Create community'; }
   };
@@ -982,8 +1254,9 @@ async function openCommunitySettings() {
     html: `<div class="vc-tabs small"><span class="vc-tab on">Overview</span><span class="vc-chip purple">${esc(titleCase(c.role))}</span><span class="vc-chip">${c.memberCount} members</span></div>
       <form id="settings-general"><div class="vc-form-grid"><div class="vc-field"><label for="cs-name">Name</label><input id="cs-name" maxlength="60" value="${esc(c.name)}" ${manage ? '' : 'disabled'}></div>
       <div class="vc-field"><label for="cs-visibility">Who can join</label><select id="cs-visibility" ${manage ? '' : 'disabled'}><option value="public" ${c.visibility === 'public' ? 'selected' : ''}>Public</option><option value="private" ${c.visibility === 'private' ? 'selected' : ''}>Private (invitation only)</option></select></div>
+              <div class="vc-field"><label for="cs-brand">Brand theme</label><select id="cs-brand" ${manage ? '' : 'disabled'}>${Object.values(COMMUNITY_BRANDS).map(brand => `<option value="${brand.id}" ${communityBrandId(c) === brand.id ? 'selected' : ''}>${esc(brand.label)}</option>`).join('')}</select><div class="vc-hint">Every channel inherits this palette, type and logo.</div></div>
       <div class="vc-field span2"><label for="cs-desc">Description</label><textarea id="cs-desc" maxlength="300" ${manage ? '' : 'disabled'}>${esc(c.description || '')}</textarea></div>
-      ${manage ? `<div class="vc-field span2"><label>Community icon and banner</label><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="vc-btn sm ghost" for="cs-icon">${ic('camera')} New icon<input id="cs-icon" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label><label class="vc-btn sm ghost" for="cs-banner">${ic('camera')} New banner<input id="cs-banner" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label></div><div class="vc-hint">Square images work best for icons. Banners look best wide.</div></div>` : ''}</div>
+      ${manage ? `<div class="vc-field span2"><label>Community icon and banner</label><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="vc-btn sm ghost" for="cs-icon">${ic('camera')} New icon<input id="cs-icon" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label><label class="vc-btn sm ghost" for="cs-banner">${ic('camera')} New banner<input id="cs-banner" type="file" accept="image/png,image/jpeg,image/webp" hidden></label></div><div class="vc-hint">Square images work best for icons. New banners are cropped to ${BANNER_LABEL}. Use PNG, JPEG or WebP.</div></div>` : ''}</div>
       <div class="vc-modal-actions"><button type="button" class="vc-btn ghost" data-close-modal>Close</button>${manage ? `<button type="submit" class="vc-btn primary" id="cs-save">Save changes</button>` : ''}</div></form>
       <div class="vc-section-head" style="margin-top:18px"><h2 style="font-size:13px">Invite people</h2><button type="button" class="vc-btn sm primary" id="cs-invite">${ic('plus')} Create invite link</button></div><div id="cs-invite-area"></div>
       <div class="vc-section-head" style="margin-top:18px"><h2 style="font-size:13px">Members — ${members.length}</h2>${manage ? `<button type="button" class="vc-btn sm ghost" id="cs-invite-friend">${ic('user')} Invite a friend</button>` : ''}</div><div id="cs-members">${members.map(m => `<div class="vc-member-row" data-uid="${esc(m.id)}">${avatar(m, 'sm')}<div style="min-width:0;flex:1"><b style="font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}</b><small class="vc-count">${esc(statusLabel(m))}</small></div>${roleChip(m.role)}${manage && m.role !== 'owner' ? `<select data-role-select="${esc(m.id)}" aria-label="Role for ${esc(m.name)}"><option value="member" ${m.role === 'member' ? 'selected' : ''}>Member</option><option value="moderator" ${m.role === 'moderator' ? 'selected' : ''}>Moderator</option>${owner ? `<option value="admin" ${m.role === 'admin' ? 'selected' : ''}>Admin</option>` : ''}</select><button type="button" class="vc-icon" data-remove-member="${esc(m.id)}" aria-label="Remove ${esc(m.name)}" title="Remove member">${ic('close')}</button>` : ''}${owner && m.role === 'admin' ? `<button type="button" class="vc-btn sm ghost" data-transfer="${esc(m.id)}">Make owner</button>` : ''}</div>`).join('')}</div>
@@ -994,11 +1267,12 @@ async function openCommunitySettings() {
     event.preventDefault(); save.disabled = true; save.textContent = 'Saving…';
     try {
       const icon = card.querySelector('#cs-icon')?.files?.[0], banner = card.querySelector('#cs-banner')?.files?.[0];
-      const body = { name: card.querySelector('#cs-name').value.trim(), description: card.querySelector('#cs-desc').value.trim(), visibility: card.querySelector('#cs-visibility').value };
+      const body = { name: card.querySelector('#cs-name').value.trim(), description: card.querySelector('#cs-desc').value.trim(), visibility: card.querySelector('#cs-visibility').value, brand: card.querySelector('#cs-brand').value };
       if (icon) body.iconId = (await uploadFile(icon, 'icon', '')).key;
-      if (banner) body.bannerId = (await uploadFile(banner, 'banner', '')).key;
+      if (banner) body.bannerId = (await uploadBanner(banner)).key;
       await api(`/communities/${enc(c.id)}`, { method: 'PATCH', body });
-      closeModal(); await refresh(); toast('Community updated.');
+      rememberLocalBrand(c.id, body.brand);
+      closeModal(); await refresh(); if (isChat()) renderChat(); toast('Community updated.');
     } catch (e) { toast(e.message, true); save.disabled = false; save.textContent = 'Save changes'; }
   };
   const inviteBtn = card.querySelector('#cs-invite');
@@ -1049,12 +1323,21 @@ function openChannelModal(channel = null) {
   const members = (state.communityDetails?.members || state.memberList || []).filter(m => m.id !== state.me?.id && m.role !== 'owner');
   const card = openModal({
     title: edit ? 'Edit #' + channel.name : 'Create a channel', subtitle: edit ? 'Change the name, topic or who can see a private channel.' : 'Text, announcements, or a private room for selected members.',
-    html: `<form id="channel-form"><div class="vc-form-grid"><div class="vc-field"><label for="ch-name">Channel name</label><input id="ch-name" maxlength="40" value="${esc(edit ? channel.name : '')}" placeholder="projects" required></div><div class="vc-field"><label for="ch-type">Type</label><select id="ch-type" ${edit ? 'disabled' : ''}><option value="text" ${edit && channel.type === 'text' ? 'selected' : ''}>Text channel</option><option value="announcement" ${edit && channel.type === 'announcement' ? 'selected' : ''}>Announcement channel</option><option value="private" ${edit && channel.type === 'private' ? 'selected' : ''}>Private channel</option></select></div><div class="vc-field span2"><label for="ch-topic">Topic (optional)</label><input id="ch-topic" maxlength="120" value="${esc(edit ? channel.topic || '' : '')}" placeholder="What is this channel for?"></div><div class="vc-field span2" id="ch-members-field" ${(edit ? channel.type : 'text') === 'private' ? '' : 'hidden'}><label>Members who can see this channel</label><div class="vc-inline-list" style="max-height:200px">${members.map(m => `<label><input type="checkbox" name="ch-member" value="${esc(m.id)}" ${edit && (channel.members || []).includes(m.id) ? 'checked' : ''}>${avatar(m, 'sm')}<span>${esc(m.name)}</span></label>`).join('') || '<div class="vc-side-empty">No other members yet.</div>'}</div></div></div>
+    html: `<form id="channel-form"><div class="vc-form-grid"><div class="vc-field"><label for="ch-name">Channel name</label><input id="ch-name" maxlength="40" value="${esc(edit ? channel.name : '')}" placeholder="projects" required></div><div class="vc-field"><label for="ch-type">Type</label><select id="ch-type" ${edit ? 'disabled' : ''}><option value="text" ${edit && channel.type === 'text' ? 'selected' : ''}>Text channel</option><option value="announcement" ${edit && channel.type === 'announcement' ? 'selected' : ''}>Announcement channel</option><option value="private" ${edit && channel.type === 'private' ? 'selected' : ''}>Private channel</option></select></div><div class="vc-field span2"><label for="ch-topic">Topic (optional)</label><input id="ch-topic" maxlength="120" value="${esc(edit ? channel.topic || '' : '')}" placeholder="What is this channel for?"></div><div class="vc-field span2"><label>Viora channel style</label><div class="vc-style-preview" id="ch-design-preview"></div><div class="vc-hint">${edit ? 'Change the layout or reset it in Channel design.' : 'Viora reads the channel name and topic and selects the layout automatically. You can change it after creation.'}</div></div><div class="vc-field span2" id="ch-members-field" ${(edit ? channel.type : 'text') === 'private' ? '' : 'hidden'}><label>Members who can see this channel</label><div class="vc-inline-list" style="max-height:200px">${members.map(m => `<label><input type="checkbox" name="ch-member" value="${esc(m.id)}" ${edit && (channel.members || []).includes(m.id) ? 'checked' : ''}>${avatar(m, 'sm')}<span>${esc(m.name)}</span></label>`).join('') || '<div class="vc-side-empty">No other members yet.</div>'}</div></div></div>
       <div class="vc-modal-actions"><button type="button" class="vc-btn ghost" data-close-modal>Cancel</button><button type="submit" class="vc-btn primary" id="ch-submit">${edit ? 'Save channel' : 'Create channel'}</button></div></form>
       <div class="vc-hint" style="margin-top:8px">${!edit ? 'Admins and moderators can post in announcement channels. Private channels are visible only to the people you pick, plus admins.' : ''}</div>`
   });
   const typeSelect = card.querySelector('#ch-type'), memberField = card.querySelector('#ch-members-field');
-  if (typeSelect && memberField && !edit) typeSelect.onchange = () => { memberField.hidden = typeSelect.value !== 'private'; };
+  const updateDesignPreview = () => {
+    const box = card.querySelector('#ch-design-preview'); if (!box) return;
+    const fake = edit ? channel : { name: card.querySelector('#ch-name').value.trim() || 'new-channel', topic: card.querySelector('#ch-topic').value.trim(), type: typeSelect.value };
+    const design = edit ? designOf(channel, c) : resolveChannelDesign(fake, { ...c, brand: communityBrandId(c) });
+    box.innerHTML = `<span class="vc-style-preview-icon" style="--preview-accent:${design.accent}">${ic(design.icon)}</span><div><b>${esc(design.label)}</b><small>${esc(design.tagline)}</small></div><span class="vc-chip ${edit ? '' : 'purple'}">${edit ? 'Current' : 'Auto'}</span>`;
+  };
+  card.querySelector('#ch-name').addEventListener('input', updateDesignPreview);
+  card.querySelector('#ch-topic').addEventListener('input', updateDesignPreview);
+  if (typeSelect && memberField && !edit) typeSelect.onchange = () => { memberField.hidden = typeSelect.value !== 'private'; updateDesignPreview(); };
+  updateDesignPreview();
   card.querySelector('#channel-form').onsubmit = async event => {
     event.preventDefault();
     const submit = card.querySelector('#ch-submit'); submit.disabled = true;
@@ -1064,7 +1347,7 @@ function openChannelModal(channel = null) {
     if ((edit ? channel.type : type) === 'private') body.members = [...card.querySelectorAll('input[name=ch-member]:checked')].map(x => x.value);
     try {
       if (edit) await api(`/communities/${enc(c.id)}/channels/${enc(channel.id)}`, { method: 'PATCH', body });
-      else { const out = await api(`/communities/${enc(c.id)}/channels`, { method: 'POST', body }); closeModal(); await refresh(); toast('Channel created.'); if (out.channel?.id) openChannel(c.id, out.channel.id); return; }
+      else { const out = await api(`/communities/${enc(c.id)}/channels`, { method: 'POST', body }); closeModal(); await refresh(); toast('Channel created.'); if (out.channel?.id) { openChannel(c.id, out.channel.id); refineNewChannelWithAI(c.id, out.channel.id); } return; }
       closeModal(); await refresh(); toast('Channel updated.');
     } catch (e) { toast(e.message, true); submit.disabled = false; }
   };
@@ -1073,11 +1356,199 @@ function openChannelMenu() {
   const c = currentCommunity(), ch = currentChannel(); if (!c || !ch) return;
   openModal({ title: '#' + ch.name, subtitle: ch.type === 'private' ? 'Private channel' : ch.type === 'announcement' ? 'Announcement channel' : 'Text channel', html: `<div class="vc-list">
     <button type="button" class="vc-result" data-act="channel-settings"><span class="vc-ico-slot">${ic('edit')}</span><span><b>Edit channel</b><small>Name, topic and private members</small></span></button>
+    <button type="button" class="vc-result" data-act="channel-design"><span class="vc-ico-slot">${ic('palette')}</span><span><b>Channel design</b><small>Automatic styling, manual presets and preview</small></span></button>
     <button type="button" class="vc-result" data-act="members"><span class="vc-ico-slot">${ic('user')}</span><span><b>Members</b><small>See who is in the community</small></span></button>
     <button type="button" class="vc-result" data-act="invite"><span class="vc-ico-slot">${ic('plus')}</span><span><b>Invite people</b><small>Make a link or notify a friend</small></span></button>
     <button type="button" class="vc-result" data-act="community-settings"><span class="vc-ico-slot">${ic('gear')}</span><span><b>Community settings</b><small>Roles, members and identity</small></span></button>
     <button type="button" class="vc-result" data-act="channel-delete"><span class="vc-ico-slot" style="color:#fb7185">${ic('trash')}</span><span><b>Delete channel</b><small>Remove this channel for everyone</small></span></button></div>` });
 }
+
+/* ---------- channel design editor ---------- */
+function openChannelDesign() {
+  const c = currentCommunity(), ch = currentChannel();
+  if (!c || !ch) return toast('Open a channel first.', true);
+  if (!canManage()) return toast('Only admins and the owner can change a channel design.', true);
+  bumpDesignRevision(ch.id);
+  const ranked = rankChannelDesigns(ch, c);
+  const automatic = resolveChannelDesign(ch, { ...c, brand: communityBrandId(c) }, { mode: 'auto', preset: '' });
+  const local = localDesign(ch.id);
+  const manualPreset = ch.design?.mode === 'manual' && DESIGN_PRESETS[ch.design.preset] ? ch.design.preset : local?.mode === 'manual' && DESIGN_PRESETS[local.preset] ? local.preset : '';
+  let mode = manualPreset ? 'manual' : 'auto';
+  let preset = manualPreset || automatic.preset;
+  let suggestion = 0, suggestedByAI = ch.design?.by === 'ai' || local?.by === 'ai';
+  const card = openModal({
+    title: 'Channel design', subtitle: 'Viora reads the community and channel, then builds the layout. Preview every change before you save.', wide: true,
+    html: `<div class="vc-design-editor">
+      <div class="vc-design-editor-options">
+        <div class="vc-design-mode-grid" role="group" aria-label="Design mode">
+          <button type="button" class="vc-design-mode" data-design-mode="auto"><span>${ic('sparkle')}</span><b>Automatic</b><small>Follow the channel name and topic. New channels are styled as they are created.</small></button>
+          <button type="button" class="vc-design-mode" data-design-mode="manual"><span>${ic('palette')}</span><b>Manual</b><small>Keep a design you choose, even if the channel name or topic changes.</small></button>
+        </div>
+        <div class="vc-design-result" id="design-result"></div>
+        <div class="vc-design-section-head"><b>Choose a layout</b><span class="vc-count">Preview only until you save</span></div>
+        <div class="vc-design-presets" id="design-presets">${Object.values(DESIGN_PRESETS).map(item => `<button type="button" class="vc-design-preset" data-preset="${item.id}" style="--p-accent:${item.accent};--p-soft:${item.soft}"><span>${ic(item.icon)}</span><b>${esc(item.label)}</b><small>${esc(item.short)}</small></button>`).join('')}</div>
+        <div class="vc-design-regenerate"><button type="button" class="vc-btn sm ghost" id="design-regenerate">${ic('regen')} Try another Viora look</button><button type="button" class="vc-btn sm ghost" id="design-ai">${ic('sparkle')} Ask Viora AI</button><span class="vc-hint">Viora ranks the designs that fit this channel. Ask Viora AI to read the community context.</span></div>
+      </div>
+      <div class="vc-design-editor-preview"><div class="vc-design-section-head"><b>Live preview</b><span class="vc-chip purple">${ic('sparkle')} Not saved yet</span></div><div id="design-preview"></div><div class="vc-modal-note"><b>Nothing else changes.</b> Messages, members, permissions and channel settings stay exactly as they are.</div></div>
+    </div>
+    <div class="vc-modal-actions"><button type="button" class="vc-btn ghost" id="design-reset">${ic('regen')} Reset to automatic</button><button type="button" class="vc-btn ghost" data-close-modal>Cancel</button><button type="button" class="vc-btn primary" id="design-save">${ic('check')} Save design</button></div>`
+  });
+  const preview = () => {
+    const design = resolveChannelDesign(ch, { ...c, brand: communityBrandId(c) }, { mode, preset: mode === 'manual' ? preset : 'auto' });
+    const previewBox = card.querySelector('#design-preview');
+    if (previewBox) previewBox.innerHTML = designEditorPreview(design, ch);
+    const result = card.querySelector('#design-result');
+    if (result) result.innerHTML = mode === 'auto' ? `<span class="vc-design-source auto">${ic('sparkle')} Automatic</span><p>Viora reads <b>#${esc(ch.name)}</b>${ch.topic ? ` and its topic` : ''}. It chose <b>${esc(design.label)}</b>. ${esc(designReason(design, ch))}</p><span class="vc-hint">${design.ranked.slice(0, 3).map(id => esc(DESIGN_PRESETS[id].label)).join(' · ')}</span>` : `<span class="vc-design-source manual">${ic('palette')} Manual</span><p>This channel keeps <b>${esc(DESIGN_PRESETS[preset].label)}</b> until an admin resets it or chooses another layout.</p><span class="vc-hint">Automatic would choose ${esc(automatic.label)}.</span>`;
+    card.querySelectorAll('[data-design-mode]').forEach(button => { const on = button.dataset.designMode === mode; button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on)); });
+    card.querySelectorAll('[data-preset]').forEach(button => { const on = mode === 'manual' && button.dataset.preset === preset; button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on)); });
+  };
+  card.querySelectorAll('[data-design-mode]').forEach(button => button.onclick = () => { suggestedByAI = false; mode = button.dataset.designMode; if (mode === 'auto') preset = automatic.preset; preview(); });
+  card.querySelectorAll('[data-preset]').forEach(button => button.onclick = () => { suggestedByAI = false; mode = 'manual'; preset = button.dataset.preset; preview(); });
+  card.querySelector('#design-regenerate').onclick = () => {
+    const choices = ranked.map(x => x.id).filter(id => id !== preset);
+    if (!choices.length) return toast('Viora has one strong match for this channel.', true);
+    preset = choices[suggestion++ % choices.length];
+    mode = 'manual'; suggestedByAI = false;
+    preview();
+  };
+  card.querySelector('#design-ai').onclick = async () => {
+    const button = card.querySelector('#design-ai');
+    if (button.disabled) return;
+    button.disabled = true; button.setAttribute('aria-busy', 'true');
+    try {
+      const out = await api(`/communities/${enc(c.id)}/channels/${enc(ch.id)}/design`, { method: 'POST', body: {} });
+      const suggested = out.suggestion?.preset;
+      if (!DESIGN_PRESETS[suggested]) throw new Error('Viora AI did not return a design.');
+      mode = 'manual'; preset = suggested; suggestedByAI = true; preview();
+      toast(out.suggestion.reason ? 'Viora AI: ' + out.suggestion.reason : 'Viora AI suggested a design. Save it to apply.');
+    } catch {
+      const choices = ranked.map(x => x.id).filter(id => id !== preset);
+      if (choices.length) { preset = choices[suggestion++ % choices.length]; mode = 'manual'; suggestedByAI = false; preview(); }
+      toast('Viora AI is not available here. Showing another Viora look.', true);
+    } finally { button.disabled = false; button.removeAttribute('aria-busy'); }
+  };
+  card.querySelector('#design-reset').onclick = () => { suggestedByAI = false; mode = 'auto'; preset = automatic.preset; preview(); toast('Preview reset to automatic. Save to apply it.'); };
+  card.querySelector('#design-save').onclick = () => saveChannelDesign(mode === 'auto' ? { mode: 'auto', preset: '' } : { mode: 'manual', preset, ...(suggestedByAI ? { by: 'ai' } : {}) });
+  preview();
+}
+
+function designEditorPreview(design, ch) {
+  const sample = design.preset === 'bugs' ? '<span class="vc-bug-status open">Open</span><p>Search results show the wrong date.</p><small>Steps: open Search → type “planner” → check the first result.</small>' : design.preset === 'requests' ? '<div class="vc-preview-vote"><b>▲ 12</b><small>votes</small></div><p>Add a weekly planner view to the dashboard.</p>' : design.preset === 'help' ? '<p>How do I invite a teammate?</p><span class="vc-solved-chip">✓ Solved</span>' : design.preset === 'announcements' ? '<span class="vc-preview-pin">Pinned</span><p>Community update: December</p><small>By the community team · 4 min read</small>' : design.preset === 'showcase' ? '<div class="vc-preview-media">' + ic('camera') + ' Project preview</div><p>A tiny garden planner made with CSS.</p>' : design.preset === 'development' ? '<pre><code>const room = await channel.open();</code></pre><p>New API route is live on staging.</p>' : design.preset === 'off-topic' ? '<p>What is everyone listening to today?</p><small>The relaxed corner · no agenda</small>' : '<p>Welcome to #' + esc(ch.name) + '. Share what you are working on.</p>';
+  return `<div class="vc-preview-chat" data-preview="${design.preset}" style="--preview-accent:${design.accent};--preview-soft:${design.soft};--preview-brand:${design.brand.accent}">
+    <div class="vc-preview-head"><span>${ic(design.icon)}</span><div><b>#${esc(ch.name)}</b><small>${esc(design.tagline)}</small></div><span class="vc-preview-badge">${esc(design.label)}</span></div>
+    <div class="vc-preview-message"><span class="vc-preview-av">${esc(initials(state.me?.name))}</span><div><div class="vc-preview-name">${esc(state.me?.name || 'You')}<time>now</time></div>${sample}</div></div>
+    <div class="vc-preview-composer">${esc(design.placeholder)}</div>
+  </div>`;
+}
+
+async function saveChannelDesign(design) {
+  const c = currentCommunity(), ch = currentChannel();
+  if (!c || !ch) return;
+  const before = ch.design, beforeLocal = localDesign(ch.id);
+  const saveBtn = $('#design-save');
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.setAttribute('aria-busy', 'true'); }
+  try {
+    const out = await api(`/communities/${enc(c.id)}/channels/${enc(ch.id)}`, { method: 'PATCH', body: { design } });
+    ch.design = design;
+    if (design.mode === 'manual') rememberLocalDesign(ch.id, design); else forgetLocalDesign(ch.id);
+    if (out.channel) {
+      Object.assign(ch, out.channel);
+      if (Object.prototype.hasOwnProperty.call(out.channel, 'design')) forgetLocalDesign(ch.id);
+    }
+    bumpDesignRevision(ch.id);
+    closeModal(); state.channelFilter = '';
+    renderShell(); renderChat();
+    toast(design.mode === 'manual' ? 'Channel design saved.' : 'Channel design set to automatic.');
+  } catch (e) {
+    ch.design = before;
+    if (beforeLocal) rememberLocalDesign(ch.id, beforeLocal); else forgetLocalDesign(ch.id);
+    renderShell(); renderChat();
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.removeAttribute('aria-busy'); }
+    toast(e.message, true);
+  }
+}
+
+function refreshDesignBar() {
+  const ch = currentChannel(), bar = $('#design-bar');
+  if (!ch || !bar) return;
+  bar.outerHTML = designBarHtml(designOf(ch, currentCommunity()), ch);
+}
+
+function designCta(kind) {
+  if (kind === 'attach') { const input = $('#file-input'); if (input) input.click(); return; }
+  if (kind === 'code') return insertCode();
+  const input = $('#composer-input');
+  if (!input) return;
+  if (currentChannel()?.canPost === false) return toast('Only admins and moderators can post here.', true);
+  input.focus(); input.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+}
+
+function insertCode() {
+  const input = $('#composer-input');
+  if (!input) return;
+  if (currentChannel()?.canPost === false) return toast('Only admins and moderators can post here.', true);
+  const start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? input.value.length;
+  const fenced = '\n```\n\n```\n';
+  input.value = input.value.slice(0, start) + fenced + input.value.slice(end);
+  const cursor = start + 5;
+  input.selectionStart = input.selectionEnd = cursor;
+  state.draft = input.value; autoGrow(input); renderComposerExtras(); input.focus();
+}
+
+async function refineNewChannelWithAI(communityId, channelId) {
+  if (!state.capabilities.ai || !canManage()) return;
+  const initial = communityById(communityId)?.channels.find(x => x.id === channelId);
+  if (!initial || initial.type === 'announcement') return;
+  const revision = designRevision(channelId), beforeDesign = JSON.stringify(initial.design || null);
+  try {
+    const out = await api(`/communities/${enc(communityId)}/channels/${enc(channelId)}/design`, { method: 'POST', body: {} });
+    const preset = out.suggestion?.preset;
+    if (!DESIGN_PRESETS[preset]) return;
+    const c = communityById(communityId), ch = c?.channels.find(x => x.id === channelId);
+    if (!ch || ch.type === 'announcement') return;
+    if (designRevision(channelId) !== revision || JSON.stringify(ch.design || null) !== beforeDesign) return;
+    if (designOf(ch, c).preset === preset) return;
+    const design = { mode: 'manual', preset, by: 'ai' };
+    const saved = await api(`/communities/${enc(communityId)}/channels/${enc(channelId)}`, { method: 'PATCH', body: { design, onlyIfAuto: true } });
+    ch.design = saved.channel?.design || design;
+    bumpDesignRevision(channelId);
+    renderShell();
+    if (currentChannel()?.id === channelId) renderChat();
+    toast('Viora AI styled the new channel.');
+  } catch {}
+}
+
+async function pinMessage(id) {
+  const c = currentCommunity(), ch = currentChannel();
+  if (!c || !ch) return;
+  if (!canManage()) return toast('Only admins and the owner can pin messages.', true);
+  try {
+    const out = await api(`/communities/${enc(c.id)}/channels/${enc(ch.id)}`, { method: 'PATCH', body: { pinMessageId: id } });
+    if (!out.channel || !Object.prototype.hasOwnProperty.call(out.channel, 'pinned')) return toast('Pinning needs the updated Viora Community service.', true);
+    Object.assign(ch, out.channel);
+    renderChat(); toast(id ? 'Message pinned to this channel.' : 'Message unpinned.');
+  } catch (e) { toast(e.message, true); }
+}
+
+function jumpToPinned(id) {
+  const node = document.querySelector(`[data-mid="${CSS.escape(id)}"]`);
+  if (!node) return toast('That message is not in the loaded page yet.', true);
+  node.classList.add('highlight'); node.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+  setTimeout(() => node.classList.remove('highlight'), 2400);
+}
+
+async function setBugStatus(mid, status) {
+  const m = getMessage(mid), scope = scopeOfView();
+  if (!m || !scope) return;
+  const base = bugStatus(m.content).text;
+  try {
+    const out = await api(`/messages/${enc(mid)}`, { method: 'PATCH', body: { ...scope, content: ('[' + status + '] ' + base).slice(0, 4000) } });
+    const i = state.messages.findIndex(x => x.id === mid); if (i >= 0) state.messages[i] = out.message;
+    const ch = currentChannel(); if (ch?.pinned?.id === mid) { ch.pinned.content = out.message.content; refreshPinned(); }
+    paintMessages(); toast('Bug status set to ' + status + '.');
+  } catch (e) { toast(e.message, true); }
+}
+
 async function deleteChannelAction() {
   const c = currentCommunity(), ch = currentChannel(); if (!c || !ch) return;
   if (!await confirmDialog('Delete #' + ch.name, 'The channel and every message in it are removed for everyone. This cannot be undone.', 'Delete channel')) return;
@@ -1346,6 +1817,14 @@ const scopeOfView = () => state.view.type === 'channel' ? { scopeType: 'channel'
 function applyBootstrap(data) {
   state.me = data.me || state.me;
   state.communities = Array.isArray(data.communities) ? data.communities : [];
+  const localDesigns = readLocalMap(DESIGN_KEY), localBrands = readLocalMap(BRAND_KEY);
+  let localDesignsChanged = false, localBrandsChanged = false;
+  for (const c of state.communities) {
+    if (c.brand && localBrands[c.id]) { delete localBrands[c.id]; localBrandsChanged = true; }
+    for (const ch of c.channels || []) if (ch.design && localDesigns[ch.id]) { delete localDesigns[ch.id]; localDesignsChanged = true; }
+  }
+  if (localDesignsChanged) { try { localStorage.setItem(DESIGN_KEY, JSON.stringify(localDesigns)); } catch {} }
+  if (localBrandsChanged) { try { localStorage.setItem(BRAND_KEY, JSON.stringify(localBrands)); } catch {} }
   state.dms = Array.isArray(data.dms) ? data.dms : [];
   state.friends = Array.isArray(data.friends) ? data.friends : [];
   state.requests = data.requests || { incoming: [], outgoing: [] };
@@ -1359,7 +1838,6 @@ function applyBootstrap(data) {
     const c = communityById(state.view.communityId);
     const ch = c?.channels.find(x => x.id === state.view.channelId);
     if (!ch) state.view = { type: 'home' };
-    else state.channel = ch;
   }
   if (state.view.type === 'dm' && !currentDM()) state.view = { type: 'home' };
   if (state.me) { $('#me-name').textContent = state.me.name; $('#me-status').textContent = statusLabel(state.me); $('#me-avatar').outerHTML = avatar(state.me, 'sm').replace('class="vc-avatar sm"', 'class="vc-avatar sm" id="me-avatar"'); }
@@ -1439,7 +1917,7 @@ function renderSidebar() {
       const list = c.channels.filter(ch => ch.type === type);
       if (!list.length) return '';
       return `<div class="vc-side-section">${esc(label)}${canManage() && type === 'text' ? `<button type="button" data-act="new-channel" aria-label="Create channel">${ic('plus')}</button>` : ''}</div>` + list.map(ch => `<button type="button" class="vc-chan ${state.view.channelId === ch.id ? 'on' : ''}" data-act="open-channel" data-id="${esc(ch.id)}">
-        <span class="vc-ico-slot">${ic(ch.type === 'announcement' ? 'megaphone' : ch.type === 'private' ? 'lock' : 'hash')}</span>
+        <span class="vc-ico-slot">${ic(ch.type === 'announcement' ? 'bolt' : ch.type === 'private' ? 'lock' : designOf(ch, c).icon)}</span>
         <span class="vc-chan-name">${esc(ch.name)}</span>${ch.unread ? `<span class="vc-badge">${ch.unread > 9 ? '9+' : ch.unread}</span>` : ''}
       </button>`).join('');
     };

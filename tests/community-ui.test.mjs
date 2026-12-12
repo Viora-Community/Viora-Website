@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { bannerCrop, BANNER_WIDTH, BANNER_HEIGHT } from '../assets/x/banner.js';
 
 const read = name => readFile(new URL('../' + name, import.meta.url), 'utf8');
 
@@ -43,6 +44,20 @@ test('the client covers messaging, realtime, friends, files, AI and notification
   assert.match(js, /Preparing your answer/);
   assert.match(js, /<span class="vc-ai-label">/);
   assert.match(js, /querySelector\('\.vc-ai-label'\)/);
+  assert.match(js, /channel-design\.js/);
+  assert.match(js, /data-design=/);
+  assert.match(js, /channel-design/);
+  assert.match(js, /pin-message/);
+  assert.match(js, /data-bug-select/);
+  assert.match(js, /vote-idea/);
+  assert.match(js, /mark-solved/);
+  assert.match(js, /vc-showcase-grid/);
+  assert.match(js, /requestSeq !== messageLoadSeq/);
+  assert.match(js, /scopeKey !== state\.view\.type/);
+  assert.match(js, /design-ai/);
+  assert.match(js, /onlyIfAuto: true/);
+  assert.match(js, /channels\/\$\{enc\(ch\.id\)\}\/design/);
+  assert.match(js, /vc-design-brand-badge/);
   assert.doesNotMatch(js, /localStorage\.setItem\(['"]viora_(?:messages|community|chat)/);
 });
 
@@ -60,6 +75,45 @@ test('the stylesheet follows the app theme and is responsive', async () => {
   assert.match(css, /vc-modal/);
   assert.match(css, /vc-emoji-pop/);
   assert.match(css, /vc-attach-video/);
+  assert.match(css, /\.vc-chat\.vc-designed/);
+  assert.match(css, /data-design="announcements"/);
+  assert.match(css, /data-design="bugs"/);
+  assert.match(css, /data-design="requests"/);
+  assert.match(css, /data-design="help"/);
+  assert.match(css, /data-design="development"/);
+  assert.match(css, /data-design="showcase"/);
+  assert.match(css, /data-design="off-topic"/);
+  assert.match(css, /vc-design-editor/);
+  assert.match(css, /vc-design-loading/);
+  assert.match(css, /vc-pinned-card/);
+  assert.match(css, /max-height:700px/);
+});
+
+test('community banners use a 2048 by 768 image', async () => {
+  const js = await read('community.js');
+  const css = await read('assets/x/community.css');
+  assert.equal(BANNER_WIDTH, 2048);
+  assert.equal(BANNER_HEIGHT, 768);
+  assert.match(js, /BANNER_LABEL/);
+  assert.match(js, /await uploadBanner\(bannerFile\)/);
+  assert.match(js, /await uploadBanner\(banner\)/);
+  assert.match(js, /id="cc-banner"[^>]*accept="image\/png,image\/jpeg,image\/webp"/);
+  assert.match(js, /id="cs-banner"[^>]*accept="image\/png,image\/jpeg,image\/webp"/);
+  assert.match(css, /\.vc-chat-banner\{height:82px/);
+  assert.match(css, /\.vc-chat-banner\{height:56px/);
+  assert.doesNotMatch(css, /aspect-ratio:2048/);
+});
+
+test('the banner crop covers 2048 by 768 without stretching', () => {
+  assert.deepEqual(bannerCrop(2048, 768), { x: 0, y: 0, w: 2048, h: 768 });
+  const wide = bannerCrop(4096, 768);
+  assert.equal(wide.w, 4096);
+  assert.equal(wide.x, -1024);
+  const tall = bannerCrop(1024, 1024);
+  assert.equal(tall.w, 2048);
+  assert.equal(tall.h, 2048);
+  assert.equal(tall.y, -640);
+  assert.equal(bannerCrop(0, 0), null);
 });
 
 test('the community icon is an original local asset', async () => {
