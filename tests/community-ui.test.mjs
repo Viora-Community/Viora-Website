@@ -60,7 +60,11 @@ test('the client covers messaging, realtime, friends, files, AI and notification
   assert.ok(js.includes('refineCommunityChannelsWithAI(out.community.id)'), 'a new community asks Viora AI to style its channels');
   assert.ok(js.includes('async function refineCommunityChannelsWithAI'), 'the new-community AI pass exists');
   assert.ok(js.includes("refineNewChannelWithAI(communityId, ch.id, { silent: true })"), 'the AI pass styles each channel once');
-  assert.ok(js.includes('Viora AI styled ${styled}'), 'the AI pass reports one combined result');
+  assert.ok(js.includes('Viora AI checked ${done}'), 'the AI pass reports one combined result');
+  assert.ok(js.includes('vc-design-progress'), 'the community shows a styling progress bar');
+  assert.ok(js.includes('askForChannelDesign'), 'AI design requests retry once');
+  assert.ok(js.includes("return error.status === 409 ? 'kept' : 'failed'"), 'a changed design is kept, not overwritten');
+  assert.ok(js.includes('could not style the new channel'), 'a failed background style is visible');
   assert.match(js, /vc-design-brand-badge/);
   assert.ok(js.includes('function threadHtml(id, replies, design = null)'), 'thread replies use the channel design');
   assert.ok(js.includes('syncMention = initVioraMention'), 'the composer keeps the @Viora bubble');
@@ -92,6 +96,7 @@ test('the stylesheet follows the app theme and is responsive', async () => {
   assert.match(css, /data-design="off-topic"/);
   assert.match(css, /vc-design-editor/);
   assert.match(css, /vc-design-loading/);
+  assert.match(css, /\.vc-design-progress/);
   assert.match(css, /vc-pinned-card/);
   assert.match(css, /max-height:700px/);
   assert.match(css, /\.vc-chat\.vc-designed\{[^}]*--vc-text:#ede2ff/);

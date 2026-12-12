@@ -22,9 +22,10 @@ const state = {
   messages: [], hasMore: false, communityDetails: null, memberList: [],
   typing: {}, aiLive: null, friendTab: 'all', friendResults: [], pendingAttachments: [], replyTo: null,
   draft: '', es: null, reconnectTimer: 0, refreshTimer: 0, loadingOlder: false, modalOnClose: null,
-  pendingInvite: '', activeEmojiMessage: '', loadingMessages: false, channelFilter: '', bugStatus: 'Open'
+  pendingInvite: '', activeEmojiMessage: '', loadingMessages: false, channelFilter: '', bugStatus: 'Open', aiStyleProgress: null
 };
 let messageLoadSeq = 0;
+let aiStyleSeq = 0;
 const designRevisions = new Map();
 const designRevision = id => designRevisions.get(id) || 0;
 const bumpDesignRevision = id => designRevisions.set(id, designRevision(id) + 1);
@@ -102,6 +103,12 @@ function renderChat() {
   bindChatScroll();
 }
 
+function aiStyleProgressHtml(c) {
+  const p = state.aiStyleProgress;
+  if (!p || p.communityId !== c?.id) return '';
+  return `<div class="vc-design-progress" role="status" aria-live="polite"><span class="vc-design-progress-dot" aria-hidden="true"></span>Viora is styling ${p.total === 1 ? 'this channel' : p.total + ' channels'}…</div>`;
+}
+
 function renderDesignedChannel(c, ch) {
   const view = $('#view');
   if (!view) return;
@@ -110,6 +117,7 @@ function renderDesignedChannel(c, ch) {
   view.innerHTML = `<div class="vc-chat vc-designed" data-design="${esc(design.preset)}" style="${designStyle(design)}">${banner}
     ${channelHeadHtml(c, ch, design)}
     ${designBarHtml(design, ch)}
+    ${aiStyleProgressHtml(c)}
     <div id="pinned-slot">${pinnedHtml(ch, design)}</div>
     <div class="vc-chat-scroll" id="chat-scroll">
       <div class="vc-load-old" id="load-old" hidden><button type="button" class="vc-btn sm ghost" data-act="load-old">Load older messages</button></div><div id="chat-msgs"></div><div class="vc-typing" id="typing-line"></div><div id="ai-live"></div>
@@ -1348,7 +1356,7 @@ function openChannelModal(channel = null) {
     if ((edit ? channel.type : type) === 'private') body.members = [...card.querySelectorAll('input[name=ch-member]:checked')].map(x => x.value);
     try {
       if (edit) await api(`/communities/${enc(c.id)}/channels/${enc(channel.id)}`, { method: 'PATCH', body });
-      else { const out = await api(`/communities/${enc(c.id)}/channels`, { method: 'POST', body }); closeModal(); await refresh(); toast('Channel created.'); if (out.channel?.id) { openChannel(c.id, out.channel.id); refineNewChannelWithAI(c.id, out.channel.id); } return; }
+      else { const out = await api(`/communities/${enc(c.id)}/channels`, { method: 'POST', body }); closeModal(); await refresh(); toast('Channel created.'); if (out.channel?.id) { openChannel(c.id, out.channel.id); refineNewChannelWithAI(c.id, out.channel.id).then(result => { if (result === 'failed') toast('Viora AI could not style the new channel. It keeps the automatic layout.', true); }).catch(() => {}); } return; }
       closeModal(); await refresh(); toast('Channel updated.');
     } catch (e) { toast(e.message, true); submit.disabled = false; }
   };
@@ -1496,20 +1504,34 @@ function insertCode() {
   state.draft = input.value; autoGrow(input); renderComposerExtras(); input.focus();
 }
 
+async function askForChannelDesign(communityId, channelId) {
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { return await api(`/communities/${enc(communityId)}/channels/${enc(channelId)}/design`, { method: 'POST', body: {} }); }
+    catch (error) {
+      lastError = error;
+      if (attempt === 0 && (!error.status || error.status >= 500)) await new Promise(done => setTimeout(done, 900));
+      else break;
+    }
+  }
+  throw lastError;
+}
+
 async function refineNewChannelWithAI(communityId, channelId, { silent = false } = {}) {
   const target = communityById(communityId);
-  if (!state.capabilities.ai || !['owner', 'admin'].includes(target?.role || '')) return false;
+  if (!state.capabilities.ai || !['owner', 'admin'].includes(target?.role || '')) return 'skipped';
   const initial = (target.channels || []).find(x => x.id === channelId);
-  if (!initial || initial.type === 'announcement') return false;
+  if (!initial || initial.type === 'announcement') return 'skipped';
   const revision = designRevision(channelId), beforeDesign = JSON.stringify(initial.design || null);
+  const beforeName = initial.name, beforeTopic = initial.topic || '';
   try {
-    const out = await api(`/communities/${enc(communityId)}/channels/${enc(channelId)}/design`, { method: 'POST', body: {} });
+    const out = await askForChannelDesign(communityId, channelId);
     const preset = out.suggestion?.preset;
-    if (!DESIGN_PRESETS[preset]) return false;
+    if (!DESIGN_PRESETS[preset]) return 'failed';
     const c = communityById(communityId), ch = c?.channels.find(x => x.id === channelId);
-    if (!ch || ch.type === 'announcement') return false;
-    if (designRevision(channelId) !== revision || JSON.stringify(ch.design || null) !== beforeDesign) return false;
-    if (designOf(ch, c).preset === preset) return false;
+    if (!ch || ch.type === 'announcement') return 'skipped';
+    if (designRevision(channelId) !== revision || JSON.stringify(ch.design || null) !== beforeDesign || ch.name !== beforeName || (ch.topic || '') !== beforeTopic) return 'kept';
+    if (designOf(ch, c).preset === preset) return 'kept';
     const design = { mode: 'manual', preset, by: 'ai' };
     const saved = await api(`/communities/${enc(communityId)}/channels/${enc(channelId)}`, { method: 'PATCH', body: { design, onlyIfAuto: true } });
     ch.design = saved.channel?.design || design;
@@ -1517,17 +1539,40 @@ async function refineNewChannelWithAI(communityId, channelId, { silent = false }
     renderShell();
     if (currentChannel()?.id === channelId) renderChat();
     if (!silent) toast('Viora AI styled the new channel.');
-    return true;
-  } catch { return false; }
+    return 'styled';
+  } catch (error) { return error.status === 409 ? 'kept' : 'failed'; }
 }
 
 async function refineCommunityChannelsWithAI(communityId) {
   const c = communityById(communityId);
   if (!state.capabilities.ai || !['owner', 'admin'].includes(c?.role || '')) return;
   const channels = (c.channels || []).filter(ch => ch.type !== 'announcement');
-  let styled = 0;
-  for (const ch of channels) if (await refineNewChannelWithAI(communityId, ch.id, { silent: true })) styled++;
-  if (styled) toast(`Viora AI styled ${styled} new ${styled === 1 ? 'channel' : 'channels'}.`);
+  if (!channels.length) return;
+  const seq = ++aiStyleSeq;
+  state.aiStyleProgress = { communityId, seq, total: channels.length };
+  if (state.view.type === 'channel' && state.view.communityId === communityId) renderChat();
+  let styled = 0, kept = 0, failed = 0;
+  try {
+    for (const ch of channels) {
+      const result = await refineNewChannelWithAI(communityId, ch.id, { silent: true });
+      if (result === 'styled') styled++;
+      else if (result === 'kept') kept++;
+      else if (result === 'failed') failed++;
+    }
+  } finally {
+    if (state.aiStyleProgress?.seq === seq) {
+      state.aiStyleProgress = null;
+      if (state.view.type === 'channel' && state.view.communityId === communityId) renderChat();
+    }
+  }
+  if (styled || kept) {
+    const done = styled + kept;
+    const parts = [`${styled} updated`, `${kept} kept the automatic layout`];
+    if (failed) parts.push(`${failed} could not be checked`);
+    toast(`Viora AI checked ${done} ${done === 1 ? 'channel' : 'channels'}: ${parts.join(' · ')}.`);
+  } else if (failed) {
+    toast('Viora AI could not style the new channels. They keep the automatic layouts.', true);
+  }
 }
 
 async function pinMessage(id) {
@@ -1769,7 +1814,7 @@ async function api(path, { method = 'GET', body, signal } = {}) {
     $('#app').hidden = true; $('#gate').hidden = false;
     throw new Error('Please sign in again.');
   }
-  if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+  if (!res.ok) { const error = new Error(data.error || 'Something went wrong. Please try again.'); error.status = res.status; throw error; }
   return data;
 }
 
