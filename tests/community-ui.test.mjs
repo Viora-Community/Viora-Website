@@ -66,6 +66,8 @@ test('the client covers messaging, realtime, friends, files, AI and notification
   assert.ok(js.includes("return error.status === 409 ? 'kept' : 'failed'"), 'a changed design is kept, not overwritten');
   assert.ok(js.includes('could not style the new channel'), 'a failed background style is visible');
   assert.match(js, /vc-design-brand-badge/);
+  assert.match(js, /vc-msg-av vc-msg-ai"><img src="assets\/mark\.png"/);
+  assert.match(js, /vc-ai-mark/);
   assert.ok(js.includes('function threadHtml(id, replies, design = null)'), 'thread replies use the channel design');
   assert.ok(js.includes('syncMention = initVioraMention'), 'the composer keeps the @Viora bubble');
   assert.ok(js.includes("'@Viora ' + text"), 'snippet buttons add the @Viora mention');
@@ -97,6 +99,8 @@ test('the stylesheet follows the app theme and is responsive', async () => {
   assert.match(css, /vc-design-editor/);
   assert.match(css, /vc-design-loading/);
   assert.match(css, /\.vc-design-progress/);
+  assert.match(css, /\.vc-msg\.ai \.vc-msg-av img/);
+  assert.match(css, /\.vc-ai-mark/);
   assert.match(css, /vc-pinned-card/);
   assert.match(css, /max-height:700px/);
   assert.match(css, /\.vc-chat\.vc-designed\{[^}]*--vc-text:#ede2ff/);

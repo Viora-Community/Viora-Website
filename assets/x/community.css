@@ -325,6 +325,8 @@ h1,h2,h3,h4,p{margin:0}
 .vc-draft pre{white-space:pre-wrap;font:12px/1.5 var(--vc-sans);margin:0;color:var(--vc-text)}
 .vc-action-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
 .vc-ai-status{display:flex;align-items:center;gap:8px;margin:0 clamp(12px,2.5vw,24px);padding:6px 0;color:var(--vc-text);font-size:11.5px;min-height:26px}
+.vc-ai-mark{width:20px;height:20px;flex:none;display:grid;place-items:center;border-radius:6px;background:color-mix(in srgb,var(--vc-accent) 14%,transparent);border:1px solid color-mix(in srgb,var(--vc-accent) 22%,transparent)}
+.vc-ai-mark img{display:block;width:14px;height:14px;object-fit:contain}
 .vc-ai-label{font-weight:500;letter-spacing:.01em}
 .vc-msg-actions button[data-act="regenerate"]{color:var(--vc-accent-2)}
 .vc-msg-actions button[data-act="regenerate"]:hover{background:color-mix(in srgb,var(--vc-accent) 16%,var(--vc-panel));color:var(--vc-text)}
@@ -711,6 +713,9 @@ body{font-size:14px}
 .vc-designed .vc-msg-md blockquote{border-left-color:var(--ch-accent)}
 .vc-designed .vc-reactions .vc-react.mine{border-color:var(--ch-accent);background:color-mix(in srgb,var(--ch-accent) 15%,#1a1329)}
 .vc-designed .vc-date{color:color-mix(in srgb,var(--ch-accent) 30%,#8f83a8)}
+/* Viora's own mark on every AI reply, on a calm surface so the logo stays clear. */
+.vc-chat .vc-msg.ai .vc-msg-av{background:radial-gradient(circle at 35% 25%,color-mix(in srgb,var(--ch-brand,var(--vc-accent)) 30%,#1b1429),#110d1b);box-shadow:0 0 0 1px color-mix(in srgb,var(--ch-brand,var(--vc-accent)) 26%,transparent);border-radius:11px}
+.vc-chat .vc-msg.ai .vc-msg-av img{width:72%;height:72%;object-fit:contain}
 .vc-designed .vc-pill{border-color:color-mix(in srgb,var(--ch-accent) 25%,#33264b)}
 .vc-designed .vc-composer form{background:radial-gradient(120% 90% at 18% 0%,color-mix(in srgb,var(--ch-accent) 15%,transparent),transparent 58%) padding-box,linear-gradient(180deg,#1c152b,#14101f 70%) padding-box,linear-gradient(135deg,color-mix(in srgb,var(--ch-accent) 60%,#5b3f92),#2f2444 50%,color-mix(in srgb,var(--ch-brand) 45%,#3a2a55)) border-box}
 .vc-designed .vc-composer form:focus-within{background:radial-gradient(120% 90% at 18% 0%,color-mix(in srgb,var(--ch-accent) 21%,transparent),transparent 60%) padding-box,linear-gradient(180deg,#211832,#16111f 70%) padding-box,linear-gradient(135deg,var(--ch-accent),color-mix(in srgb,var(--ch-brand) 55%,#42305f) 60%,var(--ch-brand-3)) border-box;box-shadow:0 0 0 4px color-mix(in srgb,var(--ch-accent) 11%,transparent),0 22px 48px rgba(0,0,0,.45),0 0 34px color-mix(in srgb,var(--ch-accent) 16%,transparent)}

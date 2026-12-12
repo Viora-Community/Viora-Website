@@ -270,7 +270,7 @@ function aiStatusLabel(live) {
 }
 function aiLiveHtml() {
   if (!state.aiLive || state.aiLive.until < Date.now()) return '';
-  return `<div class="vc-ai-status" role="status" aria-live="polite"><span class="vc-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="vc-ai-label">${esc(aiStatusLabel(state.aiLive))}</span></div>`;
+  return `<div class="vc-ai-status" role="status" aria-live="polite"><span class="vc-ai-mark" aria-hidden="true"><img src="assets/mark.png" alt=""></span><span class="vc-ai-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="vc-ai-label">${esc(aiStatusLabel(state.aiLive))}</span></div>`;
 }
 function paintLive() {
   const t = $('#typing-line'), a = $('#ai-live');
@@ -377,7 +377,7 @@ function messageHtml(m, design = null) {
   const votes = voteCount(m);
   const myVote = !!m.reactions?.['👍']?.includes(state.me?.id);
   const statusClass = bug ? bug.status.toLowerCase().replace(/\s+/g, '-') : '';
-  const av = m.ai ? `<span class="vc-msg-av vc-msg-ai">${ic('sparkle')}</span>` : `<span class="vc-msg-av" style="${m.author?.avatar ? '' : 'background:' + colorOf(m.author?.name || '')}">${m.author?.avatar ? `<img src="${esc(m.author.avatar)}" alt="" loading="lazy">` : esc(initials(m.author?.name))}</span>`;
+  const av = m.ai ? `<span class="vc-msg-av vc-msg-ai"><img src="assets/mark.png" alt=""></span>` : `<span class="vc-msg-av" style="${m.author?.avatar ? '' : 'background:' + colorOf(m.author?.name || '')}">${m.author?.avatar ? `<img src="${esc(m.author.avatar)}" alt="" loading="lazy">` : esc(initials(m.author?.name))}</span>`;
   const statusChip = bug ? `<span class="vc-bug-status ${statusClass}">${esc(bug.status)}</span>` : '';
   const bugControl = bug && (mine || canModerate()) ? `<label class="vc-bug-control ${statusClass}"><select data-bug-select data-mid="${esc(m.id)}" aria-label="Change bug status">${['Open', 'Investigating', 'Fixed'].map(status => `<option value="${status}" ${bug.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : statusChip;
   const head = `<div class="vc-msg-head"><b>${esc(m.author?.name || 'Viora Flash')}</b>${m.ai ? `<span class="vc-chip purple" style="padding:0 6px;font-size:9.5px">${ic('bot')} AI</span>` : ''}${design?.preset === 'announcements' && !m.ai ? `<span class="vc-announcement-badge">${ic('bolt')} Official</span>` : ''}${pinned ? `<span class="vc-pinned-chip">${ic('star')} Pinned</span>` : ''}${m.private ? `<span class="vc-private" title="Only you can see this">${ic('lock')} private</span>` : ''}<time datetime="${esc(m.createdAt)}">${esc(fmtTime(m.createdAt))}</time>${m.editedAt ? `<span class="vc-count">(edited)</span>` : ''}</div>`;
