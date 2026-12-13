@@ -845,7 +845,7 @@ async function doAction(act, el, event) {
     case 'open-reminders': return openReminders();
     case 'open-community': { const c = communityById(id); if (c) return openCommunity(id); const found = state.discover.find(x => x.id === id); if (found) return openCommunityPreview(found); return; }
     case 'friend-invite': return openInviteToFriend(id);
-    case 'open-channel': return openChannel(state.view.communityId, id);
+    case 'open-channel': return openChannel(el.dataset.community || state.view.communityId, id);
     case 'open-dm': return openDM(id);
     case 'open-unread': return pickUnread();
     case 'create-community': return openCreateCommunity();
@@ -867,6 +867,14 @@ async function doAction(act, el, event) {
     case 'profile': return openProfile(id);
     case 'join-community': return joinCommunity(id, el.dataset.visibility || 'public');
     case 'leave-community': return leaveCommunity();
+    case 'ask-viora': {
+      const c = communityById(el.dataset.community || '') || state.communities.find(x => x.channels.length);
+      if (!c) { toast('Create a community first, then ask Viora.'); return; }
+      openCommunity(c.id);
+      const text = el.dataset.text || '@Viora ';
+      setTimeout(() => { const input = $('#composer-input'); if (input) { input.value = text; input.focus(); input.setSelectionRange(text.length, text.length); autoGrow(input); renderComposerExtras(); } }, 350);
+      return;
+    }
     case 'snippet': { const input = $('#composer-input'); if (input) { const text = el.dataset.text || ''; input.value = /^@/.test(text) ? text : '@Viora ' + text; input.focus(); autoGrow(input); renderComposerExtras(); } return; }
     case 'reminder-help': { const c = state.communities.find(x => x.channels.length); if (c) { openCommunity(c.id); setTimeout(() => { const input = $('#composer-input'); if (input) { input.value = '@Viora Remind me tomorrow to '; input.focus(); autoGrow(input); renderComposerExtras(); } }, 350); } else toast('Create a community first, then ask Viora for a reminder.'); return; }
     case 'attach': { const input = $('#file-input'); if (input) input.click(); return; }
@@ -1956,7 +1964,7 @@ function renderTop() {
     title.textContent = dm?.name || 'Conversation';
     sub.textContent = dm ? (dm.type === 'group' ? dm.members.length + ' people' : statusLabel(dm.members.find(m => m.id !== state.me?.id))) : '';
   } else {
-    const labels = { home: ['Home', 'Your communities and conversations'], friends: ['Friends', 'People you know on Viora'], discover: ['Discover', 'Find a community to join'], reminders: ['Reminders', 'Private reminders from Viora AI'] };
+    const labels = { home: ['Home', 'Your workspace at a glance'], friends: ['Friends', 'People you know on Viora'], discover: ['Discover', 'Find a community to join'], reminders: ['Reminders', 'Private reminders from Viora AI'] };
     const pair = labels[state.view.type] || labels.home;
     title.textContent = pair[0]; sub.textContent = pair[1];
   }
@@ -2000,8 +2008,10 @@ function renderSidebar() {
     return;
   }
   title.textContent = 'Viora Community';
+  const unreadChannels = state.communities.flatMap(c => (c.channels || []).filter(ch => ch.unread > 0).map(ch => ({ c, ch }))).sort((a, b) => b.ch.unread - a.ch.unread).slice(0, 5);
   scroll.innerHTML = `<div class="vc-side-section">Messages<button type="button" data-act="group-chat" aria-label="New group chat">${ic('plus')}</button></div>
     ${state.dms.length ? dmList(state.dms) : `<div class="vc-side-empty">No conversations yet. Say hello to a friend.</div>`}
+    ${unreadChannels.length ? `<div class="vc-side-section">Needs a reply</div><div class="vc-list">${unreadChannels.map(({ c, ch }) => `<button type="button" class="vc-chan" data-act="open-channel" data-community="${esc(c.id)}" data-id="${esc(ch.id)}" title="${esc(c.name)}"><span class="vc-ico-slot">${ic(designOf(ch, c).icon)}</span><span class="vc-chan-name">#${esc(ch.name)}</span><span class="vc-badge">${ch.unread > 9 ? '9+' : ch.unread}</span></button>`).join('')}</div>` : ''}
     <div class="vc-side-section">Communities<button type="button" data-act="create-community" aria-label="Create community">${ic('plus')}</button></div>
     ${state.communities.length ? state.communities.map(c => `<button type="button" class="vc-dm" data-act="open-community" data-id="${esc(c.id)}">${avatar({ name: c.name, avatar: c.iconUrl }, 'sm')}<span class="vc-dm-copy"><b>${esc(c.name)}</b><small>${c.memberCount} member${c.memberCount === 1 ? '' : 's'}</small></span></button>`).join('') : `<div class="vc-side-empty">Create a community or join one.</div>`}
     <div class="vc-mini">
@@ -2047,32 +2057,71 @@ function renderView() {
   view.innerHTML = renderHome();
 }
 function renderHome() {
-  const name = state.me?.name?.split(/\s+/)[0] || 'there';
+  const name = (state.me?.name || '').split(/\s+/)[0] || 'there';
+  const hour = new Date().getHours();
+  const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
   const online = state.friends.filter(f => f.status === 'online');
   const recent = state.dms.slice(0, 5);
+  const reminders = state.reminders.slice(0, 4);
+  const unread = totalUnread();
+  const channelCount = state.communities.reduce((n, c) => n + (c.channels || []).length, 0);
   const firstCommunity = state.communities.find(c => c.channels.length);
-  const openFirst = firstCommunity ? `<button type="button" class="vc-btn" data-act="open-community" data-id="${esc(firstCommunity.id)}">${ic('chat')} Open a chat</button>` : '';
-  return `<section class="vc-page">
-    <div class="vc-hero"><div><span class="vc-chip purple">${ic('sparkle')} Viora Community</span><h1>Welcome back, ${esc(name)}.</h1><p>Communities, friends and Viora AI in one calm place. Start a conversation, build a space, or ask Viora for help without leaving the chat.</p></div>
-      <div class="vc-hero-actions"><button type="button" class="vc-btn primary" data-act="create-community">${ic('plus')} Create community</button><button type="button" class="vc-btn ghost" data-act="open-discover">${ic('globe')} Discover</button></div></div>
-    <div class="vc-grid">
-      <article class="vc-card"><div class="vc-card-head"><h3>${ic('user')} Friends</h3><button type="button" class="vc-link" data-act="open-friends">View all</button></div>
-        ${state.friends.length ? `<div class="vc-list">${state.friends.slice(0, 5).map(f => `<div class="vc-row"><span style="position:relative">${avatar(f, 'sm')}${statusDot(f)}</span><span class="vc-row-copy"><b>${esc(f.name)}</b><small>${esc(statusLabel(f))}</small></span>${f.status !== 'offline' ? `<button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(f.id)}">Message</button>` : ''}</div>`).join('')}</div>` : `<div class="vc-empty"><b>No friends yet</b>Search for people you know and send a friend request.</div>`}
-        ${online.length ? `<div class="vc-count" style="margin-top:8px">${online.length} online now</div>` : ''}
-      </article>
-      <article class="vc-card"><div class="vc-card-head"><h3>${ic('chat')} Recent conversations</h3><button type="button" class="vc-link" data-act="group-chat">New group</button></div>
-        ${recent.length ? `<div class="vc-list">${recent.map(d => `<button type="button" class="vc-row" data-act="open-dm" data-id="${esc(d.id)}">${avatar({ name: d.name, avatar: d.avatar }, 'sm')}<span class="vc-row-copy"><b>${esc(d.name)}</b><small>${esc(d.last?.content || 'No messages yet')}</small></span>${d.unread ? `<span class="vc-badge">${d.unread > 9 ? '9+' : d.unread}</span>` : `<time class="vc-count">${d.last ? timeAgo(d.last.at) : ''}</time>`}</button>`).join('')}</div>` : `<div class="vc-empty"><b>Quiet for now</b>Message a friend or invite people into a group chat.</div>`}
-      </article>
-      <article class="vc-card"><div class="vc-card-head"><h3>${ic('layers')} Your communities</h3><button type="button" class="vc-link" data-act="create-community">New</button></div>
-        ${state.communities.length ? `<div class="vc-list">${state.communities.slice(0, 4).map(c => { const unread = (c.channels || []).reduce((n, ch) => n + (ch.unread || 0), 0); return `<button type="button" class="vc-row" data-act="open-community" data-id="${esc(c.id)}">${avatar({ name: c.name, avatar: c.iconUrl }, 'sm')}<span class="vc-row-copy"><b>${esc(c.name)}</b><small>${c.memberCount} members · ${esc(titleCase(c.role))}</small></span>${unread ? `<span class="vc-badge">${unread}</span>` : ''}</button>`; }).join('')}</div>` : `<div class="vc-empty"><b>No communities yet</b>Create your own space or join a public one.</div>`}
-      </article>
-      <article class="vc-card"><div class="vc-card-head"><h3>${ic('sparkle')} Viora Flash</h3>${state.capabilities.ai ? `<span class="vc-chip ok">Ready</span>` : `<span class="vc-chip warn">Limited</span>`}</div>
-        <p class="vc-small vc-muted" style="line-height:1.55">Type <b>@Viora</b> inside any channel or direct message. Viora reads only when you mention it. Reminders stay private, and nothing is sent without confirmation.</p>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><span class="vc-pill">Reminders</span><span class="vc-pill">Checklists</span><span class="vc-pill">Research</span><span class="vc-pill">Meeting polls</span><span class="vc-pill">Answers</span></div>
-        <div style="margin-top:12px">${openFirst || `<button type="button" class="vc-btn sm ghost" data-act="create-community">${ic('plus')} Create a community to start</button>`}</div>
-      </article>
+  const firstChannel = firstCommunity ? (firstCommunity.channels.find(ch => ch.type === 'text') || firstCommunity.channels[0]) : null;
+  const date = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  const status = unread
+    ? `${unread} unread message${unread === 1 ? '' : 's'} and ${state.reminders.length} reminder${state.reminders.length === 1 ? '' : 's'} are waiting.`
+    : 'Everything is clear. Start a conversation or bring your team into a new space.';
+  const stat = (act, attrs, icon, value, label) => `<button type="button" class="ws-stat" data-act="${act}"${attrs || ''}><span class="ws-stat-ico">${ic(icon)}</span><span><b>${esc(value)}</b><small>${esc(label)}</small></span>${ic('caret', 'ws-go')}</button>`;
+  return `<section class="vc-page ws-home">
+    <header class="ws-hero">
+      <div class="ws-hero-copy">
+        <span class="ws-eyebrow"><span class="ws-live"></span>Viora workspace · ${esc(date)}</span>
+        <h1>Good ${part},&nbsp;<em>${esc(name)}</em>.</h1>
+        <p>${esc(status)}</p>
+        <div class="ws-hero-actions"><button type="button" class="vc-btn primary" data-act="create-community">${ic('plus')} Create community</button><button type="button" class="vc-btn ghost" data-act="open-discover">${ic('globe')} Discover</button><button type="button" class="vc-btn ghost" data-act="group-chat">${ic('users')} New group chat</button></div>
+      </div>
+      <div class="ws-hero-art" aria-hidden="true"><span class="ws-ring"></span><span class="ws-ring r2"></span><span class="ws-orb"><img src="${VIORA_MARK}" alt=""></span></div>
+      <div class="ws-statusbar">
+        <span><span class="ws-live"></span><b>${online.length}</b> teammate${online.length === 1 ? '' : 's'} online</span>
+        <span>${ic('layers')}<b>${channelCount}</b> channel${channelCount === 1 ? '' : 's'}</span>
+        <span>${ic('bell')}<b>${unread}</b> unread</span>
+        <span>${ic('sparkle')}${state.capabilities.ai ? 'Viora AI is ready in every channel' : 'Viora AI is limited right now'}</span>
+      </div>
+    </header>
+    <div class="ws-stats">
+      ${stat('open-unread', '', 'chat', unread, 'Unread messages')}
+      ${stat('open-friends', ' data-tab="online"', 'users', online.length, 'Teammates online')}
+      ${stat(firstCommunity ? 'open-community' : 'create-community', firstCommunity ? ` data-id="${esc(firstCommunity.id)}"` : '', 'layers', state.communities.length, 'Communities')}
+      ${stat('open-reminders', '', 'clock', state.reminders.length, 'Reminders')}
     </div>
-    ${totalUnread() ? `<div class="vc-section"><div class="vc-card" style="display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap"><div><b style="font-size:14px">${totalUnread()} unread message${totalUnread() === 1 ? '' : 's'}</b><p class="vc-small vc-muted">Pick up where you left off.</p></div><button type="button" class="vc-btn primary" data-act="open-unread">Open unread</button></div></div>` : ''}
+    <div class="ws-columns">
+      <div class="ws-col-main">
+        <article class="vc-card ws-panel">
+          <div class="vc-card-head"><h3>${ic('chat')} Recent conversations</h3><button type="button" class="vc-link" data-act="group-chat">New group</button></div>
+          ${recent.length ? `<div class="ws-list">${recent.map(d => `<button type="button" class="ws-item" data-act="open-dm" data-id="${esc(d.id)}">${avatar({ name: d.name, avatar: d.avatar }, 'sm')}<span class="ws-item-copy"><b>${esc(d.name)}</b><small>${esc(d.last ? (d.last.ai ? 'Viora AI: ' : d.last.author ? d.last.author + ': ' : '') + d.last.content : 'No messages yet')}</small></span>${d.unread ? `<span class="vc-badge">${d.unread > 9 ? '9+' : d.unread}</span>` : `<time class="vc-count">${d.last ? esc(timeAgo(d.last.at)) : ''}</time>`}</button>`).join('')}</div>` : `<div class="ws-empty"><b>No conversations yet</b>Message a friend or start a group for your team.<button type="button" class="vc-btn sm primary" data-act="group-chat">${ic('users')} Start a group</button></div>`}
+        </article>
+        <article class="vc-card ws-panel">
+          <div class="vc-card-head"><h3>${ic('layers')} Your communities</h3><button type="button" class="vc-link" data-act="create-community">New community</button></div>
+          ${state.communities.length ? `<div class="ws-comm-grid">${state.communities.slice(0, 6).map(c => { const n = (c.channels || []).reduce((sum, ch) => sum + (ch.unread || 0), 0); return `<button type="button" class="ws-comm" data-act="open-community" data-id="${esc(c.id)}">${avatar({ name: c.name, avatar: c.iconUrl }, 'lg')}<span class="ws-comm-copy"><b>${esc(c.name)}</b><small>${c.memberCount} member${c.memberCount === 1 ? '' : 's'}</small><span class="ws-comm-chips"><span class="vc-chip">${(c.channels || []).length} channel${(c.channels || []).length === 1 ? '' : 's'}</span><span class="vc-chip">${esc(titleCase(c.role))}</span></span></span>${n ? `<span class="vc-badge">${n > 9 ? '9+' : n}</span>` : ''}</button>`; }).join('')}</div>` : `<div class="ws-setup"><div class="ws-step"><span class="ws-step-n">1</span><span><b>Create your community</b><small>Name it, add a banner and pick the first channels.</small></span></div><div class="ws-step"><span class="ws-step-n">2</span><span><b>Invite your people</b><small>Share one invite code with your team or friends.</small></span></div><div class="ws-step"><span class="ws-step-n">3</span><span><b>Ask Viora for help</b><small>Type @Viora in a channel for plans, checklists and reminders.</small></span></div><button type="button" class="vc-btn primary" data-act="create-community">${ic('plus')} Create your first community</button></div>`}
+        </article>
+      </div>
+      <aside class="ws-col-side">
+        <article class="vc-card ws-panel ws-viora">
+          <div class="ws-viora-head"><img src="${VIORA_MARK}" alt=""><b>Viora assistant</b>${state.capabilities.ai ? `<span class="vc-chip ok">Ready</span>` : `<span class="vc-chip warn">Limited</span>`}</div>
+          <p>Type <b>@Viora</b> in any channel or direct message. It reads only when you mention it, keeps reminders private, and asks before it sends anything.</p>
+          <div class="ws-viora-chips"><button type="button" data-act="ask-viora" data-community="${esc(firstCommunity?.id || '')}" data-text="@Viora Plan a short team meeting for tomorrow. Suggest a time and add an agenda.">Plan a meeting</button><button type="button" data-act="ask-viora" data-community="${esc(firstCommunity?.id || '')}" data-text="@Viora Build a checklist for our next launch and assign owners.">Build a checklist</button><button type="button" data-act="ask-viora" data-community="${esc(firstCommunity?.id || '')}" data-text="@Viora Research our market and summarise the main trends with sources.">Research a topic</button><button type="button" data-act="ask-viora" data-community="${esc(firstCommunity?.id || '')}" data-text="@Viora Write a short weekly update from our recent channel messages.">Write an update</button></div>
+          ${firstCommunity ? `<button type="button" class="vc-btn primary" data-act="ask-viora" data-community="${esc(firstCommunity.id)}" data-text="@Viora ">${ic('sparkle')} Ask in #${esc(firstChannel?.name || 'general')}</button>` : `<button type="button" class="vc-btn primary" data-act="create-community">${ic('plus')} Create a community to start</button>`}
+        </article>
+        <article class="vc-card ws-panel">
+          <div class="vc-card-head"><h3>${ic('clock')} Today</h3><button type="button" class="vc-link" data-act="open-reminders">All reminders</button></div>
+          ${reminders.length ? `<div class="ws-list">${reminders.map(r => `<div class="ws-item ws-reminder"><span class="ws-item-ico">${ic('clock')}</span><span class="ws-item-copy"><b>${esc(r.text)}</b><small>${esc(new Date(r.dueAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}${r.firedAt ? ' · sent' : ''}</small></span><button type="button" class="vc-btn sm ghost" data-act="done-reminder" data-id="${esc(r.id)}">Done</button></div>`).join('')}</div>` : `<div class="ws-empty"><b>Nothing due</b>Ask Viora in a channel: <b>@Viora Remind me tomorrow to …</b><button type="button" class="vc-btn sm ghost" data-act="reminder-help">${ic('plus')} Make a reminder</button></div>`}
+        </article>
+        <article class="vc-card ws-panel">
+          <div class="vc-card-head"><h3>${ic('users')} Teammates</h3>${online.length ? `<span class="vc-chip ok">${online.length} online</span>` : ''}</div>
+          ${state.friends.length ? `<div class="ws-list">${state.friends.slice(0, 4).map(f => `<div class="ws-item"><span class="vc-av-wrap">${avatar(f, 'sm')}${statusDot(f)}</span><span class="ws-item-copy"><b>${esc(f.name)}</b><small>${esc(statusLabel(f))}</small></span><button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(f.id)}">Message</button></div>`).join('')}</div><div class="vc-member-actions"><button type="button" class="vc-btn sm ghost" data-act="open-friends">${ic('user')} All friends</button></div>` : `<div class="ws-empty"><b>No teammates yet</b>Add people you work with to message them directly.<button type="button" class="vc-btn sm primary" data-act="open-friends" data-tab="add">${ic('search')} Find people</button></div>`}
+        </article>
+      </aside>
+    </div>
   </section>`;
 }
 
