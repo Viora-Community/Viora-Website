@@ -44,17 +44,22 @@ html[data-vtheme][data-theme] body {
 
 /* Shop wallpapers */
 html:root[data-vwall][data-vwall] #sh-center { background-attachment: local !important; }
-html:root[data-vwall="wall-grid"][data-vwall] #sh-center { background-image: linear-gradient(color-mix(in srgb, var(--accent) 11%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent) 11%, transparent) 1px, transparent 1px) !important; background-size: 34px 34px !important; }
-html:root[data-vwall="wall-dots"][data-vwall] #sh-center { background-image: radial-gradient(color-mix(in srgb, var(--accent) 30%, transparent) 1.4px, transparent 1.5px) !important; background-size: 22px 22px !important; }
-html:root[data-vwall="wall-dusk"][data-vwall] #sh-center { background-image: radial-gradient(120% 70% at 50% 108%, color-mix(in srgb, #ff7a45 34%, transparent), transparent 65%), radial-gradient(90% 55% at 50% 100%, color-mix(in srgb, #ff3d7f 24%, transparent), transparent 70%) !important; }
-html:root[data-vwall="wall-nebula"][data-vwall] #sh-center { background-image: radial-gradient(60% 50% at 0% 0%, color-mix(in srgb, #7c5cff 34%, transparent), transparent 70%), radial-gradient(55% 55% at 100% 30%, color-mix(in srgb, #00c2ff 24%, transparent), transparent 70%), radial-gradient(70% 50% at 30% 100%, color-mix(in srgb, #ff2fb9 18%, transparent), transparent 70%) !important; }
+html:root[data-vwall="wall-grid"][data-vwall] #sh-center, html:root[data-vwall="wall-grid"][data-vwall] .vc-view, html:root[data-vwall="wall-grid"][data-vwall] .vc-app .vc-chat .vc-chat-scroll { background-image: linear-gradient(color-mix(in srgb, var(--accent) 11%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--accent) 11%, transparent) 1px, transparent 1px) !important; background-size: 34px 34px !important; }
+html:root[data-vwall="wall-dots"][data-vwall] #sh-center, html:root[data-vwall="wall-dots"][data-vwall] .vc-view, html:root[data-vwall="wall-dots"][data-vwall] .vc-app .vc-chat .vc-chat-scroll { background-image: radial-gradient(color-mix(in srgb, var(--accent) 30%, transparent) 1.4px, transparent 1.5px) !important; background-size: 22px 22px !important; }
+html:root[data-vwall="wall-dusk"][data-vwall] #sh-center, html:root[data-vwall="wall-dusk"][data-vwall] .vc-view, html:root[data-vwall="wall-dusk"][data-vwall] .vc-app .vc-chat .vc-chat-scroll { background-image: radial-gradient(120% 70% at 50% 108%, color-mix(in srgb, #ff7a45 34%, transparent), transparent 65%), radial-gradient(90% 55% at 50% 100%, color-mix(in srgb, #ff3d7f 24%, transparent), transparent 70%) !important; }
+html:root[data-vwall="wall-nebula"][data-vwall] #sh-center, html:root[data-vwall="wall-nebula"][data-vwall] .vc-view, html:root[data-vwall="wall-nebula"][data-vwall] .vc-app .vc-chat .vc-chat-scroll { background-image: radial-gradient(60% 50% at 0% 0%, color-mix(in srgb, #7c5cff 34%, transparent), transparent 70%), radial-gradient(55% 55% at 100% 30%, color-mix(in srgb, #00c2ff 24%, transparent), transparent 70%), radial-gradient(70% 50% at 30% 100%, color-mix(in srgb, #ff2fb9 18%, transparent), transparent 70%) !important; }
 /* Shop bubble styles */
-html:root[data-vbubble="bubble-outline"][data-vbubble][data-vbubble] .msg.user { background: transparent !important; border: 1.5px solid var(--accent) !important; color: var(--paper) !important; }
-html:root[data-vbubble="bubble-gradient"][data-vbubble][data-vbubble] .msg.user { background: linear-gradient(135deg, #6b4dff, #d6338a) !important; border-color: transparent !important; color: #fff !important; }
-html:root[data-vbubble="bubble-neon"][data-vbubble][data-vbubble] .msg.user { border: 1px solid var(--accent) !important; box-shadow: 0 0 6px var(--accent), 0 0 20px color-mix(in srgb, var(--accent) 55%, transparent) !important; }
+html:root[data-vbubble="bubble-outline"][data-vbubble][data-vbubble] .msg.user, html:root[data-vbubble="bubble-outline"][data-vbubble][data-vbubble] .vc-msg.own .vc-msg-md { background: transparent !important; border: 1.5px solid var(--accent) !important; color: var(--paper) !important; }
+html:root[data-vbubble="bubble-gradient"][data-vbubble][data-vbubble] .msg.user, html:root[data-vbubble="bubble-gradient"][data-vbubble][data-vbubble] .vc-msg.own .vc-msg-md { background: linear-gradient(135deg, #6b4dff, #d6338a) !important; border-color: transparent !important; color: #fff !important; }
+html:root[data-vbubble="bubble-neon"][data-vbubble][data-vbubble] .msg.user, html:root[data-vbubble="bubble-neon"][data-vbubble][data-vbubble] .vc-msg.own .vc-msg-md { border: 1px solid var(--accent) !important; box-shadow: 0 0 6px var(--accent), 0 0 20px color-mix(in srgb, var(--accent) 55%, transparent) !important; }
 /* Shop fonts */
 html[data-vfont="font-serif"] { --vfont: Charter, "Iowan Old Style", Georgia, "Times New Roman", serif; }
 html[data-vfont="font-rounded"] { --vfont: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Trebuchet MS", sans-serif; }
 html[data-vfont="font-mono"] { --vfont: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; }
 html[data-vfont], html[data-vfont] body { --sans: var(--vfont) !important; --display: var(--vfont) !important; font-family: var(--vfont) !important; }
 html[data-vfont] #input, html[data-vfont] .msg { font-family: var(--vfont) !important; }
+/* Community: your own messages take the bubble, and the font covers channel designs too. */
+html[data-vbubble] .vc-msg.own .vc-msg-md { width: fit-content; max-width: 100%; margin-top: 3px; padding: 7px 12px; border-radius: 14px 14px 14px 4px; }
+html[data-vbubble="bubble-gradient"] .vc-msg.own .vc-msg-md :is(a, blockquote, code) { color: inherit; }
+html[data-vbubble="bubble-gradient"] .vc-msg.own .vc-msg-md code { background: #0004; }
+html[data-vfont][data-vfont], html[data-vfont][data-vfont] body, html[data-vfont] .vc-app * { --vc-sans: var(--vfont) !important; --ch-font: var(--vfont) !important; }
