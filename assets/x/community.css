@@ -1216,3 +1216,7 @@ body{line-height:1.58;letter-spacing:.002em}
   .vc-card{padding:14px;border-radius:14px}
   .ws-comm-grid{grid-template-columns:1fr}
 }
+
+/* Community is saved only in this browser: hide what needs other people. */
+#rail-discover, #rail-friends, [data-act="open-discover"], [data-act="open-friends"], [data-act="group-chat"],
+[data-act="invite"], [data-act="add-dm-member"], .ws-stats [data-act="open-friends"] { display: none !important; }

@@ -8,19 +8,6 @@
 <title>Viora Community</title>
 <link rel="preconnect" href="https://viora-auth-website.onrender.com" crossorigin>
 <link rel="icon" href="assets/icon-128.png">
-<!-- Start the first data request while the styles and module download. community.js uses this response once. -->
-<script>
-(function () {
-  try {
-    var session = JSON.parse(localStorage.getItem('viora_session') || 'null');
-    if (session && session.token) {
-      window.__vioraBootstrapFetch = fetch('https://viora-auth-website.onrender.com/api/community/bootstrap', {
-        headers: { Authorization: 'Bearer ' + session.token }, cache: 'no-store'
-      }).catch(function () { return null; });
-    }
-  } catch (e) {}
-})();
-</script>
 <script src="assets/x/prefs.js"></script>
 <script src="assets/x/theme-boot.js"></script>
 <script src="assets/x/community-theme.js"></script>
@@ -31,10 +18,11 @@
 <link rel="modulepreload" href="assets/x/banner.js">
 <link rel="modulepreload" href="assets/x/channel-design.js?v=20261212-17">
 <link rel="modulepreload" href="assets/x/community-store.js?v=20261213-1">
+<link rel="modulepreload" href="assets/x/community-local.js?v=20261213-1">
 <link rel="stylesheet" href="assets/x/accent.css">
-<link rel="stylesheet" href="assets/x/community.css?v=20261213-8">
+<link rel="stylesheet" href="assets/x/community.css?v=20261213-9">
 <link rel="stylesheet" href="assets/x/themes.css?v=20261213-4">
-<script type="module" src="community.js?v=20261213-17"></script>
+<script type="module" src="community.js?v=20261213-18"></script>
 </head>
 <body>
 <div id="gate" class="vc-gate" hidden>
