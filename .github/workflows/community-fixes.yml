@@ -1,7 +1,6 @@
 name: Apply community fixes
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -19,8 +18,8 @@ jobs:
             echo 'The community fix is already applied.'
             exit 0
           fi
-          cat .github/community-fix-a.txt .github/community-fix-b.txt | tr -d '[:space:]' | base64 -d | gunzip > /tmp/community-fixes.patch
-          echo '92ef65dfe4a36354fe04ae8c690860b692c5bedbc43b6b8fcfca93302f1b796e  /tmp/community-fixes.patch' | sha256sum -c -
+          cat .github/community-fix-a.txt .github/community-fix-b.txt | tr -d '[:space:]' | base64 -d | xz -d > /tmp/community-fixes.patch
+          echo 'd4689f10610f4119e63908d10f4263237c6d7d98bb18516e3ae9b5fcd5ed4c64  /tmp/community-fixes.patch' | sha256sum -c -
           git apply --check /tmp/community-fixes.patch
           git apply /tmp/community-fixes.patch
           rm -f .github/community-fix-a.txt .github/community-fix-b.txt
