@@ -148,3 +148,22 @@
   .rw-flame, .rw-fill, .rw-fill::after, .rw-toast, .rw-toast .rw-t-badge, .rw-claim .btn.ready, .rw-streak-num, .rw-status-ico { animation: none !important; transition: none !important; }
   .rw-spark, .rw-confetti { display: none; }
 }
+
+/* ---------- missions, invite, bonus history ---------- */
+.rw-missions, .rw-invite, .rw-recent { grid-column: 1 / -1; }
+.rw-missions[hidden], .rw-invite[hidden], .rw-recent[hidden] { display: none; }
+.rw-missions h2, .rw-invite h2, .rw-recent h2 { font-size: 1.1rem; margin: 0 0 4px; }
+.rw-missions h3 { font-size: 13px; color: var(--muted); margin: 14px 0 2px; }
+.rw-missions ul, .rw-recent ul { list-style: none; margin: 0; padding: 0; }
+.rw-missions li, .rw-recent li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.rw-missions li:last-child, .rw-recent li:last-child { border-bottom: 0; }
+.rw-missions li div { flex: 1; min-width: 0; display: grid; }
+.rw-missions li div span { font-size: 13px; color: var(--muted); }
+.rw-missions em, .rw-recent em { font-style: normal; font-weight: 700; color: var(--accent-ink, var(--accent)); white-space: nowrap; }
+.rw-recent li span { flex: 1; min-width: 0; font-size: 14px; }
+.rw-tick { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border: 2px solid var(--line); border-radius: 50%; }
+.rw-tick svg { width: 13px; height: 13px; }
+.rw-missions li.done .rw-tick { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
+.rw-missions li.done b, .rw-missions li.done em { opacity: .6; }
+.rw-link { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+.rw-link input { flex: 1 1 220px; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--paper); font: inherit; }

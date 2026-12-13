@@ -10,8 +10,8 @@
 <script src="assets/x/prefs.js"></script>
 <link rel="stylesheet" href="assets/x/accent.css">
 <link rel="stylesheet" href="assets/x/viora-pages.css">
-<link rel="stylesheet" href="assets/x/rewards.css">
-<script type="module" src="rewards.js"></script>
+<link rel="stylesheet" href="assets/x/rewards.css?v=20261212">
+<script type="module" src="rewards.js?v=20261212"></script>
 </head>
 <body>
 <div id="gate" class="gate" hidden><div class="gate-card"><img src="assets/rewards-icon.svg" alt="" width="52" height="52"><h1>Sign in to see your Rewards</h1><p class="muted">Points and streaks belong to your Viora account.</p><a class="btn primary" href="login.html">Sign in</a></div></div>
@@ -81,6 +81,30 @@
             <button type="button" class="btn" id="rw-claim" disabled>Reach 10,000 points to unlock</button>
             <span class="note" id="rw-claim-note"></span>
           </div>
+        </section>
+
+        <section class="card rw-missions" id="rw-missions" aria-labelledby="rw-missions-title" hidden>
+          <h2 id="rw-missions-title">Missions</h2>
+          <p class="muted">Points are added as soon as you finish one.</p>
+          <h3>Today</h3>
+          <ul id="rw-daily-missions"></ul>
+          <h3>One time</h3>
+          <ul id="rw-once-missions"></ul>
+        </section>
+
+        <section class="card rw-invite" id="rw-invite" aria-labelledby="rw-invite-title" hidden>
+          <h2 id="rw-invite-title">Refer a friend</h2>
+          <p class="muted" id="rw-invite-text"></p>
+          <div class="rw-link">
+            <input id="rw-invite-link" type="text" readonly aria-label="Your invite link">
+            <button type="button" class="btn primary" id="rw-invite-copy">Copy link</button>
+          </div>
+          <p class="note" id="rw-invite-count" role="status"></p>
+        </section>
+
+        <section class="card rw-recent" id="rw-recent" aria-labelledby="rw-recent-title" hidden>
+          <h2 id="rw-recent-title">Recent bonus points</h2>
+          <ul id="rw-ledger"></ul>
         </section>
 
         <section class="card rw-how" aria-labelledby="rw-how-title">

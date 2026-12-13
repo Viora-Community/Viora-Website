@@ -83,12 +83,16 @@ const LS = {
   del(k) { try { localStorage.removeItem(k); } catch {} }
 };
 const session = () => LS.get('viora_session', null);
+/* An invite link (signup.html?ref=…) is remembered for 30 days, so it survives the trip through Google sign-in. */
+(() => { const code = new URLSearchParams(location.search).get('ref'); if (/^[a-f0-9]{10}$/.test(code || '')) LS.set('viora_ref', { code, at: Date.now() }); })();
+const invite = () => { const r = LS.get('viora_ref', null); return r && Date.now() - r.at < 30 * 864e5 ? r.code : ''; };
 const Auth = {
   /** Google sign-in is independent of the email/password box: Google tells the server which account this is. */
   googleUrl(mode, termsAccepted = false) {
     const url = new URL(VIORA.authApi + '/auth/google');
     url.searchParams.set('site', '1'); url.searchParams.set('mode', mode === 'signup' ? 'signup' : 'signin');
     if (mode === 'signup' && termsAccepted) url.searchParams.set('terms', '1');
+    if (mode === 'signup' && invite()) url.searchParams.set('ref', invite());
     return url.href;
   },
   /** Email + password sign-up or sign-in. The server stores only a salted hash of the password. */
@@ -97,7 +101,7 @@ const Auth = {
     try {
       r = await fetch(VIORA.authApi + (mode === 'signup' ? '/api/auth/signup' : '/api/auth/login'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mode === 'signup' ? { email, password, name, terms: !!terms } : { email, password })
+        body: JSON.stringify(mode === 'signup' ? { email, password, name, terms: !!terms, ref: invite() || undefined } : { email, password })
       });
     } catch { throw new Error('Could not reach the Viora server. It may be waking up, so try again in 30 seconds.'); }
     const d = await r.json().catch(() => ({}));
@@ -126,7 +130,7 @@ const Auth = {
     if (!r.ok) throw new Error('That sign-in could not be verified. Please try again.');
     const d = await r.json();
     const s = { email: d.email, name: d.name || '', picture: d.picture || '', token, provider, at: Date.now() };
-    LS.set('viora_session', s); return s;
+    LS.set('viora_session', s); LS.del('viora_ref'); return s;
   },
   signOut() { LS.del('viora_session'); }
 };
