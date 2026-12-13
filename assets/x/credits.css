@@ -82,3 +82,5 @@
 }
 @keyframes vc-up{from{opacity:0;transform:translateY(16px)}}
 @media (prefers-reduced-motion:reduce){.vc-arc,.vc-bar i,.vc-ring,.vc-panel{transition:none!important;animation:none!important}}
+.vc-buy{display:block;margin-top:10px;padding:9px 12px;border-radius:10px;text-align:center;text-decoration:none;font-size:12.5px;font-weight:650;color:#d9ccff;border:1px solid rgba(139,107,255,.4)}
+.vc-buy:hover{background:rgba(139,107,255,.16)}

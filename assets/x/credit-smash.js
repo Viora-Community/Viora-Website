@@ -1,16 +1,7 @@
 /* Viora's out-of-credits scene. The app calls playCreditSmash() only after the chat backend
-   answers HTTP 402. The equipped character is read from the same local catalog cache that
-   paints the rest of the app. This module never talks to the network and never changes a
-   balance: it is a short, self-contained reaction around the real composer. */
+   answers HTTP 402. This module never talks to the network and never changes a balance: it is
+   a short, self-contained reaction around the real composer. */
 
-const DEFAULT_CHARACTER = {
-  id: 'nova',
-  name: 'Nova',
-  art: {
-    species: 'human', skin: '#f3c9a6', hair: '#3b2a66', hairStyle: 'bob',
-    outfit: '#6b5bff', outfitStyle: 'jacket', eyes: '#7a58ff', accent: '#8b6bff', face: 'smile'
-  }
-};
 const REPEAT_MS = 8000;
 
 let state = null;
@@ -30,30 +21,6 @@ function reducedMotion() {
       || document.documentElement.classList.contains('viora-no-motion')
       || prefs().animations === false;
   } catch { return true; }
-}
-function equipped() {
-  const cache = readJSON('viora_customize_v1');
-  const character = cache && cache.character && typeof cache.character.id === 'string'
-    ? cache.character : DEFAULT_CHARACTER;
-  const wear = cache && Array.isArray(cache.accessories)
-    ? cache.accessories.filter(item => item && typeof item.slot === 'string') : [];
-  return { character, wear };
-}
-function portraitMarkup(character, wear, size = 220) {
-  const mascot = window.VioraMascot3D;
-  try {
-    if (mascot && mascot.ready && typeof mascot.portrait === 'function') {
-      const url = mascot.portrait(character, wear, { size, view: 'full' });
-      if (url) return '<img class="vsmash-portrait" src="' + url + '" alt="" draggable="false">';
-    }
-  } catch {}
-  try {
-    const characterApi = window.VioraCharacter;
-    if (characterApi && typeof characterApi.render === 'function') {
-      return characterApi.render(character, wear, { size, float: false });
-    }
-  } catch {}
-  return '<span class="vsmash-missing">Viora</span>';
 }
 function soundEnabled() {
   if (reducedMotion()) return false;
@@ -138,7 +105,6 @@ function buildScene(root) {
   const scene = element('div', 'vsmash-scene');
   scene.setAttribute('aria-hidden', 'true');
   const actor = element('div', 'vsmash-actor');
-  actor.append(element('div', 'vsmash-char'));
   const hammer = element('div', 'vsmash-hammer');
   hammer.append(element('span', 'vsmash-handle'), element('span', 'vsmash-head'));
   actor.append(hammer);
@@ -157,7 +123,7 @@ function buildScene(root) {
   impact.innerHTML = '<span class="vsmash-flash"></span><span class="vsmash-ring"></span><span class="vsmash-particles"></span>';
   scene.append(element('span', 'vsmash-glow'), actor, cracks, shards, impact);
   root.append(scene);
-  return { scene, actor, char: actor.querySelector('.vsmash-char'), hammer, cracks, shards, impact };
+  return { scene, actor, hammer, cracks, shards, impact };
 }
 
 function buildCard(root) {
@@ -171,12 +137,12 @@ function buildCard(root) {
     <button class="vsmash-x" type="button" aria-label="Close">
       <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 5l10 10M15 5 5 15"/></svg>
     </button>
-    <div class="vsmash-card-char" aria-hidden="true"></div>
     <p class="vsmash-kicker">Credit check</p>
     <h2 id="vsmash-title">Ran out of credits</h2>
-    <p class="vsmash-copy">You've used all your Viora AI credits. Upgrade your plan or wait for your credits to reset.</p>
+    <p class="vsmash-copy">You've used all your Viora AI credits. Buy more with Viora Points, upgrade your plan or wait for the reset.</p>
     <div class="vsmash-actions">
-      <a class="vsmash-plans" href="rewards.html">View membership plans</a>
+      <a class="vsmash-plans" href="shop.html#credits">Buy credits</a>
+      <a class="vsmash-later" href="rewards.html">View membership plans</a>
       <button class="vsmash-later" type="button">Not now</button>
     </div>`;
   root.append(card);
@@ -246,13 +212,6 @@ function buildParticles(scene) {
   }
 }
 
-function setViewerMood(viewer, mood) {
-  try { viewer?.mood?.(mood); } catch {}
-}
-function playViewer(viewer, name) {
-  try { viewer?.play?.(name); } catch {}
-}
-
 export function playCreditSmash({ text = '', reason = '' } = {}) {
   if (state) return false;
   if (Date.now() - lastStart < REPEAT_MS) return false;
@@ -261,7 +220,6 @@ export function playCreditSmash({ text = '', reason = '' } = {}) {
   if (!composer || !inner) return false;
 
   lastStart = Date.now();
-  const { character, wear } = equipped();
   const reduce = reducedMotion();
   const root = element('div', 'vsmash');
   root.setAttribute('aria-hidden', 'true');
@@ -278,7 +236,7 @@ export function playCreditSmash({ text = '', reason = '' } = {}) {
 
   const current = state = {
     root, scene, card, inner, send, input, previousSend,
-    viewer: null, audio: null, reduced: reduce, cardShown: false, disposed: false,
+    audio: null, reduced: reduce, cardShown: false, disposed: false,
     timers: new Set(), listeners: []
   };
   const add = (target, type, fn, options) => {
@@ -320,51 +278,23 @@ export function playCreditSmash({ text = '', reason = '' } = {}) {
     return true;
   }
 
-  const mascot = window.VioraMascot3D;
-  if (mascot && mascot.ready && typeof mascot.createViewer === 'function') {
-    try {
-      current.viewer = mascot.createViewer(scene.char, {
-        character, wear, interactive: false, autoRotate: false, controls: false
-      });
-    } catch { current.viewer = null; }
-  }
-  if (!current.viewer) {
-    scene.char.innerHTML = portraitMarkup(character, wear, 220);
-  } else {
-    const canvas = scene.char.querySelector('canvas');
-    canvas?.addEventListener('webglcontextlost', event => {
-      event.preventDefault();
-      scene.char.innerHTML = portraitMarkup(character, wear, 220);
-    }, { once: true });
-    schedule(() => {
-      if (!scene.char.isConnected || scene.char.querySelector('canvas') !== canvas) return;
-      if (!canvas.width || !canvas.height) scene.char.innerHTML = portraitMarkup(character, wear, 220);
-    }, 250);
-  }
   if (soundEnabled()) current.audio = audioContext();
 
-  // The character pops up from behind the real input, then pulls the hammer.
+  // The hammer rises from behind the real input, then smashes it.
   requestAnimationFrame(() => {
     if (state !== current || current.disposed) return;
     root.classList.add('is-live');
     root.dataset.phase = 'jump';
-    setViewerMood(current.viewer, 'surprised');
-    playViewer(current.viewer, 'jump');
     schedule(() => {
       root.dataset.phase = 'hammer';
-      setViewerMood(current.viewer, 'surprised');
-      playViewer(current.viewer, 'wave');
       playSound(current.audio, 'whoosh');
     }, 660);
     schedule(impact, 1080);
     schedule(() => {
       root.dataset.phase = 'sorry';
-      setViewerMood(current.viewer, 'sad');
-      playViewer(current.viewer, 'wave');
     }, 1270);
     schedule(() => {
       root.dataset.phase = 'escape';
-      playViewer(current.viewer, 'jump');
     }, 2520);
     schedule(() => disposeStage(current), 4050);
     schedule(() => showCard(current), 4550);
@@ -387,7 +317,6 @@ export function playCreditSmash({ text = '', reason = '' } = {}) {
       schedule(() => center.classList.remove('vsmash-shake'), 380);
     }
     playSound(current.audio, 'smash');
-    setViewerMood(current.viewer, 'surprised');
   }
 
   // The app's error path may re-enable the button after this call returns. Keep it locked
@@ -398,13 +327,6 @@ export function playCreditSmash({ text = '', reason = '' } = {}) {
   return true;
 }
 
-function fillCard(current) {
-  const { card } = current;
-  const { character, wear } = equipped();
-  const box = card.querySelector('.vsmash-card-char');
-  if (box) box.innerHTML = portraitMarkup(character, wear, 176);
-}
-
 function showCard(current) {
   if (state !== current || current.disposed || current.cardShown) return;
   current.cardShown = true;
@@ -412,7 +334,6 @@ function showCard(current) {
   if (current.inner) current.inner.classList.remove('vsmash-hit');
   const center = document.getElementById('sh-center');
   center?.classList.remove('vsmash-shake');
-  fillCard(current);
   current.root.dataset.card = 'true';
   current.root.dataset.phase = 'card';
   current.root.setAttribute('aria-hidden', 'false');
@@ -425,14 +346,10 @@ function showCard(current) {
   document.addEventListener('keydown', onKey);
   current.listeners.push(() => document.removeEventListener('keydown', onKey));
   current.card.querySelector('.vsmash-x')?.addEventListener('click', closeCreditSmash);
-  current.card.querySelector('.vsmash-later')?.addEventListener('click', closeCreditSmash);
+  current.card.querySelector('button.vsmash-later')?.addEventListener('click', closeCreditSmash);
 }
 
 function disposeStage(current) {
-  if (current.viewer) {
-    try { current.viewer.dispose(); } catch {}
-    current.viewer = null;
-  }
   if (current.audio) {
     try { current.audio.close(); } catch {}
     current.audio = null;
@@ -455,7 +372,6 @@ export function closeCreditSmash() {
   current.timers.clear();
   for (const off of current.listeners) { try { off(); } catch {} }
   current.listeners.length = 0;
-  if (current.viewer) { try { current.viewer.dispose(); } catch {} current.viewer = null; }
   if (current.audio) { try { current.audio.close(); } catch {} current.audio = null; }
   if (current.inner) current.inner.classList.remove('vsmash-hit');
   document.getElementById('sh-center')?.classList.remove('vsmash-shake');

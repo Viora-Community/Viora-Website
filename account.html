@@ -7,8 +7,7 @@
 <link rel="stylesheet" href="assets/x/prefs.css">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/v5.css">
-<link rel="stylesheet" href="assets/x/character.css?v=20261211-3">
-<link rel="stylesheet" href="assets/x/themes.css?v=20261211-1"><script>try{document.documentElement.dataset.theme=localStorage.getItem("viora_theme")||"light"}catch(e){}</script>
+<link rel="stylesheet" href="assets/x/themes.css?v=20261213-2"><script>try{document.documentElement.dataset.theme=localStorage.getItem("viora_theme")||"light"}catch(e){}</script>
 <title>Your account — Viora</title>
 <meta name="robots" content="noindex">
 </head>
@@ -28,9 +27,8 @@
         <p id="pf-status" role="status" aria-live="polite" style="margin:0;font-size:13px;color:var(--muted)"></p>
       </form>
       <dl class="kv" style="margin-top:16px"><dt>Email</dt><dd id="kv-email"></dd><dt>Sign-in</dt><dd id="kv-prov"></dd><dt>Last signed in</dt><dd id="kv-since"></dd></dl></section>
-    <section class="a-box" id="character-card"><h3><span data-i="user"></span>Viora character</h3><p>This character appears in your chats and profile. Unlock more with Viora Points.</p>
-      <div class="vchar-profile"><span data-vchar="profile"></span><div class="vchar-profile-copy"><b data-vchar-name>Nova</b><small>Your equipped companion</small></div></div>
-      <div class="cta-row" style="justify-content:flex-start;margin-top:14px"><a class="btn btn-primary" href="customize.html">Customize character</a><a class="btn btn-ghost" href="rewards.html">Viora Points</a></div></section>
+    <section class="a-box" id="shop-card"><h3><span data-i="spark"></span>Viora Shop</h3><p>Use your Viora Points on extra credits, themes, wallpapers, bubble styles and fonts.</p>
+      <div class="cta-row" style="justify-content:flex-start;margin-top:14px"><a class="btn btn-primary" href="shop.html">Open the shop</a><a class="btn btn-ghost" href="shop.html#credits">Buy credits</a></div></section>
     <section class="a-box" style="grid-column:1/-1" id="appearance"><h3><span data-i="spark"></span>Appearance</h3><p>Viora uses the extension’s violet by default. Pick a different accent colour or theme if you prefer.</p>
       <div id="pf-mount"></div></section>
     <section class="a-box"><h3><span data-i="cloud"></span>Backup &amp; sync</h3><p>Open Viora, go to <b>Settings → Account</b> and sign in with this email. Changes to chats, agents and settings upload automatically in the background.</p>
@@ -47,8 +45,7 @@
 </main>
 <footer id="site-footer"></footer>
 <script src="assets/app.js"></script>
-<script type="module" src="assets/x/mascot3d.js?v=20261211-3"></script>
-<script src="assets/x/character.js?v=20261211-3"></script>
+<script src="assets/x/shop-apply.js?v=20261213-2"></script>
 <script>VioraPrefs.mount(document.getElementById('pf-mount'))</script>
 <script>document.querySelectorAll('[data-install]').forEach(a=>a.href=VIORA.installUrl)</script>
 </body>
