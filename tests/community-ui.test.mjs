@@ -14,6 +14,12 @@ test('Viora Community is linked inside the More menu', async () => {
   assert.match(app, /assets\/community-icon\.svg/);
 });
 
+test('Viora answers use the Viora mark in the main chat', async () => {
+  const app = await read('app.html');
+  assert.ok(app.includes('class="who who-viora"'), 'assistant answers show the mark');
+  assert.match(app, /\.who\.who-viora:not\(\.vchar-who\)/);
+});
+
 test('the community page has its own dark application shell', async () => {
   const html = await read('community.html');
   for (const part of ['id="gate"', 'class="vc-app"', 'class="vc-rail"', 'class="vc-side"', 'class="vc-main"', 'id="members"', 'id="modal-root"', 'id="toast"', 'search-form', 'rail-list', 'view']) {
@@ -66,8 +72,9 @@ test('the client covers messaging, realtime, friends, files, AI and notification
   assert.ok(js.includes("return error.status === 409 ? 'kept' : 'failed'"), 'a changed design is kept, not overwritten');
   assert.ok(js.includes('could not style the new channel'), 'a failed background style is visible');
   assert.match(js, /vc-design-brand-badge/);
-  assert.match(js, /vc-msg-av vc-msg-ai"><img src="assets\/mark\.png"/);
-  assert.match(js, /vc-ai-mark/);
+  assert.ok(js.includes("const VIORA_MARK = 'assets/mark.png'"), 'one Viora mark path');
+  assert.ok(js.includes('vc-msg-av vc-msg-ai"><img src="${VIORA_MARK}"'), 'Viora replies show the mark');
+  assert.ok(js.includes('vc-ai-mark'), 'the live Viora status shows the mark');
   assert.ok(js.includes('function threadHtml(id, replies, design = null)'), 'thread replies use the channel design');
   assert.ok(js.includes('syncMention = initVioraMention'), 'the composer keeps the @Viora bubble');
   assert.ok(js.includes("'@Viora ' + text"), 'snippet buttons add the @Viora mention');
