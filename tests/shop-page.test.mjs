@@ -33,3 +33,12 @@ test('old shop links still arrive, and bought looks have styles', async () => {
   const css = await read('assets/x/themes.css');
   for (const id of ['wall-grid', 'wall-dots', 'wall-dusk', 'wall-nebula', 'bubble-outline', 'bubble-gradient', 'bubble-neon', 'font-serif', 'font-rounded', 'font-mono']) assert.match(css, new RegExp(id), id);
 });
+
+test('Community shows the same shop looks', async () => {
+  const page = await read('community.html');
+  assert.match(page, /assets\/x\/shop-apply\.js/);
+  assert.match(await read('community.js'), /mine && !m\.ai \? 'own' : ''/);
+  const css = await read('assets/x/themes.css');
+  assert.match(css, /\.vc-view/);
+  assert.match(css, /\.vc-msg\.own \.vc-msg-md/);
+});
