@@ -94,6 +94,7 @@ function render(v, { celebrate = false } = {}) {
   $('#rw-daily-sub').textContent = done ? 'Nice. Come back tomorrow to keep your streak going.' : 'Get an answer from Viora today to earn +10 points.';
   $('#rw-cta').hidden = done;
   tickReset();
+  renderExtras(v);
 
   /* reward card */
   const card = $('#rw-reward'), btn = $('#rw-claim'), note = $('#rw-claim-note');
@@ -117,6 +118,38 @@ function render(v, { celebrate = false } = {}) {
     btn.disabled = true; btn.textContent = 'Reach 10,000 points to unlock';
     note.textContent = fmtNum(v.remaining) + ' points to go (about ' + fmtNum(v.daysToGoal) + ' days)';
   }
+}
+
+/* ---------- missions, invite link, bonus history ---------- */
+const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+function missionRow(m) {
+  const li = make('li', m.done ? 'done' : ''), tick = make('span', 'rw-tick'), copy = make('div');
+  if (m.done) tick.innerHTML = ic('check');
+  copy.append(make('b', '', m.title), make('span', '', m.done ? 'Done' : m.target > 1 ? `${m.progress} of ${m.target} · ${m.hint}` : m.hint));
+  li.append(tick, copy, make('em', '', '+' + m.points));
+  return li;
+}
+function renderExtras(v) {
+  const missions = v.missions || [];
+  $('#rw-missions').hidden = !missions.length;
+  $('#rw-daily-missions').replaceChildren(...missions.filter(m => m.kind === 'daily').map(missionRow));
+  $('#rw-once-missions').replaceChildren(...missions.filter(m => m.kind === 'once').map(missionRow));
+  const r = v.referral;
+  $('#rw-invite').hidden = !r?.code;
+  if (r?.code) {
+    $('#rw-invite-link').value = new URL('signup.html?ref=' + r.code, location.href).href;
+    $('#rw-invite-text').textContent = `When a friend signs up with your link, you both get +${r.points} points.`;
+    $('#rw-invite-count').textContent = r.count >= r.cap ? `You reached the limit of ${r.cap} invite rewards.` : `${r.count} ${r.count === 1 ? 'friend has' : 'friends have'} joined. Up to ${r.cap} invites earn points.`;
+  }
+  const ledger = v.ledger || [];
+  $('#rw-recent').hidden = !ledger.length;
+  $('#rw-ledger').replaceChildren(...ledger.map(e => { const li = make('li'); li.append(make('span', '', e.why), make('em', '', (e.points > 0 ? '+' : '') + fmtNum(e.points))); return li; }));
+}
+async function copyInvite() {
+  const box = $('#rw-invite-link'), btn = $('#rw-invite-copy');
+  try { await navigator.clipboard.writeText(box.value); btn.textContent = 'Copied'; }
+  catch { box.select(); btn.textContent = 'Press Ctrl+C to copy'; }
+  setTimeout(() => { btn.textContent = 'Copy link'; }, 2500);
 }
 
 /** Counts down to the next local midnight, when the next 10 points can be earned. */
@@ -164,6 +197,7 @@ const setNav = open => { $('#nav').classList.toggle('open', open); $('#scrim').h
 $('#open-nav').onclick = () => setNav(true); $('#scrim').onclick = () => setNav(false);
 $('#more-toggle').onclick = () => { const open = $('#more-toggle').getAttribute('aria-expanded') !== 'true'; $('#more-toggle').setAttribute('aria-expanded', String(open)); $('#more-list').hidden = !open; store.set('viora_more_open', open ? '1' : '0'); };
 $('#rw-claim').onclick = claim;
+$('#rw-invite-copy').onclick = copyInvite;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load({ quiet: true }); });
 setInterval(() => { if (document.visibilityState === 'visible') load({ quiet: true }); }, 60000);
 

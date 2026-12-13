@@ -74,6 +74,7 @@
       <button data-view="overview" aria-current="true"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span>Overview</button>
       <button data-view="users"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 8M18 15c2.5.6 4 2.5 4 6"/></svg></span>Users</button>
       <button data-view="credits"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9"/><path d="M9.5 9.5h3.2a1.8 1.8 0 0 1 0 3.6h-1.4a1.8 1.8 0 0 0 0 3.6h3.2M12 8v1.5M12 16.7v1.3"/></svg></span>Credits</button>
+      <button data-view="rewards"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.500 4.400 1.100 6.200L12 17.3l-5.600 2.900 1.100-6.200L3 9.6l6.200-.9z"/></svg></span>Viora Points</button>
       <button data-view="storage"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span>Backblaze Storage</button>
       <div class="nav-label">AI</div>
       <button data-view="models"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2 6 6 3-6 2-2 7-2-7-6-2 6-3z"/></svg></span>AI models</button>
@@ -138,6 +139,10 @@
         <div class="view-head"><div><div class="eyebrow">Billing &amp; usage</div><h2>Credit Management</h2><p>Search accounts, grant or remove credits, set allowances, reset balances, and adjust what each AI feature costs. Every change is enforced on the server and written to the audit log.</p></div><button class="btn" id="credits-refresh" type="button">↻ Refresh</button></div>
         <div class="notice">Each account gets an allowance that refills on a rolling window (the timer starts with its first paid request). Bonus credits granted here never expire and are used after the allowance.</div>
         <div id="credits-admin"></div>
+      </section>
+      <section class="view" id="view-rewards">
+        <div class="view-head"><div><div class="eyebrow">Rewards</div><h2>Viora Points</h2><p>Gift or remove points, gift credits and set what missions and invites pay.</p></div></div>
+        <div id="rewards-admin"></div>
       </section>
       <section class="view" id="view-users">
         <div class="view-head"><div><div class="eyebrow">Accounts</div><h2>User management</h2><p>Search account records and update roles or account access. Conversations are not included.</p></div></div>
@@ -670,6 +675,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#storage-modal').hidden)
 </script>
 <script src="/admin/labs-admin.js?v=20261205-1" defer></script>
 <script src="/admin/site-control.js" defer></script>
+<script src="/admin/rewards-admin.js?v=20261212" defer></script>
 <script src="/admin/credits-admin.js?v=20261205-1" defer></script>
 <script src="/admin/linux-admin.js" defer></script>
 <script src="/admin/theme-toggle.js" defer></script>
