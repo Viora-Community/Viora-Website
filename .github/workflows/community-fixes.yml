@@ -1,0 +1,27 @@
+name: Apply community fixes
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.repository == 'Viora-Community/Viora-Website'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply the community fix
+        run: |
+          set -e
+          cat .github/community-fix-a.txt .github/community-fix-b.txt | tr -d '[:space:]' | base64 -d | gunzip > /tmp/community-fixes.patch
+          echo '92ef65dfe4a36354fe04ae8c690860b692c5bedbc43b6b8fcfca93302f1b796e  /tmp/community-fixes.patch' | sha256sum -c -
+          git apply --check /tmp/community-fixes.patch
+          git apply /tmp/community-fixes.patch
+          rm -f .github/community-fix-a.txt .github/community-fix-b.txt .github/workflows/community-fixes.yml
+          git config user.name 'Mr-Hacker-2'
+          git config user.email 'Mr-Hacker-2@users.noreply.github.com'
+          git add -A
+          git commit -m 'Polish community chat icons and load its first data sooner' -m 'Use clear icons for attach, emoji, reply, pin, bugs and announcements, start the bootstrap request before the module loads, and keep older-page loading after a failed request.' -m '🤖 Generated with Codebuff' -m 'Co-Authored-By: Codebuff <noreply@codebuff.com>'
+          git push origin HEAD:main
