@@ -129,7 +129,7 @@ const Auth = {
     catch { throw new Error('Could not reach the sign-in server. It may be waking up, so try again in 30 seconds.'); }
     if (!r.ok) throw new Error('That sign-in could not be verified. Please try again.');
     const d = await r.json();
-    const s = { email: d.email, name: d.name || '', picture: d.picture || '', token, provider, at: Date.now() };
+    const s = { email: d.email, name: d.name || '', picture: d.picture || '', pictureBase: d.pictureBase || d.picture || '', bio: typeof d.bio === 'string' ? d.bio : '', pictureRemoved: !!d.pictureRemoved, token, provider, at: Date.now() };
     LS.set('viora_session', s); LS.del('viora_ref'); return s;
   },
   signOut() { LS.del('viora_session'); }
@@ -282,37 +282,186 @@ if (page === 'login') {
 if (page === 'account') {
   if (!s) location.replace('login.html');
   else {
-    const name = s.name || (s.email || 'Account').split('@')[0];
-    const av = $('#avatar'); av.textContent = '';
-    if (/^https:\/\//i.test(s.picture || '')) { const im = document.createElement('img'); im.src = s.picture; im.alt = ''; im.referrerPolicy = 'no-referrer'; av.appendChild(im); }
-    else av.textContent = name[0].toUpperCase();
-    $('#a-name').textContent = name; $('#a-email').textContent = s.email;
-    const nameInput = $('#pf-name');
-    if (nameInput) nameInput.value = name;
-    $('#kv-email').textContent = s.email;
-    $('#kv-prov').textContent = s.provider === 'password' ? 'Email and password' : 'Google';
-    $('#kv-since').textContent = new Date(s.at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
-    $('#signout').onclick = () => { Auth.signOut(); location.href = 'index.html'; };
-    const profileForm = $('#profile-form');
-    if (profileForm) profileForm.onsubmit = async e => {
-      e.preventDefault();
-      const input = $('#pf-name'), status = $('#pf-status'), button = profileForm.querySelector('button[type="submit"]');
-      const value = input.value.trim();
-      if (!value || value.length > 80) { status.textContent = 'Enter a display name between 1 and 80 characters.'; input.focus(); return; }
-      button.disabled = true; status.textContent = 'Saving…';
+    function profileKey(email) { return window.VioraProfile ? VioraProfile.key(email) : 'viora_profile_' + String(email || 'local').toLowerCase(); }
+    function readLocalProfile(email) {
+      if (window.VioraProfile) return VioraProfile.read(email);
+      try { const value = JSON.parse(localStorage.getItem(profileKey(email)) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
+      catch { return {}; }
+    }
+    function isPicture(src) { return /^(?:https:\/\/|data:image\/)/i.test(String(src || '')); }
+    function paintAvatar(el, src, fallbackName) {
+      if (!el) return;
+      el.replaceChildren();
+      if (isPicture(src)) {
+        const image = document.createElement('img');
+        image.src = String(src); image.alt = ''; image.referrerPolicy = 'no-referrer';
+        el.appendChild(image);
+      } else {
+        el.textContent = (String(fallbackName || '').trim()[0] || '?').toUpperCase();
+      }
+    }
+    async function fitProfilePhoto(file) {
+      if (!file) throw new Error('Choose a photo first.');
+      if (!/^image\/(?:png|jpe?g|webp)$/i.test(file.type || '')) throw new Error('Use a PNG, JPG or WebP photo.');
+      if (file.size > 5 * 1024 * 1024) throw new Error('Use a photo smaller than 5 MB.');
+      let bitmap;
+      try { bitmap = await createImageBitmap(file); }
+      catch { throw new Error('That photo could not be read. Try a different file.'); }
+      const side = Math.min(bitmap.width, bitmap.height);
+      if (!side) { bitmap.close?.(); throw new Error('That photo is empty. Choose another one.'); }
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 384;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { bitmap.close?.(); throw new Error('Your browser cannot prepare this photo.'); }
+      ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 384, 384);
+      bitmap.close?.();
+      return canvas.toDataURL('image/webp', 0.82);
+    }
+    async function uploadProfilePhoto(dataUrl) {
+      const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(dataUrl || '');
+      if (!match) return dataUrl;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const ext = match[1] === 'image/png' ? 'png' : match[1] === 'image/jpeg' ? 'jpg' : 'webp';
+        const r = await fetch(VIORA.authApi + '/api/community/media', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (s.token || '') },
+          body: JSON.stringify({ name: 'profile-photo.' + ext, contentType: match[1], data: match[2], scope: { type: 'icon', id: '' } }),
+          signal: controller.signal
+        });
+        const data = await r.json().catch(() => ({}));
+        const url = data?.attachment?.url || data?.url || '';
+        return r.ok && /^https:\/\//i.test(url) ? url : dataUrl;
+      } catch { return dataUrl; }
+      finally { clearTimeout(timer); }
+    }
+    async function saveAccountProfile(body) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
       try {
         const r = await fetch(VIORA.authApi + '/api/account/profile', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (s.token || '') },
-          body: JSON.stringify({ name: value })
+          body: JSON.stringify(body),
+          signal: controller.signal
         });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(data.error || 'Your profile could not be saved.');
-        s.name = value; LS.set('viora_session', s);
-        $('#a-name').textContent = value;
-        status.textContent = 'Saved.';
-      } catch (error) { status.textContent = error.message || 'Your profile could not be saved.'; }
-      finally { button.disabled = false; }
+        return { r, data: await r.json().catch(() => ({})) };
+      } finally { clearTimeout(timer); }
+    }
+    const stored = readLocalProfile(s.email);
+    const name = s.name || (typeof stored.name === 'string' && stored.name.trim() ? stored.name.trim() : '') || (s.email || 'Account').split('@')[0];
+    const av = $('#avatar');
+    const nameInput = $('#pf-name'), bioInput = $('#pf-bio'), bioCount = $('#pf-bio-count');
+    const photoInput = $('#pf-photo'), photoRemove = $('#pf-photo-remove'), photoPick = $('#pf-photo-pick');
+    const previewAvatar = $('#pf-preview-avatar'), previewName = $('#pf-preview-name'), previewBio = $('#pf-preview-bio');
+    const profileStatus = $('#pf-status');
+    const sessionPhoto = isPicture(s.picture) ? String(s.picture) : '';
+    const basePicture = isPicture(s.pictureBase) ? String(s.pictureBase) : sessionPhoto && !sessionPhoto.startsWith('data:') ? sessionPhoto : '';
+    const sessionCustom = sessionPhoto && sessionPhoto !== basePicture ? sessionPhoto : '';
+    let photo = isPicture(stored.picture) ? String(stored.picture) : sessionCustom;
+    let photoChanged = false;
+    let photoRemoved = !!(stored.pictureRemoved || s.pictureRemoved);
+    if (photoRemoved && !isPicture(stored.picture)) photo = '';
+    let bio = typeof stored.bio === 'string' && stored.bio ? stored.bio.slice(0, 280) : typeof s.bio === 'string' ? s.bio.slice(0, 280) : '';
+    const setStatus = (message = '', error = false) => { if (!profileStatus) return; profileStatus.textContent = message; profileStatus.style.color = error ? '#ff5d73' : 'var(--muted)'; };
+    const updatePhotoControls = () => { if (photoRemove) photoRemove.hidden = !(photo || (!photoRemoved && basePicture)); };
+    function updatePreview() {
+      const shownName = (nameInput?.value || name || 'Your name').trim() || 'Your name';
+      const shownBio = (bioInput?.value || '').trim();
+      if (previewName) previewName.textContent = shownName;
+      if (previewBio) { previewBio.textContent = shownBio || 'Your bio will show here.'; previewBio.classList.toggle('empty', !shownBio); }
+      if (bioCount) bioCount.textContent = (bioInput?.value || '').length + ' / 280';
+      paintAvatar(av, photo || (photoRemoved ? '' : basePicture), shownName);
+      paintAvatar(previewAvatar, photo || (photoRemoved ? '' : basePicture), shownName);
+    }
+    if (nameInput) nameInput.value = name;
+    if (bioInput) bioInput.value = bio;
+    $('#a-name').textContent = name; $('#a-email').textContent = s.email;
+    $('#kv-email').textContent = s.email;
+    $('#kv-prov').textContent = s.provider === 'password' ? 'Email and password' : 'Google';
+    $('#kv-since').textContent = new Date(s.at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+    $('#signout').onclick = () => { Auth.signOut(); location.href = 'index.html'; };
+    updatePhotoControls();
+    updatePreview();
+    nameInput?.addEventListener('input', updatePreview);
+    bioInput?.addEventListener('input', updatePreview);
+    photoPick?.addEventListener('click', () => photoInput?.click());
+    photoInput?.addEventListener('change', async () => {
+      const file = photoInput.files?.[0];
+      if (!file) return;
+      setStatus('Preparing photo…');
+      try {
+        photo = await fitProfilePhoto(file);
+        photoChanged = true;
+        photoRemoved = false;
+        updatePhotoControls(); updatePreview();
+        setStatus('Photo ready. Save your profile to keep it.');
+      } catch (error) { setStatus(error.message || 'That photo could not be used.', true); }
+      finally { photoInput.value = ''; }
+    });
+    photoRemove?.addEventListener('click', () => {
+      photo = ''; photoChanged = true; photoRemoved = true;
+      updatePhotoControls(); updatePreview();
+      setStatus('Photo removed. Save your profile to keep this change.');
+    });
+    const profileForm = $('#profile-form');
+    if (profileForm) profileForm.onsubmit = async e => {
+      e.preventDefault();
+      const value = nameInput.value.trim();
+      const bioValue = (bioInput?.value || '').trim().slice(0, 280);
+      if (!value || value.length > 80) { setStatus('Enter a display name between 1 and 80 characters.', true); nameInput.focus(); return; }
+      const button = profileForm.querySelector('button[type="submit"]');
+      button.disabled = true;
+      let photoValue = photo;
+      if (photoChanged && photo && photo.startsWith('data:image/')) {
+        setStatus('Uploading photo…');
+        photoValue = await uploadProfilePhoto(photo);
+        photo = photoValue;
+        updatePreview();
+      }
+      if (photoRemoved) photoValue = '';
+      const photoIsLocal = photoValue.startsWith('data:image/');
+      s.name = value; s.bio = bioValue;
+      s.picture = photoRemoved ? '' : (photoValue || '');
+      s.pictureRemoved = photoRemoved;
+      if (!s.pictureBase && basePicture) s.pictureBase = basePicture;
+      let keptLocally = false;
+      try {
+        keptLocally = window.VioraProfile
+          ? VioraProfile.write(s.email, { name: value, bio: bioValue, picture: photoValue || '', pictureRemoved: photoRemoved })
+          : (() => { localStorage.setItem(profileKey(s.email), JSON.stringify({ name: value, bio: bioValue, picture: photoValue || '', pictureRemoved: photoRemoved })); return true; })();
+      } catch {}
+      try { LS.set('viora_session', s); } catch {}
+      $('#a-name').textContent = value;
+      setStatus('Saving…');
+      try {
+        const payload = { name: value, bio: bioValue };
+        if (photoRemoved) payload.picture = '';
+        else if (photoValue && /^https:\/\//.test(photoValue)) payload.picture = photoValue;
+        const result = await saveAccountProfile(payload);
+        const r = result.r, data = result.data;
+        let nameOnly = false;
+        if (!r.ok && r.status !== 401) {
+          setStatus('Saving name…');
+          const retryResult = await saveAccountProfile({ name: value });
+          const retry = retryResult.r, retryData = retryResult.data;
+          if (!retry.ok) throw new Error(retryData.error || data.error || 'Your profile could not be saved.');
+          nameOnly = true;
+        } else if (!r.ok) {
+          throw new Error(data.error || 'Your profile could not be saved. Sign in again and retry.');
+        }
+        const bioOnServer = typeof data.bio === 'string' && data.bio === bioValue;
+        const pictureOnServer = !Object.prototype.hasOwnProperty.call(payload, 'picture') || data.picture === payload.picture;
+        const fullySaved = bioOnServer && pictureOnServer;
+        setStatus(nameOnly
+          ? keptLocally ? 'Name saved. Your photo and bio are saved in this browser.' : 'Name saved, but this browser could not keep the photo and bio.'
+          : !fullySaved ? keptLocally ? 'Name saved. Your photo and bio are saved in this browser.' : 'Name saved, but this browser could not keep the photo and bio.'
+          : photoIsLocal ? 'Profile saved. Your new photo stays in this browser.' : keptLocally ? 'Profile saved.' : 'Profile saved, but this browser could not keep a copy.');
+      } catch (error) {
+        if (keptLocally) setStatus('Saved in this browser only. Your account was not updated.');
+        else setStatus(error.message || 'Your profile could not be saved. Try again.', true);
+      } finally { button.disabled = false; }
     };
     // Remove a location shared with Viora, on this device and on the account the administrator can see.
     const clearLoc = $('#clear-location');
@@ -324,7 +473,24 @@ if (page === 'account') {
       } catch { toast('Cleared on this device, but Viora could not be reached to clear it on your account. Try again in a moment.'); }
     };
     // If the server no longer accepts this session, sign out instead of showing stale details.
-    fetch(VIORA.authApi + '/api/verify', { headers: { Authorization: 'Bearer ' + (s.token || '') } }).then(r => { if (r.status === 401) { Auth.signOut(); location.replace('login.html'); } }).catch(() => {});
+    fetch(VIORA.authApi + '/api/verify', { headers: { Authorization: 'Bearer ' + (s.token || '') } }).then(async r => {
+      if (r.status === 401) { Auth.signOut(); location.replace('login.html'); return; }
+      if (!r.ok) return;
+      const d = await r.json().catch(() => null);
+      if (!d) return;
+      let changed = false;
+      if (typeof d.name === 'string' && d.name && d.name !== s.name) { s.name = d.name; nameInput.value = d.name; changed = true; }
+      if (typeof d.bio === 'string' && !stored.bio && !bio && d.bio) { bio = d.bio.slice(0, 280); bioInput.value = bio; changed = true; }
+      if (typeof d.pictureRemoved === 'boolean' && !('pictureRemoved' in stored)) { photoRemoved = d.pictureRemoved; changed = true; }
+      if (typeof d.pictureBase === 'string' && d.pictureBase && !s.pictureBase) s.pictureBase = d.pictureBase;
+      if (typeof d.picture === 'string' && d.picture && !photo && !photoRemoved) { photo = d.picture; changed = true; }
+      if (typeof d.bio === 'string') s.bio = bio;
+      if (typeof d.picture === 'string') s.picture = photoRemoved ? '' : (photo || d.picture);
+      s.pictureRemoved = photoRemoved;
+      if (d.name) s.name = d.name;
+      try { LS.set('viora_session', s); } catch {}
+      if (changed) { updatePhotoControls(); updatePreview(); $('#a-name').textContent = s.name || name; }
+    }).catch(() => {});
   }
 }
 

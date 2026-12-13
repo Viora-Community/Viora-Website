@@ -19,11 +19,33 @@
     <div><h1 id="a-name">Your account</h1><p id="a-email"></p></div>
   </div>
   <div class="acct-grid">
-    <section class="a-box"><h3><span data-i="user"></span>Profile</h3><p>Change the name shown in chats. Your email and sign-in method are set by your account.</p>
+    <section class="a-box"><h3><span data-i="user"></span>Profile</h3><p>Your name, photo and bio appear on your profile. Your email and sign-in method are set by your account.</p>
       <form id="profile-form" class="field" autocomplete="on">
-        <label for="pf-name">Display name</label>
-        <div class="inp"><input id="pf-name" name="name" type="text" maxlength="80" autocomplete="name" required></div>
-        <div class="cta-row" style="justify-content:flex-start"><button class="btn btn-primary" type="submit">Save name</button></div>
+        <div class="pf-photo-row">
+          <div class="pf-photo-copy">
+            <div class="cta-row" style="justify-content:flex-start">
+              <button class="btn btn-ghost" type="button" id="pf-photo-pick"><span data-i="image"></span>Upload photo</button>
+              <button class="btn btn-ghost" type="button" id="pf-photo-remove" hidden><span data-i="trash"></span>Remove photo</button>
+            </div>
+            <input id="pf-photo" name="photo" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+            <p class="pf-hint">A square photo works best. Use a PNG, JPG or WebP file up to 5 MB. Viora crops it to fit.</p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="pf-name">Display name</label>
+          <div class="inp"><input id="pf-name" name="name" type="text" maxlength="80" autocomplete="name" required></div>
+          <p class="pf-hint">This name appears next to your messages and on your profile.</p>
+        </div>
+        <div class="field">
+          <div class="lbl-row"><label for="pf-bio">Bio</label><span class="pf-count" id="pf-bio-count">0 / 280</span></div>
+          <div class="inp"><textarea id="pf-bio" name="bio" maxlength="280" rows="4" placeholder="Example: Student, runner and website builder. I like small projects and good coffee."></textarea></div>
+          <p class="pf-hint">A short description for your profile. Tell people what you do or what you enjoy. Do not add private contact details.</p>
+        </div>
+        <div class="pf-preview" aria-label="Profile preview">
+          <div class="avatar pf-preview-avatar" id="pf-preview-avatar" aria-hidden="true"></div>
+          <div class="pf-preview-copy"><small>How your profile looks</small><b id="pf-preview-name">Your name</b><p id="pf-preview-bio">Your bio will show here.</p></div>
+        </div>
+        <div class="cta-row" style="justify-content:flex-start"><button class="btn btn-primary" type="submit">Save profile</button></div>
         <p id="pf-status" role="status" aria-live="polite" style="margin:0;font-size:13px;color:var(--muted)"></p>
       </form>
       <dl class="kv" style="margin-top:16px"><dt>Email</dt><dd id="kv-email"></dd><dt>Sign-in</dt><dd id="kv-prov"></dd><dt>Last signed in</dt><dd id="kv-since"></dd></dl></section>
@@ -44,6 +66,7 @@
   </div>
 </main>
 <footer id="site-footer"></footer>
+<script src="assets/profile.js"></script>
 <script src="assets/app.js"></script>
 <script src="assets/x/shop-apply.js?v=20261213-2"></script>
 <script>VioraPrefs.mount(document.getElementById('pf-mount'))</script>
