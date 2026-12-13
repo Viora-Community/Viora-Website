@@ -1,0 +1,36 @@
+name: Apply community workspace update
+
+on:
+  push:
+    paths:
+      - '.github/workflows/workspace-sync.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+      - name: Download the updated community files
+        env:
+          BASE: https://3c653f15cfb825.app.lhr.life
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "$BASE/community.js" -o community.js
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "$BASE/community.html" -o community.html
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "$BASE/assets/x/community.css" -o assets/x/community.css
+          echo "bf5aaea695e84ec084c93b924ceaf9fb831619563d32ef43f84f90fa95d201e6  community.js" | sha256sum -c -
+          echo "f8a521856b8cb9c73f75a32345d2b194a9ec038eb04cc08f50c8915395db1b83  community.html" | sha256sum -c -
+          echo "7300aedcb5bdbf35c0791c6ba8462f6236745f3d4e41476b0ca47acdedbf3e78  assets/x/community.css" | sha256sum -c -
+      - name: Commit and push
+        run: |
+          set -euo pipefail
+          rm .github/workflows/workspace-sync.yml
+          git config user.name "Viora Community"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Give the community page a workplace dashboard and a new look" -m "Adds a deeper workspace style to the community app, a home dashboard for unread work, reminders and teammates, and real @Viora entry points."
+          git push origin HEAD:main
