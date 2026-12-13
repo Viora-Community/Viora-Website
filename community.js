@@ -39,6 +39,13 @@ const BRAND_KEY = 'viora_community_brands';
 function readLocalMap(key) {
   try { const value = JSON.parse(localStorage.getItem(key) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { return {}; }
 }
+function readLocalProfile() {
+  if (window.VioraProfile) return VioraProfile.read(account);
+  try {
+    const value = JSON.parse(localStorage.getItem('viora_profile_' + String(account || 'local').toLowerCase()) || '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
 function localDesign(channelId) { return readLocalMap(DESIGN_KEY)[channelId] || null; }
 function rememberLocalDesign(channelId, design) {
   const map = readLocalMap(DESIGN_KEY);
@@ -329,9 +336,11 @@ function paintMessages({ stick = null } = {}) {
 function threadHtml(id, replies, design = null) {
   if (!replies?.length) return '';
   const open = state.openThreads.has(id), last = replies[replies.length - 1];
-  const faces = [...new Map(replies.map(m => [m.ai ? 'viora' : m.author?.id, m])).values()].slice(0, 3).map(m => m.ai
-    ? `<i class="vc-face ai"><img src="${VIORA_MARK}" alt=""></i>`
-    : `<i class="vc-face" style="${m.author?.avatar ? '' : 'background:' + colorOf(m.author?.name || '')}">${m.author?.avatar ? `<img src="${esc(m.author.avatar)}" alt="">` : esc(initials(m.author?.name))}</i>`).join('');
+  const faces = [...new Map(replies.map(m => [m.ai ? 'viora' : m.author?.id, m])).values()].slice(0, 3).map(m => {
+    if (m.ai) return `<i class="vc-face ai"><img src="${VIORA_MARK}" alt=""></i>`;
+    const face = (m.author?.id === state.me?.id && state.me?.avatar) || m.author?.avatar;
+    return `<i class="vc-face" style="${face ? '' : 'background:' + colorOf(m.author?.name || '')}">${face ? `<img src="${esc(face)}" alt="">` : esc(initials(m.author?.name))}</i>`;
+  }).join('');
   const ago = timeAgo(last.createdAt), when = ago === 'now' ? 'just now' : /^\d+[mhd]$/.test(ago) ? ago + ' ago' : ago;
   return `<div class="vc-thread ${open ? 'open' : ''}"><button type="button" class="vc-thread-bar" data-act="thread-toggle" data-thread="${esc(id)}" aria-expanded="${open}"><span class="vc-faces">${faces}</span><b>${replies.length} ${replies.length === 1 ? 'reply' : 'replies'}</b><span>Last reply ${esc(when)}</span></button>${open ? `<div class="vc-thread-body">${replies.map(m => messageHtml(m, design)).join('')}<button type="button" class="vc-thread-reply" data-act="thread-reply" data-thread="${esc(id)}">Reply to Viora…</button></div>` : ''}</div>`;
 }
@@ -386,7 +395,8 @@ function messageHtml(m, design = null) {
   const votes = voteCount(m);
   const myVote = !!m.reactions?.['👍']?.includes(state.me?.id);
   const statusClass = bug ? bug.status.toLowerCase().replace(/\s+/g, '-') : '';
-  const av = m.ai ? `<span class="vc-msg-av vc-msg-ai"><img src="${VIORA_MARK}" alt=""></span>` : `<span class="vc-msg-av" style="${m.author?.avatar ? '' : 'background:' + colorOf(m.author?.name || '')}">${m.author?.avatar ? `<img src="${esc(m.author.avatar)}" alt="" loading="lazy">` : esc(initials(m.author?.name))}</span>`;
+  const avatarSrc = (mine && state.me?.avatar) || m.author?.avatar;
+  const av = m.ai ? `<span class="vc-msg-av vc-msg-ai"><img src="${VIORA_MARK}" alt=""></span>` : `<span class="vc-msg-av" style="${avatarSrc ? '' : 'background:' + colorOf(m.author?.name || '')}">${avatarSrc ? `<img src="${esc(avatarSrc)}" alt="" loading="lazy">` : esc(initials(m.author?.name))}</span>`;
   const statusChip = bug ? `<span class="vc-bug-status ${statusClass}">${esc(bug.status)}</span>` : '';
   const bugControl = bug && (mine || canModerate()) ? `<label class="vc-bug-control ${statusClass}"><select data-bug-select data-mid="${esc(m.id)}" aria-label="Change bug status">${['Open', 'Investigating', 'Fixed'].map(status => `<option value="${status}" ${bug.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : statusChip;
   const head = `<div class="vc-msg-head"><b>${esc(m.author?.name || 'Viora Flash')}</b>${m.ai ? `<span class="vc-chip purple" style="padding:0 6px;font-size:9.5px">${ic('bot')} AI</span>` : ''}${design?.preset === 'announcements' && !m.ai ? `<span class="vc-announcement-badge">${ic(DESIGN_PRESETS.announcements.icon)} Official</span>` : ''}${pinned ? `<span class="vc-pinned-chip">${ic('pin')} Pinned</span>` : ''}${m.private ? `<span class="vc-private" title="Only you can see this">${ic('lock')} private</span>` : ''}<time datetime="${esc(m.createdAt)}">${esc(fmtTime(m.createdAt))}</time>${m.editedAt ? `<span class="vc-count">(edited)</span>` : ''}</div>`;
@@ -1727,7 +1737,7 @@ function openProfile(id) {
   const incoming = state.requests.incoming.some(u => u.id === id), outgoing = state.requests.outgoing.some(u => u.id === id);
   const card = openModal({
     title: user.name, subtitle: statusLabel(user),
-    html: `<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px">${avatar(user, 'xl')}<div><b style="font-size:16px">${esc(user.name)}</b><p class="vc-small vc-muted">${friend ? 'Friend on Viora' : incoming ? 'Sent you a friend request' : outgoing ? 'Friend request pending' : 'Viora member'}</p></div></div>
+    html: `<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px">${avatar(user, 'xl')}<div><b style="font-size:16px">${esc(user.name)}</b><p class="vc-small vc-muted">${friend ? 'Friend on Viora' : incoming ? 'Sent you a friend request' : outgoing ? 'Friend request pending' : 'Viora member'}</p>${user.bio ? `<p class="vc-small vc-muted" style="margin:4px 0 0;max-width:340px;line-height:1.5">${esc(user.bio)}</p>` : ''}</div></div>
       <div class="vc-list">${friend ? `<button type="button" class="vc-result" id="p-dm"><span class="vc-ico-slot">${ic('chat')}</span><span><b>Send a message</b><small>Open a private conversation</small></span></button>` : incoming ? `<button type="button" class="vc-result" id="p-accept"><span class="vc-ico-slot">${ic('check')}</span><span><b>Accept friend request</b><small>You can then message each other</small></span></button>` : outgoing ? `<div class="vc-modal-note">Your friend request is waiting for an answer.</div>` : `<button type="button" class="vc-result" id="p-add"><span class="vc-ico-slot">${ic('plus')}</span><span><b>Add friend</b><small>Send a friend request</small></span></button>`}
       ${friend && state.communities.length ? `<button type="button" class="vc-result" id="p-invite"><span class="vc-ico-slot">${ic('globe')}</span><span><b>Invite to a community</b><small>You both share a space</small></span></button>` : ''}
       ${friend ? `<button type="button" class="vc-result" id="p-remove"><span class="vc-ico-slot" style="color:#fb7185">${ic('trash')}</span><span><b>Remove friend</b><small>Keep the person, end the friendship</small></span></button>` : ''}
@@ -1768,15 +1778,16 @@ async function openNotifications() {
   return card;
 }
 function openSettings() {
+  const meProfile = readLocalProfile();
   const prefs = [['messages', 'Messages'], ['mentions', 'Mentions'], ['friends', 'Friends'], ['invites', 'Community invites'], ['ai', 'Viora AI tasks'], ['reminders', 'Reminders']];
   const card = openModal({
     title: 'Your settings', subtitle: 'Presence, notifications and account',
-    html: `<div style="display:flex;gap:12px;align-items:center;margin-bottom:16px">${avatar(state.me, 'lg')}<div><b style="font-size:15px">${esc(state.me?.name || 'You')}</b><p class="vc-small vc-muted">${esc(state.me?.email || '')}</p></div></div>
+    html: `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:16px">${avatar(state.me, 'lg')}<div><b style="font-size:15px">${esc(state.me?.name || 'You')}</b><p class="vc-small vc-muted">${esc(state.me?.email || '')}</p>${state.me?.bio || meProfile.bio ? `<p class="vc-small vc-muted" style="margin:4px 0 0;max-width:320px;line-height:1.45">${esc(state.me?.bio || meProfile.bio)}</p>` : ''}</div></div>
       <div class="vc-field"><label for="presence-select">Your status</label><select id="presence-select"><option value="online" ${state.me?.status !== 'away' ? 'selected' : ''}>Online — available to talk</option><option value="away" ${state.me?.status === 'away' ? 'selected' : ''}>Away — quiet for now</option></select><div class="vc-hint">Closing Viora shows you as offline. Your friends see the change right away.</div></div>
       <div class="vc-section-head"><h2 style="font-size:13px">Notifications</h2></div>
       ${prefs.map(([key, label]) => `<label class="vc-switch"><span>${esc(label)}</span><input type="checkbox" data-pref="${key}" ${state.settings.notifications?.[key] !== false ? 'checked' : ''}></label>`).join('')}
       <div class="vc-section-head" style="margin-top:16px"><h2 style="font-size:13px">Account</h2></div>
-      <div class="vc-list"><a class="vc-result" href="account.html"><span class="vc-ico-slot">${ic('user')}</span><span><b>Profile and account</b><small>Name, photo and account details</small></span></a><a class="vc-result" href="app.html"><span class="vc-ico-slot">${ic('chat')}</span><span><b>Back to Viora AI</b><small>Chat with the main assistant</small></span></a></div>
+      <div class="vc-list"><a class="vc-result" href="account.html"><span class="vc-ico-slot">${ic('user')}</span><span><b>Profile and account</b><small>Name, photo, bio and account details</small></span></a><a class="vc-result" href="app.html"><span class="vc-ico-slot">${ic('chat')}</span><span><b>Back to Viora AI</b><small>Chat with the main assistant</small></span></a></div>
       <div class="vc-modal-actions"><button type="button" class="vc-btn ghost" id="sign-out">${ic('logout')} Sign out</button><button type="button" class="vc-btn primary" data-close-modal>Done</button></div>`
   });
   const presence = card.querySelector('#presence-select');
@@ -1988,6 +1999,12 @@ const scopeOfView = () => state.view.type === 'channel' ? { scopeType: 'channel'
 
 function applyBootstrap(data) {
   state.me = data.me || state.me;
+  const localProfile = readLocalProfile();
+  if (state.me) {
+    if (localProfile.pictureRemoved) { state.me.avatar = ''; state.me.pictureRemoved = true; }
+    else if (localProfile.picture) state.me.avatar = localProfile.picture;
+    if (localProfile.bio) state.me.bio = localProfile.bio;
+  }
   state.communities = Array.isArray(data.communities) ? data.communities : [];
   const localDesigns = readLocalMap(DESIGN_KEY), localBrands = readLocalMap(BRAND_KEY);
   let localDesignsChanged = false, localBrandsChanged = false;

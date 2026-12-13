@@ -89,6 +89,20 @@ test('the client covers messaging, realtime, friends, files, AI and notification
   assert.ok(js.includes('createCommunityStore({ account })'), 'the browser copy is tied to the account');
 });
 
+test('the community uses the profile photo and bio saved in this browser', async () => {
+  const [js, html, shared] = await Promise.all([read('community.js'), read('community.html'), read('assets/profile.js')]);
+  assert.ok(js.includes("'viora_profile_'"), 'reads the browser profile');
+  assert.ok(shared.includes('viora_profile_'), 'the shared profile store uses the profile key');
+  assert.ok(html.includes('assets/profile.js'), 'the community loads the shared profile store');
+  assert.ok(js.includes('VioraProfile.read'), 'the community reads the shared profile store');
+  assert.ok(js.includes('localProfile.pictureRemoved'), 'photo removal is respected');
+  assert.ok(js.includes('state.me.avatar = localProfile.picture'), 'uses the uploaded photo');
+  assert.ok(js.includes('state.me.bio = localProfile.bio'), 'uses the saved bio');
+  assert.ok(js.includes('const avatarSrc = (mine && state.me?.avatar) || m.author?.avatar'), 'your messages use your profile photo');
+  assert.ok(js.includes('user.bio'), 'other profile cards can show a bio');
+  assert.ok(js.includes('Name, photo, bio and account details'), 'settings points to the full profile editor');
+});
+
 test('the stylesheet follows the app theme and is responsive', async () => {
   const [css, html] = await Promise.all([read('assets/x/community.css'), read('community.html')]);
   assert.match(css, /--vc-bg:var\(--ink\)/);

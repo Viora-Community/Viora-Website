@@ -2,14 +2,50 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-test('the account page can change the display name', async () => {
+test('the account profile edits the display name, photo and bio with clear help', async () => {
   const page = await readFile(new URL('../account.html', import.meta.url), 'utf8');
   const script = await readFile(new URL('../assets/app.js', import.meta.url), 'utf8');
+  const profileScript = await readFile(new URL('../assets/profile.js', import.meta.url), 'utf8');
+
   assert.match(page, /<form id="profile-form"/, 'account page has a profile form');
   assert.match(page, /id="pf-name"[^>]*maxlength="80"/, 'display name input has a length limit');
-  assert.match(page, /<button class="btn btn-primary" type="submit">Save name<\/button>/, 'form has a save button');
+  assert.match(page, /id="pf-bio"[^>]*maxlength="280"/, 'bio input has a length limit');
+  assert.match(page, /<label for="pf-bio">Bio<\/label>/, 'bio has a clear label');
+  assert.match(page, /This name appears next to your messages and on your profile\./, 'name help explains where it shows');
+  assert.match(page, /A short description for your profile\./, 'bio help explains the field');
+  assert.match(page, /Do not add private contact details\./, 'bio help gives a privacy warning');
+  assert.match(page, /Example: Student, runner and website builder\./, 'bio has a useful example');
+  assert.match(page, /id="pf-bio-count"/, 'bio has a character counter');
+  assert.match(page, /id="pf-photo"[^>]*accept="image\/png,image\/jpeg,image\/webp"/, 'photo picker accepts common image files');
+  assert.match(page, /<button[^>]*type="button"[^>]*id="pf-photo-pick"[^>]*>.*Upload photo/s, 'photo has a keyboard-usable upload button');
+  assert.match(page, /A square photo works best\./, 'photo help explains the best image');
+  assert.match(page, /Use a PNG, JPG or WebP file up to 5 MB\./, 'photo help gives formats and a limit');
+  assert.match(page, /Viora crops it to fit\./, 'photo help explains cropping');
+  assert.match(page, /id="pf-photo-remove"/, 'a saved photo can be removed');
+  assert.match(page, /How your profile looks/, 'page previews the finished profile');
+  assert.match(page, /id="pf-preview-name"/, 'preview shows the name');
+  assert.match(page, /id="pf-preview-bio"/, 'preview shows the bio');
+  assert.match(page, /<button class="btn btn-primary" type="submit">Save profile<\/button>/, 'form saves the whole profile');
   assert.match(page, /id="pf-status"[^>]*role="status"/, 'form reports save status');
+  assert.match(page, /<script src="assets\/profile\.js"><\/script>/, 'the account page loads the shared profile store');
+  assert.match(profileScript, /viora_profile_/, 'the shared store keeps the browser copy');
+
   assert.match(script, /\/api\/account\/profile/, 'save posts to the profile endpoint');
-  assert.match(script, /LS\.set\('viora_session', s\)/, 'saved name updates the stored session');
+  assert.match(script, /VioraProfile\.read/, 'the account reads the shared browser profile');
+  assert.match(script, /VioraProfile\.write/, 'the account writes the shared browser profile');
+  assert.match(script, /pictureRemoved/, 'photo removal is remembered');
+  assert.match(script, /Profile saved\. Your new photo stays in this browser\./, 'a browser-only photo is explained');
+  assert.match(script, /data\.bio === bioValue/, 'the server bio is checked before saying it is saved');
+  assert.match(script, /\/api\/community\/media/, 'a new photo uses the existing media upload');
+  assert.match(script, /createImageBitmap/, 'the photo is read before saving');
+  assert.match(script, /toDataURL\('image\/webp'/, 'the photo is cropped and compressed');
+  assert.match(script, /5 \* 1024 \* 1024/, 'the photo size limit is enforced');
+  assert.match(script, /viora_profile_/, 'the photo and bio have a browser copy');
+  assert.match(script, /bio: bioValue/, 'the bio is sent with the profile');
+  assert.match(script, /payload\.picture/, 'the photo is sent with the profile');
+  assert.match(script, /#pf-photo-pick/, 'the upload button opens the file picker');
+  assert.match(script, /Name saved\. Your photo and bio are saved in this browser\./, 'the page explains the name-only fallback');
+  assert.match(script, /Saved in this browser only\. Your account was not updated\./, 'a network failure still keeps a browser copy');
+  assert.match(script, /LS\.set\('viora_session', s\)/, 'saved name and photo update the stored session');
   assert.match(script, /#pf-status/, 'save result is shown on the page');
 });

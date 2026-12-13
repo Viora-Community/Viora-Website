@@ -24,11 +24,11 @@ routes fit together and [TESTING](./TESTING.md) for how they are tested.
 | POST | `/api/auth/signup` | public | `{ email, password, terms? }` | `{ token, email, name }`; needs `B2_*` |
 | POST | `/api/auth/login` | public | `{ email, password }` | `{ token, email, name, picture }` |
 | POST | `/api/auth/recover` | public | `{ email, recoveryCode, newPassword }` | `{ ok: true }`, new session; removes passkeys |
-| GET | `/api/verify` | bearer | — | `{ email, name, picture }` or 401. The legacy `?token=` form is still accepted |
+| GET | `/api/verify` | bearer | — | `{ email, name, picture, pictureBase, bio, pictureRemoved }` or 401. The legacy `?token=` form is still accepted |
 | GET | `/api/profile` | bearer | — | `{ questions, onboarded, answers }` |
 | POST | `/api/profile` | bearer | `{ answers }` | `{ ok: true }`; answers are validated against `profile.js` |
 | GET | `/api/account/plan` | bearer | — | `{ premium, premiumUntil, credits, creditStatus, enforced, name, createdAt, provider }` |
-| POST | `/api/account/profile` | bearer | `{ name }` | `{ ok: true, name }` |
+| POST | `/api/account/profile` | bearer | `{ name, bio?, picture? }` (bio max 280; picture is an uploaded `https` image link; an empty picture removes it) | `{ ok: true, name, bio, picture, pictureRemoved }` |
 | GET/POST | `/api/account/recovery-codes` | bearer | POST `{ password }` | `{ codes, remaining }` (shown once) |
 | POST | `/api/account/password` | bearer | `{ currentPassword, newPassword }` | `{ token }`; other devices are signed out |
 | POST | `/api/account/sessions/revoke-others` | bearer | `{ password }` | `{ token }` |
