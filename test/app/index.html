@@ -25,6 +25,7 @@
 <link rel="stylesheet" href="assets/x/viora-fx.css">
 <link rel="stylesheet" href="assets/x/sources.css">
 <link rel="stylesheet" href="assets/x/attach.css">
+<link rel="stylesheet" href="assets/x/upload-cards.css?v=20261213-1">
 <link rel="stylesheet" href="assets/x/netperf.css">
 <link rel="stylesheet" href="assets/x/weather.css?v=20261205-3d">
 <link rel="stylesheet" href="assets/x/credits.css?v=20261205-1">
@@ -221,6 +222,9 @@ body{letter-spacing:-.008em;-webkit-font-smoothing:antialiased}
 .msg{max-width:100%}
 .msg.user{border:1px solid color-mix(in srgb,var(--accent) 12%,var(--line));border-radius:19px 19px 5px 19px!important;padding:12px 15px!important;line-height:1.6}
 .msg.assistant,.msg.ai{line-height:1.72}
+/* Viora's own mark beside every answer. A chosen character keeps its portrait. */
+.msg.assistant > .who.who-viora:not(.vchar-who){box-sizing:border-box;width:22px;height:22px;padding:3px;border-radius:8px;background:color-mix(in srgb,var(--accent) 14%,var(--ink-2));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 22%,transparent),0 4px 10px -5px color-mix(in srgb,var(--accent) 70%,transparent)}
+.msg.assistant > .who.who-viora img{display:block;width:100%;height:100%;object-fit:contain}
 .msg pre,.thread pre{border:1px solid var(--viora-border);border-radius:13px;padding:14px!important}
 .thread :is(h1,h2,h3){letter-spacing:-.035em;line-height:1.25}
 .thread :is(p,ul,ol,blockquote){line-height:1.72}
@@ -997,6 +1001,7 @@ import { chatVoiceSample } from './assets/x/voice.js';
 import { retrieveMemory, retrieveNotes, wrapUntrusted, extractPersonalMemories, extractExplicitMemories, preferredName, memoryKind, memoryScope, upsertMemory, normalizeMemories, filterMemories, memoryStats } from './assets/x/memory.js';
 import { LIMITS, fmtSize, fmtTime, sniff, IMG_OK, VID_OK, videoSampleTimes, validateVisualPayload } from './assets/x/media.js';
 import * as NP from './assets/x/netperf.js';
+import { card as uploadCard } from './assets/x/upload-cards.js?v=20261213-1';
 import * as LOC from './assets/x/location.js';
 import * as Weather from './assets/x/weather.js';
 import * as T from './assets/x/think.js';
@@ -1303,8 +1308,24 @@ function writingBlockHtml(m, i, last) {
     </form>
   </article>`;
 }
+/* A file gets its preview card on the message that brought it in; later turns show a small reminder. */
+const thumbAsked = new Set();
+function sentThumb(f) {
+  if (!f.id) return '';
+  if (IM[f.id]) return IM[f.id][0] || '';
+  if (!thumbAsked.has(f.id)) { thumbAsked.add(f.id); idbGet(f.id).then(v => { if (v?.i?.length) { IM[f.id] = v.i; FT[f.id] = v.t || ''; VI[f.id] = v.v || null; AU[f.id] = v.a || null; render(); } }); }
+  return '';
+}
+function sentAtt(m, i) {
+  const earlier = new Set((chat()?.messages || []).slice(0, i).flatMap(x => (x.att || []).map(f => f.id || f.name)));
+  return m.att.map(f => {
+    const site = f.src && Src.parseUrl(f.src);
+    if (earlier.has(f.id || f.name)) return `<span class="msg-att-i" title="${esc(f.name)}">${site ? Src.iconHtml({ url: f.src }, 14) : ''}${esc(f.name)}</span>`;
+    return uploadCard({ name: f.name, kind: f.kind, thumb: sentThumb(f), icon: site ? Src.iconHtml({ url: f.src }, 32) : '', meta: site ? Src.hostOf(f.src) : '' });
+  }).join('');
+}
 function msgHtml(m, i, last, enter, live, editable = false) {
-  if (m.role === 'user') return `<div class="msg user${enter ? ' enter' : ''}">${(m.att || []).length ? `<div class="msg-att">${m.att.map(f => `<span class="msg-att-i" title="${esc(f.name)}">${f.src && Src.parseUrl(f.src) ? Src.iconHtml({ url: f.src }, 14) : ''}${esc(f.name)}</span>`).join('')}</div>` : ''}<div class="user-text">${esc(m.content)}</div>${editable ? `<div class="msg-actions"><button class="msg-act" type="button" data-edit-user="${i}" title="Edit and resend this message" aria-label="Edit your last message">${ic('edit')}</button></div>` : ''}</div>`;
+  if (m.role === 'user') return `<div class="msg user${enter ? ' enter' : ''}">${(m.att || []).length ? `<div class="msg-att">${sentAtt(m, i)}</div>` : ''}<div class="user-text">${esc(m.content)}</div>${editable ? `<div class="msg-actions"><button class="msg-act" type="button" data-edit-user="${i}" title="Edit and resend this message" aria-label="Edit your last message">${ic('edit')}</button></div>` : ''}</div>`;
   const writing = m.writing === true || writingRequestFor(chat()?.messages || [], i);
   const safeSrcs = Src.cleanSources(m.src || []);
   const srcs = Src.sourcesBlock(safeSrcs, writing ? 'Sources consulted' : 'Searched the web');
@@ -1323,7 +1344,7 @@ function msgHtml(m, i, last, enter, live, editable = false) {
   const followUps = fuList.length ? `<div class="fu-row" role="group" aria-label="Suggested follow-ups">${fuList.map(t => `<button type="button" class="fu-chip" data-fu="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
   const contBtn = cutOff ? `<button class="msg-act msg-continue" type="button" data-continue title="Continue generating" aria-label="Continue generating">${ic('bolt')}<span>Continue</span></button>` : '';
   const searchIndicator = m.searching ? '<div class="web-searching" role="status">Searching the web…</div>' : '';
-  return `<div class="msg assistant${writing ? ' writing-artifact' : ''}${last && busy ? ' streaming' : ''}${live && !m.content ? ' thinking' : ''}${enter ? ' enter' : ''}"><span class="who">${icon(A[m.eff || 'flash'].ic)}</span>${sw}${evidenceNote}${note ? `<div class="sources-head">${esc(note)}</div>` : ''}${m.trace ? T.thinkHtml(m.trace, { id: 't' + i, phase: thinkPhase(m, live), open: thinkOpen.has(m) }) : ''}${LX.activityHtml(m.linux, m.linuxSummary, { idx: i, live: live && last, open: linuxOpen.has(m) || (live && last) })}${m.weather ? Weather.weatherCardHtml(m.weather, weatherUnit, i) : ''}${searchIndicator}${writing ? writingBlockHtml(m, i, last) : `<div class="body" id="b${i}">${m.content ? mdx(m.content, m.src) : ''}</div>`}${window.VioraPlugins && (m.content || !live) ? window.VioraPlugins.cardsHtml(m.plugins, i) : ''}${plannerCardsHtml(m.planner)}${srcs}<div class="msg-actions">${writing ? '' : `<button class="msg-act" data-copy="${i}" title="Copy" aria-label="Copy">${ic('copy')}</button>`}${m.content && !m.err && !(last && busy) ? `<button class="msg-act msg-speak" type="button" data-speak="${i}" title="Read aloud" aria-label="Read this reply aloud" aria-pressed="false">${ic('speaker')}</button>` : ''}${/```/.test(m.content || '') ? `<button class="msg-act" data-art="${i}" title="Open in the code editor" aria-label="Open in the code editor">${ic('edit')}</button>` : ''}${!writing && ((last && !busy && !m.planner) || m.err) ? `<button class="msg-act" data-regen title="Regenerate" aria-label="Regenerate">${ic('regen')}</button>` : ''}<button class="msg-act" data-remember="${i}" title="Save the question and context to Memory" aria-label="Save context to Memory">${ic('note')}</button>${contBtn}</div>${followUps}</div>`;
+  return `<div class="msg assistant${writing ? ' writing-artifact' : ''}${last && busy ? ' streaming' : ''}${live && !m.content ? ' thinking' : ''}${enter ? ' enter' : ''}"><span class="who who-viora" title="Viora · ${esc(A[m.eff || 'flash'].n)}"><img src="assets/mark.png" alt=""></span>${sw}${evidenceNote}${note ? `<div class="sources-head">${esc(note)}</div>` : ''}${m.trace ? T.thinkHtml(m.trace, { id: 't' + i, phase: thinkPhase(m, live), open: thinkOpen.has(m) }) : ''}${LX.activityHtml(m.linux, m.linuxSummary, { idx: i, live: live && last, open: linuxOpen.has(m) || (live && last) })}${m.weather ? Weather.weatherCardHtml(m.weather, weatherUnit, i) : ''}${searchIndicator}${writing ? writingBlockHtml(m, i, last) : `<div class="body" id="b${i}">${m.content ? mdx(m.content, m.src) : ''}</div>`}${window.VioraPlugins && (m.content || !live) ? window.VioraPlugins.cardsHtml(m.plugins, i) : ''}${plannerCardsHtml(m.planner)}${srcs}<div class="msg-actions">${writing ? '' : `<button class="msg-act" data-copy="${i}" title="Copy" aria-label="Copy">${ic('copy')}</button>`}${m.content && !m.err && !(last && busy) ? `<button class="msg-act msg-speak" type="button" data-speak="${i}" title="Read aloud" aria-label="Read this reply aloud" aria-pressed="false">${ic('speaker')}</button>` : ''}${/```/.test(m.content || '') ? `<button class="msg-act" data-art="${i}" title="Open in the code editor" aria-label="Open in the code editor">${ic('edit')}</button>` : ''}${!writing && ((last && !busy && !m.planner) || m.err) ? `<button class="msg-act" data-regen title="Regenerate" aria-label="Regenerate">${ic('regen')}</button>` : ''}<button class="msg-act" data-remember="${i}" title="Save the question and context to Memory" aria-label="Save context to Memory">${ic('note')}</button>${contBtn}</div>${followUps}</div>`;
 }
 let shown = null, rendered = { id: null }, lastAsst = null; const painted = new WeakSet();
 function syncThink() {
@@ -1397,10 +1418,13 @@ function render() {
   if (busy && has) T.startTicker(() => { const m = chat()?.messages.at(-1); if (m && m.trace && busy) { const i = chat().messages.length - 1; thinkSync(i, m, true); } });
   else T.stopTicker();
   if (has) { const fresh = c.messages.filter(m => !painted.has(m)); if (fresh.length) requestAnimationFrame(() => requestAnimationFrame(() => fresh.forEach(m => painted.add(m)))); }
-  const chip = f => { const im = IM[f.id] && IM[f.id][0], web = f.kind === 'web' && Src.parseUrl(f.source);
-    const meta = f.kind === 'video' ? `${f.nativeVideo ? 'video + audio + ' + (f.ni || 0) + ' frames' : (f.ni || 0) + ' frames'}${f.dur ? ' · ' + fmtTime(f.dur) : ''}` : f.kind === 'audio' ? 'audio recording' : f.kind === 'image' ? 'image' : f.kind === 'web' ? Src.hostOf(f.source) : (f.n ? Math.round(f.n / 1000) + 'k chars' : 'text');
-    return `<span class="attach-chip ready" title="${esc(f.name)}">${im ? `<img src="${im}" alt="">` : web ? `<span class="attach-icon">${Src.iconHtml({ url: f.source }, 20)}</span>` : `<span class="attach-icon">${esc((f.name.split('.').pop() || 'TXT').slice(0, 4).toUpperCase())}</span>`}<span class="attach-name">${esc(f.name)}<small>${f.size ? fmtSize(f.size) + ' · ' : ''}${esc(meta)} · <b class="st-ok">Ready</b></small></span><button type="button" class="page-chip-remove" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button></span>`; };
-  const pend = p => `<span class="attach-chip ${p.err ? 'failed' : 'busy'}" title="${esc(p.name)}" role="status"><span class="attach-icon">${p.err ? '!' : '<i class="spin"></i>'}</span><span class="attach-name">${esc(p.name)}<small>${fmtSize(p.size)} · ${p.err ? `<b class="st-err">Not analysed</b> — ${esc(p.err)}` : `<b>${esc(p.msg || 'Reading…')}</b>`}</small></span><button type="button" class="page-chip-remove" data-pd="${p.id}" aria-label="${p.err ? 'Dismiss' : 'Cancel'} ${esc(p.name)}">×</button></span>`;
+  const chip = f => uploadCard({ name: f.name, kind: f.kind, thumb: IM[f.id] && IM[f.id][0],
+    icon: f.kind === 'web' && Src.parseUrl(f.source) ? Src.iconHtml({ url: f.source }, 32) : '',
+    meta: f.kind === 'video' ? (f.dur ? fmtTime(f.dur) : '') : f.kind === 'web' ? Src.hostOf(f.source) : f.size ? fmtSize(f.size) : '',
+    remove: `<button type="button" class="page-chip-remove" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button>` });
+  const pend = p => uploadCard({ name: p.name, kind: p.kind, thumb: p.err ? '' : p.thumb, state: p.err ? 'failed' : 'busy',
+    meta: p.err ? 'Not analysed' : (p.msg || 'Reading…'), note: p.err || '',
+    remove: `<button type="button" class="page-chip-remove" data-pd="${p.id}" aria-label="${p.err ? 'Dismiss' : 'Cancel'} ${esc(p.name)}">×</button>` });
   $('#attach-tray').innerHTML = files.map(chip).join('') + pending.map(pend).join(''); $('#attach-tray').hidden = !files.length && !pending.length;
   $('#sh-filelist').innerHTML = files.map(f => `<div class="sh-sw-row" style="display:flex;gap:8px;align-items:center"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.name)}<small style="display:block;color:var(--faint)">${f.kind === 'video' ? (f.nativeVideo ? 'video + embedded audio + ' + (f.ni || 0) + ' preview frames' : 'video, ' + (f.ni || 0) + ' sampled frames') : f.kind === 'audio' ? 'audio recording' : f.kind === 'image' ? 'image' : f.n ? Math.round(f.n / 1000) + 'k characters, searched in full' : 'text'}</small></span><button type="button" class="sh-collapse" style="margin:0" data-rm="${f.id}" aria-label="Remove">×</button></div>`).join('') || '<span class="sh-empty">Nothing attached yet.</span>';
   const list = chats.filter(x => {
@@ -1639,7 +1663,7 @@ async function send(text) {
   }
   if (!c) { c = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title: fallbackTitle(text), autoTitle: true, titleManual: false, titleGenerated: false, titleGenerationStarted: false, assistant: asst, messages: [], page: null, pid: curP }; chats.unshift(c); cur = c.id; }
   c.assistant = asst; c.updated = Date.now(); chats = [c, ...chats.filter(x => x !== c)];
-  c.messages.push({ role: 'user', content: text, att: (c.page ? c.page.files : []).map(f => ({ name: f.name, kind: f.kind, src: f.kind === 'web' ? f.source : '' })) }, { role: 'assistant', content: '', writing: writingIntent });
+  c.messages.push({ role: 'user', content: text, att: (c.page ? c.page.files : []).map(f => ({ id: f.id, name: f.name, kind: f.kind, src: f.kind === 'web' ? f.source : '' })) }, { role: 'assistant', content: '', writing: writingIntent });
   if (rendered.id !== c.id) rendered = { id: c.id }; /* a brand-new chat: its first messages are new, not "opened" */
   $('#input').value = ''; window.VioraMentions?.sent(text); try { localStorage.removeItem('viora_draft_' + S.email); } catch {} grow(); save(); render(); voiceEvent('viora:turn-start', { chatId: c.id });
   const idx = c.messages.length - 1, m = c.messages[idx], ctl = new AbortController(); let timingStart = 0; busy = ctl; m.stage = selectedHumanizer ? 'Analyzing your writing…' : 'Starting task…'; sendState(true); syncHumanizer();
@@ -2272,7 +2296,10 @@ async function readAudio(f, p) {
 async function addFiles(fl) {
   for (const f of [...fl]) {
     if ((chat()?.page?.files.length || 0) + pending.filter(x => !x.err).length >= LIMITS.maxFiles) { toast('You can attach up to ' + LIMITS.maxFiles + ' items per chat.'); break; }
-    const p = { id: 'p' + Date.now() + Math.random().toString(36).slice(2, 6), name: f.name, size: f.size, msg: 'Checking file…' }; pending.push(p); render();
+    const p = { id: 'p' + Date.now() + Math.random().toString(36).slice(2, 6), name: f.name, size: f.size, msg: 'Checking file…' };
+    p.kind = (/^(image|video|audio)\//.exec(f.type) || [])[1];
+    if (/^image\/(png|jpeg|webp|gif)$/.test(f.type)) p.thumb = URL.createObjectURL(f);
+    pending.push(p); render();
     try {
       const ext = (f.name.split('.').pop() || '').toLowerCase(), real = await sniff(f);
       if (p.cancel) throw new Error('cancelled');
@@ -2286,6 +2313,7 @@ async function addFiles(fl) {
       const k = isImg ? 'image' : isVid ? 'video' : isAud ? 'audio' : 'file';
       if (k === 'audio' && chat()?.page?.files.some(x => x.kind === 'audio')) throw new Error('supports one audio recording per chat request. Remove the existing audio file first.');
       if (f.size > (k === 'video' ? LIMITS.video : k === 'image' ? LIMITS.image : k === 'audio' ? LIMITS.audio : LIMITS.doc)) throw new Error('is too large (limit ' + fmtSize(k === 'video' ? LIMITS.video : k === 'image' ? LIMITS.image : k === 'audio' ? LIMITS.audio : LIMITS.doc) + ').');
+      p.kind = k;
       p.msg = k === 'video' ? 'Extracting frames…' : k === 'image' ? 'Preparing image…' : k === 'audio' ? 'Preparing audio…' : 'Extracting text…'; render();
       let r; if (k === 'image') r = await readImage(f, p); else if (k === 'video') r = await readVideo(f, p); else if (k === 'audio') r = await readAudio(f, p);
       else {
@@ -2298,7 +2326,7 @@ async function addFiles(fl) {
       if (p.cancel) throw new Error('cancelled');
       await addAtt({ name: f.name, text: r.text, imgs: r.imgs, kind: k, source: f.name, size: f.size, dur: r.dur });
       const pendingIndex = pending.indexOf(p); if (pendingIndex >= 0) pending.splice(pendingIndex, 1);
-      render();
+      render(); if (p.thumb) URL.revokeObjectURL(p.thumb);
     } catch (e) {
       if (e.message === 'cancelled' || p.cancel) { const i = pending.indexOf(p); if (i >= 0) pending.splice(i, 1); }
       else { p.err = /^(is|has|uses|took|could not|contains)\b/.test(e.message) ? e.message.replace(/^/, '') : 'could not be read (' + (e.message || 'unknown error').slice(0, 80) + ').'; }
