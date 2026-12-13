@@ -450,7 +450,7 @@ function setView(view) {
   const scroller = $('#chat-scroll'); if (scroller) scroller.scrollTop = scroller.scrollHeight;
 }
 function openHome() { setView({ type: 'home' }); }
-function openFriends(tab = 'all') { state.friendTab = tab; setView({ type: 'friends' }); }
+function openFriends(tab = 'all') { state.friendTab = tab; setView({ type: 'friends' }); if (tab === 'add') searchFriends(state.friendQuery || ''); }
 function openChannel(communityId, channelId) {
   const c = communityById(communityId);
   if (!c) return toast('That community is not in your list.', true);
@@ -885,7 +885,8 @@ async function doAction(act, el, event) {
     case 'new-channel': return openChannelModal();
     case 'channel-menu': return openChannelMenu();
     case 'members': return toggleMembers();
-    case 'friend-tab': state.friendTab = el.dataset.tab || 'all'; return renderView();
+    case 'friend-tab': state.friendTab = el.dataset.tab || 'all'; renderView(); return state.friendTab === 'add' ? searchFriends(state.friendQuery || '') : undefined;
+    case 'more-people': return searchFriends(state.friendQuery || '', true);
     case 'add-friend': return sendFriendRequest(id);
     case 'accept-request': return acceptFriend(id);
     case 'decline-request': return declineFriend(id);
@@ -1014,22 +1015,27 @@ let quickTimer = 0;
 /* ---------- friends ---------- */
 let friendSearchSeq = 0, friendSearchTimer = 0;
 function paintFriendResults() { const holder = $('#friend-results'); if (holder) holder.innerHTML = renderFriendResults(); }
-async function searchFriends(q) {
+/* An empty search lists everyone who has signed up. */
+async function searchFriends(q, more = false) {
   clearTimeout(friendSearchTimer);
   const seq = ++friendSearchSeq;
+  const offset = more ? state.friendResults.length : 0;
+  if (q !== state.friendQuery && !more) state.friendResults = [];
   state.friendQuery = q;
-  state.friendSearching = q.length >= 2;
-  if (q.length < 2) state.friendResults = [];
+  state.friendSearching = true;
   paintFriendResults();
-  if (q.length < 2) return;
   try {
-    const users = (await api('/users?q=' + enc(q))).users || [];
+    const out = await api('/users?q=' + enc(q) + (offset ? '&offset=' + offset : ''));
     if (seq !== friendSearchSeq) return;
-    state.friendResults = users;
+    const users = out.users || [];
+    state.friendResults = more ? [...state.friendResults, ...users.filter(u => !state.friendResults.some(x => x.id === u.id))] : users;
+    state.friendTotal = out.total ?? state.friendResults.length;
+    state.friendMore = !!out.hasMore;
   } catch (e) { if (seq !== friendSearchSeq) return; toast(e.message, true); }
   state.friendSearching = false;
   paintFriendResults();
 }
+
 /* Show the result of a friend action at once, then confirm it with the server. */
 const busyFriends = new Set();
 async function friendAction(userId, apply, request, done) {
@@ -1048,17 +1054,14 @@ async function friendAction(userId, apply, request, done) {
   await refresh();
 }
 const without = (list, id) => list.filter(u => u.id !== id);
-const marked = (id, flags) => state.friendResults.map(u => u.id === id ? { ...u, ...flags } : u);
 function nowFriends(user) {
   state.friends = [...without(state.friends, user.id), { id: user.id, name: user.name, avatar: user.avatar || '', status: user.status || 'offline' }];
   state.requests = { incoming: without(state.requests.incoming, user.id), outgoing: without(state.requests.outgoing, user.id) };
-  state.friendResults = marked(user.id, { friend: true, incoming: false, outgoing: false });
 }
 function sendFriendRequest(userId) {
   if (state.requests.incoming.some(u => u.id === userId)) return acceptFriend(userId);
   return friendAction(userId, user => {
     state.requests = { ...state.requests, outgoing: [...without(state.requests.outgoing, userId), user] };
-    state.friendResults = marked(userId, { outgoing: true });
   }, () => api('/friends/requests', { method: 'POST', body: { userId } }),
   out => out.accepted ? 'You are friends now.' : out.already ? 'You are already friends.' : 'Friend request sent.');
 }
@@ -1068,14 +1071,12 @@ function acceptFriend(userId) {
 function declineFriend(userId) {
   return friendAction(userId, () => {
     state.requests = { ...state.requests, incoming: without(state.requests.incoming, userId) };
-    state.friendResults = marked(userId, { incoming: false });
   }, () => api(`/friends/requests/${enc(userId)}/decline`, { method: 'POST' }), () => 'Request declined.');
 }
 async function removeFriend(userId) {
   if (!await confirmDialog('Remove friend', 'They will no longer be able to message you directly. You can send a new request later.', 'Remove friend')) return;
   return friendAction(userId, () => {
     state.friends = without(state.friends, userId);
-    state.friendResults = marked(userId, { friend: false });
   }, async () => { await api(`/friends/${enc(userId)}`, { method: 'DELETE' }); await forgetFriend(userId); }, () => 'Friend removed.');
 }
 async function blockFriend(userId) {
@@ -2271,7 +2272,7 @@ function renderFriends() {
     <div class="vc-search-head">Incoming requests</div>${state.requests.incoming.length ? state.requests.incoming.map(u => `<div class="vc-row">${avatar(u, 'sm')}<span class="vc-row-copy"><b>${esc(u.name)}</b><small>Wants to be friends</small></span><button type="button" class="vc-btn sm primary" data-act="accept-request" data-id="${esc(u.id)}">Accept</button><button type="button" class="vc-btn sm ghost" data-act="decline-request" data-id="${esc(u.id)}">Decline</button></div>`).join('') : `<div class="vc-empty"><b>Nothing waiting</b>New requests will appear here.</div>`}
     <div class="vc-search-head" style="margin-top:14px">Sent requests</div>${state.requests.outgoing.length ? state.requests.outgoing.map(u => `<div class="vc-row">${avatar(u, 'sm')}<span class="vc-row-copy"><b>${esc(u.name)}</b><small>Waiting for an answer</small></span><span class="vc-chip">Pending</span></div>`).join('') : `<div class="vc-empty">You have not sent a request that is waiting.</div>`}`
     : state.friendTab === 'blocked' ? (state.blocked.length ? `<div class="vc-list">${state.blocked.map(id => `<div class="vc-row">${avatar({ name: 'Blocked user' })}<span class="vc-row-copy"><b>Blocked user</b><small>${esc(id.slice(0, 12))}…</small></span><button type="button" class="vc-btn sm ghost" data-act="unblock" data-id="${esc(id)}">Unblock</button></div>`).join('')}</div>` : `<div class="vc-empty"><b>No blocked users</b>People you block cannot message you or send requests.</div>`)
-    : state.friendTab === 'add' ? `<form class="vc-field" id="friend-search-form" style="grid-template-columns:1fr auto;display:flex;gap:8px;align-items:center"><input id="friend-search" type="search" placeholder="Search Viora by name" value="${esc(state.friendQuery || '')}" aria-label="Search Viora users"><button class="vc-btn primary" type="submit">Search</button></form><div id="friend-results">${renderFriendResults()}</div>`
+    : state.friendTab === 'add' ? `<form class="vc-field" id="friend-search-form" style="grid-template-columns:1fr auto;display:flex;gap:8px;align-items:center"><input id="friend-search" type="search" placeholder="Search by name or full email" value="${esc(state.friendQuery || '')}" aria-label="Search Viora users"><button class="vc-btn primary" type="submit">Search</button></form><div id="friend-results">${renderFriendResults()}</div>`
     : `<div class="vc-list">${state.friends.filter(f => state.friendTab !== 'online' || f.status === 'online').map(f => `<div class="vc-row"><span style="position:relative">${avatar(f, 'sm')}${statusDot(f)}</span><span class="vc-row-copy"><b>${esc(f.name)}</b><small>${esc(statusLabel(f))}</small></span>
       <div class="vc-row-actions"><button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(f.id)}">Message</button><button type="button" class="vc-icon" data-act="friend-menu" data-id="${esc(f.id)}" aria-label="Friend actions">${ic('more')}</button></div></div>`).join('') || `<div class="vc-empty"><b>${state.friendTab === 'online' ? 'Nobody is online' : 'No friends yet'}</b>Search for people you know, or invite someone from a community.</div>`}</div>${state.friendTab === 'all' && state.savedFriends.length ? `<div class="vc-search-head" style="margin-top:14px">Saved in this browser</div><p class="vc-small vc-muted">The server did not return these friends.</p><div class="vc-list">${state.savedFriends.map(f => `<div class="vc-row">${avatar(f, 'sm')}<span class="vc-row-copy"><b>${esc(f.name)}</b><small>Saved copy</small></span><div class="vc-row-actions"><button type="button" class="vc-btn sm ghost" data-act="saved-friend-add" data-id="${esc(f.id)}">Add again</button><button type="button" class="vc-btn sm ghost" data-act="saved-friend-remove" data-id="${esc(f.id)}">Remove</button></div></div>`).join('')}</div>` : ''}`;
   return `<section class="vc-page"><div class="vc-hero" style="padding:22px"><div><span class="vc-chip purple">${ic('user')} Friends</span><h1>People you know</h1><p>Send requests, see who is around and start a private conversation.</p></div><div class="vc-hero-actions"><button type="button" class="vc-btn" data-act="group-chat">${ic('plus')} New group chat</button><button type="button" class="vc-btn ghost" data-act="friend-tab" data-tab="add">${ic('search')} Add friend</button></div></div>
@@ -2280,11 +2281,16 @@ function renderFriends() {
   </section>`;
 }
 function renderFriendResults() {
-  if (!state.friendResults.length && state.friendSearching) return `<div class="vc-empty">Searching…</div>`;
-  if (!state.friendResults.length) return state.friendQuery && state.friendQuery.length >= 2 ? `<div class="vc-empty">No people found for “${esc(state.friendQuery)}”.</div>` : `<div class="vc-empty">Type at least two letters of a name.</div>`;
-  return `<div class="vc-list">${state.friendResults.map(u => `<div class="vc-row"><span style="position:relative">${avatar(u, 'sm')}${statusDot(u)}</span><span class="vc-row-copy"><b>${esc(u.name)}</b><small>${esc(statusLabel(u))}${u.friend ? ' · friend' : u.incoming ? ' · sent you a request' : u.outgoing ? ' · request sent' : ''}</small></span>
+  if (!state.friendResults.length && state.friendSearching) return `<div class="vc-empty">Loading people…</div>`;
+  if (!state.friendResults.length) return `<div class="vc-empty">${state.friendQuery ? `No people found for “${esc(state.friendQuery)}”.` : 'Nobody else has signed up yet.'}</div>`;
+  // Friend status comes from what the page knows now, so buttons change as soon as you act.
+  const has = (list, id) => list.some(x => x.id === id);
+  const people = state.friendResults.map(u => ({ ...u, friend: has(state.friends, u.id), incoming: has(state.requests.incoming, u.id), outgoing: has(state.requests.outgoing, u.id) }));
+  const count = `<p class="vc-small vc-muted">${state.friendQuery ? 'Matches' : 'Everyone on Viora'} — ${state.friendTotal || people.length}</p>`;
+  const more = state.friendMore ? `<button type="button" class="vc-btn sm ghost" data-act="more-people">Show more</button>` : '';
+  return count + `<div class="vc-list">${people.map(u => `<div class="vc-row"><span style="position:relative">${avatar(u, 'sm')}${statusDot(u)}</span><span class="vc-row-copy"><b>${esc(u.name)}</b><small>${esc(statusLabel(u))}${u.friend ? ' · friend' : u.incoming ? ' · sent you a request' : u.outgoing ? ' · request sent' : ''}</small></span>
     ${u.friend ? `<button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(u.id)}">Message</button>` : u.incoming ? `<button type="button" class="vc-btn sm primary" data-act="accept-request" data-id="${esc(u.id)}">Accept</button>` : u.outgoing ? `<span class="vc-chip">Pending</span>` : `<button type="button" class="vc-btn sm primary" data-act="add-friend" data-id="${esc(u.id)}">Add friend</button>`}
-    <button type="button" class="vc-icon" data-act="profile" data-id="${esc(u.id)}" aria-label="View profile">${ic('more')}</button></div>`).join('')}</div>`;
+    <button type="button" class="vc-icon" data-act="profile" data-id="${esc(u.id)}" aria-label="View profile">${ic('more')}</button></div>`).join('')}</div>` + more;
 }
 
 function renderDiscover() {
