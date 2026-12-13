@@ -1862,7 +1862,7 @@ async function boot() {
     state.offline = true; // until the server answers
     open();
   }
-  const data = await refresh({ quiet: false });
+  const data = await refresh();
   if (!data && !saved && !(await waitForServer())) return;
   if (!saved) open();
   const invite = new URLSearchParams(location.search).get('invite');
