@@ -1,23 +1,22 @@
-/* Viora Community — the browser side of the community service in viora-auth/community.js.
-   The server is in charge of communities, channels, messages, friends, notifications and Viora AI actions.
-   assets/x/community-store.js keeps a copy of messages and friends in IndexedDB so they stay in this browser
-   across updates. localStorage holds the Viora session token plus local design fallbacks. */
+/* Viora Community. Everything in it is saved only in this browser (assets/x/community-local.js, IndexedDB);
+   nothing is written to the Community server or Backblaze. Viora AI replies still come from the chat service.
+   localStorage holds the Viora session token plus local design fallbacks. */
 import { ic } from './assets/x/ic.js';
 import { render as md, esc } from './md.js?v=20261212-9';
 import { initVioraMention } from './assets/x/viora-mention.js?v=20261212-3';
 import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
-import { createCommunityStore, lostFriends, backfill } from './assets/x/community-store.js?v=20261213-1';
+import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261213-1';
 
 const API = 'https://viora-auth-website.onrender.com';
-const BASE = API + '/api/community';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const token = (() => { try { return JSON.parse(localStorage.getItem('viora_session') || 'null')?.token || ''; } catch { return ''; } })();
 const account = (() => { try { return JSON.parse(localStorage.getItem('viora_session') || 'null')?.email || ''; } catch { return ''; } })();
-const store = createCommunityStore({ account });
-let earlyBootstrap = typeof window !== 'undefined' ? window.__vioraBootstrapFetch || null : null;
+const session = (() => { try { return JSON.parse(localStorage.getItem('viora_session') || 'null') || {}; } catch { return {}; } })();
+const local = openBrowserCommunity({ api: API, session });
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const state = {
@@ -229,7 +228,7 @@ function composerHtml(ch, dm, design) {
       <button type="button" class="vc-icon" data-act="emoji-input" aria-label="Add an emoji" title="Add an emoji">${ic('smile')}</button>
       <button type="submit" class="vc-composer-send" id="composer-send" aria-label="Send message">${ic('send')}</button>
     </div>
-    <div class="vc-composer-note" id="composer-note"><span><b>@Viora</b> asks the AI in this chat</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span></div>
+    <div class="vc-composer-note" id="composer-note"><span><b>@Viora</b> asks the AI · saved only in this browser</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span></div>
   </form></div>`;
 }
 
@@ -257,7 +256,7 @@ function renderComposerExtras() {
   if (input) { input.disabled = !can; input.placeholder = can ? input.placeholder : 'Only admins and moderators can post in this channel'; }
   const send = $('#composer-send'); if (send) send.disabled = !can || (!input?.value.trim() && !state.pendingAttachments.length);
   $$('[data-act="attach"], [data-act="emoji-input"]').forEach(b => { b.disabled = !can; });
-  if (note) note.innerHTML = can ? '<span><b>@Viora</b> asks the AI in this chat</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>' : `<span>${ic('lock')} Only admins and moderators can post in an announcement channel.</span>`;
+  if (note) note.innerHTML = can ? '<span><b>@Viora</b> asks the AI · saved only in this browser</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>' : `<span>${ic('lock')} Only admins and moderators can post in an announcement channel.</span>`;
   syncMention();
 }
 
@@ -295,7 +294,6 @@ function paintMessages({ stick = null } = {}) {
   const holder = $('#chat-msgs');
   if (!holder) return;
   const scope = scopeOfView();
-  if (scope) store.upsert(scope.scopeType + ':' + scope.scopeId, state.messages);
   const ch = currentChannel();
   const design = ch ? designOf(ch, currentCommunity()) : null;
   const scroller = $('#chat-scroll');
@@ -486,21 +484,12 @@ async function loadMessages(before = '') {
   const requestKey = scopeKey(), requestSeq = ++messageLoadSeq;
   const path = state.view.type === 'channel' ? `/channels/${enc(state.view.channelId)}/messages` + (before ? '?before=' + enc(before) : '') : `/dms/${enc(state.view.dmId)}/messages` + (before ? '?before=' + enc(before) : '');
   const stale = () => requestSeq !== messageLoadSeq || requestKey !== scopeKey();
-  if (!before) {
-    const saved = await store.messages(requestKey);
-    if (stale()) return false;
-    if (saved.length && !state.messages.length) { state.messages = saved.slice(-50); state.loadingMessages = false; paintMessages({ stick: true }); }
-  }
   try {
     const data = await api(path);
     if (stale()) return false;
     const incoming = Array.isArray(data.messages) ? data.messages : [];
     if (before) state.messages = [...incoming, ...state.messages.filter(m => !incoming.some(x => x.id === m.id))];
     else state.messages = incoming;
-    const saved = await store.savePage(requestKey, incoming, { hasMore: !!data.hasMore, before });
-    if (stale()) return false;
-    const recovered = (saved?.messages || []).filter(m => m.savedOnly && !state.messages.some(x => x.id === m.id));
-    if (recovered.length) state.messages = [...recovered, ...state.messages].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     state.hasMore = !!data.hasMore;
     state.loadingMessages = false;
     if (data.channel) {
@@ -517,8 +506,7 @@ async function loadMessages(before = '') {
     state.loadingMessages = false;
     if (e.status === 403 || e.status === 404) state.messages = [];
     paintMessages();
-    if (!e.status && state.messages.length) { state.disconnected = true; toast('Showing the copy saved in this browser. Reconnecting…', true); scheduleRefresh(10000); }
-    else toast(e.message, true);
+    toast(e.message, true);
     return false;
   }
   return true;
@@ -530,7 +518,7 @@ async function loadOlder() {
   const scopeKey = state.view.type + ':' + (state.view.channelId || state.view.dmId || '');
   const scroller = $('#chat-scroll');
   const height = scroller?.scrollHeight || 0, top = scroller?.scrollTop || 0;
-  const first = state.messages.find(m => !m.savedOnly)?.id;
+  const first = state.messages[0]?.id;
   const count = state.messages.length;
   if (!first) { state.loadingOlder = false; return; }
   const ok = await loadMessages(first);
@@ -704,27 +692,9 @@ function toggleMembers() {
 }
 /* ---------- live connection ---------- */
 const EVENTS = ['ready', 'message', 'message-update', 'message-delete', 'typing', 'presence', 'ai-status', 'notification', 'unread', 'read', 'friend', 'community', 'channel', 'channel-deleted', 'dm', 'community-kick', 'community-delete', 'community-leave'];
-async function connectStream() {
-  if (!token) return;
-  if (state.es) { try { state.es.close(); } catch {} state.es = null; }
-  clearTimeout(state.reconnectTimer);
-  try {
-    const { ticket } = await api('/stream-ticket', { method: 'POST' });
-    const es = new EventSource(`${BASE}/stream?ticket=${enc(ticket)}`);
-    state.es = es;
-    for (const name of EVENTS) es.addEventListener(name, event => { try { handleEvent(name, JSON.parse(event.data || '{}')); } catch {} });
-    es.onopen = () => { if (state.reconnectTimer) { clearTimeout(state.reconnectTimer); state.reconnectTimer = 0; } };
-    es.onerror = () => {
-      try { es.close(); } catch {}
-      if (state.es !== es) return;
-      state.es = null;
-      clearTimeout(state.reconnectTimer);
-      state.reconnectTimer = setTimeout(() => { if (!document.hidden) connectStream(); }, 3500);
-    };
-  } catch (e) {
-    clearTimeout(state.reconnectTimer);
-    state.reconnectTimer = setTimeout(() => { if (!document.hidden) connectStream(); }, 6000);
-  }
+let unsubscribe = null;
+function connectStream() {
+  unsubscribe ||= local.subscribe((name, data) => { if (EVENTS.includes(name)) handleEvent(name, data); });
 }
 function inCurrentScope(data) {
   if (state.view.type === 'channel') return data.channelId === state.view.channelId || (data.scopeType === 'channel' && data.scopeId === state.view.channelId);
@@ -736,16 +706,8 @@ function setPresence(userId, status) {
   apply(state.friends); apply(state.dms.flatMap(d => d.members || [])); apply(state.memberList); apply(state.friendResults);
   if (state.communityDetails) apply(state.communityDetails.members);
 }
-function eventScope(data) {
-  if (data.channelId) return 'channel:' + data.channelId;
-  if (data.conversationId) return 'dm:' + data.conversationId;
-  return data.scopeType && data.scopeId ? data.scopeType + ':' + data.scopeId : '';
-}
 function handleEvent(name, data) {
   if (name === 'ready') return;
-  const key = eventScope(data);
-  if (key && (name === 'message' || name === 'message-update') && data.message) store.upsert(key, [data.message]);
-  if (key && name === 'message-delete') store.remove(key, data.messageId);
   if (name === 'message') {
     const m = data.message;
     if (!m) return;
@@ -901,8 +863,7 @@ async function doAction(act, el, event) {
     case 'friend-remove': return removeFriend(id);
     case 'friend-block': return blockFriend(id);
     case 'saved-friend-add': return sendFriendRequest(id);
-    case 'saved-friend-remove': return forgetFriend(id).then(renderView);
-    case 'unblock': return unblockUser(id);
+        case 'unblock': return unblockUser(id);
     case 'profile': return openProfile(id);
     case 'join-community': return joinCommunity(id, el.dataset.visibility || 'public');
     case 'leave-community': return leaveCommunity();
@@ -1083,7 +1044,7 @@ async function removeFriend(userId) {
   if (!await confirmDialog('Remove friend', 'They will no longer be able to message you directly. You can send a new request later.', 'Remove friend')) return;
   return friendAction(userId, () => {
     state.friends = without(state.friends, userId);
-  }, async () => { await api(`/friends/${enc(userId)}`, { method: 'DELETE' }); await forgetFriend(userId); }, () => 'Friend removed.');
+  }, async () => { await api(`/friends/${enc(userId)}`, { method: 'DELETE' }); }, () => 'Friend removed.');
 }
 async function blockFriend(userId) {
   if (!await confirmDialog('Block this person', 'They cannot message you, send a friend request, or invite you to a community. Existing friendship is removed.', 'Block user')) return;
@@ -1091,7 +1052,7 @@ async function blockFriend(userId) {
     state.friends = without(state.friends, userId);
     state.requests = { incoming: without(state.requests.incoming, userId), outgoing: without(state.requests.outgoing, userId) };
     state.friendResults = without(state.friendResults, userId);
-  }, async () => { await api(`/block/${enc(userId)}`, { method: 'POST' }); await forgetFriend(userId); }, () => 'User blocked.');
+  }, async () => { await api(`/block/${enc(userId)}`, { method: 'POST' }); }, () => 'User blocked.');
 }
 async function unblockUser(userId) {
   try { await api(`/block/${enc(userId)}`, { method: 'DELETE' }); toast('User unblocked.'); await refresh(); await searchFriends(state.friendQuery || ''); if (state.view.type === 'friends') renderView(); }
@@ -1836,7 +1797,7 @@ function bindChrome() {
   document.addEventListener('visibilitychange', () => {
     if (!token) return;
     api('/presence', { method: 'POST', body: { status: document.hidden ? 'away' : 'online' } }).catch(() => {});
-    if (!document.hidden && (!state.es || state.es.readyState === 2)) connectStream();
+    if (!document.hidden) local.tick().catch(() => {});
     if (!document.hidden) markRead();
   });
   addEventListener('resize', () => { if (innerWidth > 1180) $('#app').classList.remove('members-on'); const input = $('#composer-input'); if (input) autoGrow(input); });
@@ -1848,37 +1809,21 @@ async function boot() {
   fillIcons();
   bindChrome();
   startLive();
-  // Draw the saved copy right away; the server's answer replaces it when it arrives.
-  const saved = await store.snapshot();
+  await null; // let the rest of this module load first
+  // Ask the browser not to clear this data when the disk runs low.
+  navigator.storage?.persist?.().catch(() => {});
   const open = () => {
     const initial = parseHash();
     if (initial.type === 'channel' && communityById(initial.communityId)) openChannel(initial.communityId, initial.channelId);
     else if (initial.type === 'dm' && state.dms.some(d => d.id === initial.dmId)) openDM(initial.dmId);
     else openHome();
   };
-  if (saved) {
-    state.savedFriends = saved.savedFriends || [];
-    applyBootstrap(saved);
-    state.offline = true; // until the server answers
-    open();
-  }
-  const data = await refresh();
-  if (!data && !saved && !(await waitForServer())) return;
-  if (!saved) open();
-  const invite = new URLSearchParams(location.search).get('invite');
-  if (invite) openJoinInvite(invite);
-  if (data && state.offline) toast('Showing the copy saved in this browser. Reconnecting…', true);
   connectStream();
-}
-/* Nothing saved in this browser and no answer yet: the server may be waking up, so keep trying instead of giving up.
-   Returns false when the session ended, because the sign-in gate is showing then. */
-async function waitForServer() {
-  for (let attempt = 0; !$('#app').hidden; attempt++) {
-    $('#view').innerHTML = `<section class="vc-page"><div class="vc-empty" role="status"><b>Viora Community is still loading</b>The server has not answered yet. It may be waking up, so this page keeps trying.<br><br><button type="button" class="vc-btn primary" id="boot-retry">Try now</button></div></section>`;
-    await new Promise(done => { const timer = setTimeout(done, Math.min(3000 * 2 ** attempt, 30000)); $('#boot-retry').onclick = () => { clearTimeout(timer); done(); }; });
-    if (await refresh()) return true;
-  }
-  return false;
+  await refresh({ quiet: false });
+  open();
+  // One time: bring over what the server already had. It only reads; nothing is uploaded.
+  local.copyFromServer(createCommunityStore({ account })).then(async done => { await refresh(); if (done) open(); }).catch(() => {});
+  local.tick().catch(() => {});
 }
 boot().catch(error => { console.error('Community failed to start', error); toast('Viora Community could not start. Please refresh the page.', true); });
 
@@ -1914,24 +1859,8 @@ function toast(message, bad = false) {
   if (message) toast.timer = setTimeout(() => { box.hidden = true; }, bad ? 6000 : 3800);
 }
 
-/* The only network helper. A 401 means the Viora session is gone, so the gate comes back. */
-async function api(path, { method = 'GET', body, signal } = {}) {
-  let early = null;
-  if (path === '/bootstrap' && method === 'GET' && earlyBootstrap) { early = await Promise.resolve(earlyBootstrap).catch(() => null); earlyBootstrap = null; }
-  const res = early || await fetch(BASE + path, {
-    method, signal, cache: 'no-store',
-    headers: { Authorization: 'Bearer ' + token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined
-  });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401) {
-    try { localStorage.removeItem('viora_session'); } catch {}
-    $('#app').hidden = true; $('#gate').hidden = false;
-    throw new Error('Please sign in again.');
-  }
-  if (!res.ok) { const error = new Error(data.error || 'Something went wrong. Please try again.'); error.status = res.status; throw error; }
-  return data;
-}
+/* Every Community action is answered from this browser's own database. */
+const api = (path, options) => local.request(path, options);
 
 /* ---------- generic modal ---------- */
 function closeModal() {
@@ -2022,57 +1951,14 @@ async function refresh({ quiet = true } = {}) {
   try {
     const data = await api('/bootstrap');
     if (seq !== refreshSeq) return data;
-    const saved = await store.snapshot();
-    state.savedFriends = lostFriends([...(saved?.friends || []), ...(saved?.savedFriends || [])], data.friends || [], data.blocked || []);
-    state.offline = false;
-    const reconnected = state.disconnected;
-    state.disconnected = false;
     applyBootstrap(data);
-    saveSnapshot();
-    if (!state.synced) { state.synced = true; saveAllChats(); }
     if (state.view.type === 'channel') await loadCommunityDetails(state.view.communityId, true);
     renderShell();
-    if (isChat()) { paintMessages(); updateComposerState(); if (reconnected) loadMessages(); } else renderView();
+    if (isChat()) { paintMessages(); updateComposerState(); } else renderView();
     return data;
   } catch (e) {
-    const unreachable = !e.status || e.status >= 500 || e.status === 429;
-    const saved = unreachable && (!state.me || state.offline) ? await store.snapshot() : null;
-    if (saved) {
-      state.disconnected = true;
-      if (!state.offline) {
-        state.offline = true;
-        state.savedFriends = saved.savedFriends || [];
-        applyBootstrap(saved);
-        renderShell(); renderView();
-        toast('Showing the copy saved in this browser. Reconnecting…', true);
-      }
-      scheduleRefresh(10000);
-      return saved;
-    }
     if (!quiet) toast(e.message, true);
     return null;
-  }
-}
-
-function saveSnapshot() {
-  const { me, communities, dms, friends, savedFriends, requests, blocked, settings, capabilities } = state;
-  return store.saveSnapshot({ me, communities, dms, friends, savedFriends, requests, blocked, settings, capabilities });
-}
-/* Drop a friend from the saved copy, so removing or blocking them is not mistaken for lost data. */
-async function forgetFriend(id) {
-  state.friends = state.friends.filter(f => f.id !== id);
-  state.savedFriends = state.savedFriends.filter(f => f.id !== id);
-  await saveSnapshot();
-}
-/* Save every channel and conversation, not only the ones you open. One request at a time. */
-async function saveAllChats() {
-  const chats = [
-    ...state.communities.flatMap(c => (c.channels || []).map(ch => ['channel', 'channels', ch.id])),
-    ...state.dms.map(d => ['dm', 'dms', d.id])
-  ];
-  for (const [type, route, id] of chats) {
-    try { await backfill(store, type + ':' + id, before => api(`/${route}/${enc(id)}/messages` + (before ? '?before=' + enc(before) : ''))); }
-    catch (e) { if (e.status !== 403 && e.status !== 404) return; }
   }
 }
 

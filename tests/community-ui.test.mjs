@@ -33,10 +33,10 @@ test('the community page has its own dark application shell', async () => {
 
 test('the client covers messaging, realtime, friends, files, AI and notifications', async () => {
   const js = await read('community.js');
-  for (const endpoint of ['/bootstrap', '/stream-ticket', '/channels/', '/messages/', '/dms', '/friends/requests', '/notifications', '/settings', '/presence', '/media', '/ai/confirm', '/reminders', '/discover', '/users?q=', '/search?q=', '/communities/']) {
+  for (const endpoint of ['/bootstrap', '/channels/', '/messages/', '/dms', '/friends/requests', '/notifications', '/settings', '/presence', '/media', '/ai/confirm', '/reminders', '/discover', '/users?q=', '/search?q=', '/communities/']) {
     assert.ok(js.includes(endpoint), 'missing endpoint ' + endpoint);
   }
-  for (const feature of ['EventSource', 'message-update', 'message-delete', 'typing', 'presence', 'ai-status', 'confirm-action', 'tasks', 'poll', 'attachments', 'sessionStorage', 'localStorage']) {
+  for (const feature of ['local.subscribe', 'message-update', 'message-delete', 'typing', 'presence', 'ai-status', 'confirm-action', 'tasks', 'poll', 'attachments', 'sessionStorage', 'localStorage']) {
     if (feature === 'sessionStorage') continue;
     assert.ok(js.includes(feature), 'missing feature ' + feature);
   }
@@ -79,14 +79,8 @@ test('the client covers messaging, realtime, friends, files, AI and notification
   assert.ok(js.includes('function threadHtml(id, replies, design = null)'), 'thread replies use the channel design');
   assert.ok(js.includes('syncMention = initVioraMention'), 'the composer keeps the @Viora bubble');
   assert.ok(js.includes("'@Viora ' + text"), 'snippet buttons add the @Viora mention');
-  assert.ok(js.includes("from './assets/x/community-store.js?v="), 'messages use the browser copy');
-  assert.ok(js.includes('const saved = await store.messages(requestKey)'), 'the chat restores the browser copy before the network answers');
-  assert.ok(js.indexOf('const saved = await store.messages(requestKey)') < js.indexOf('const data = await api(path)'), 'the saved copy loads before the network request');
-  assert.ok(js.includes('async function saveAllChats()'), 'every channel and DM is mirrored');
-  assert.ok(js.includes('if (!state.synced) { state.synced = true; saveAllChats(); }'), 'the mirror starts once after boot');
-  assert.ok(js.includes('store.upsert(key, [data.message])'), 'live messages update the mirror');
-  assert.ok(js.includes('store.remove(key, data.messageId)'), 'deleted messages leave the mirror');
-  assert.ok(js.includes('createCommunityStore({ account })'), 'the browser copy is tied to the account');
+  assert.ok(js.includes("from './assets/x/community-local.js?v="), 'the data lives in the browser');
+  assert.ok(js.includes('local.copyFromServer('), 'existing data is brought over once');
 });
 
 test('the stylesheet follows the app theme and is responsive', async () => {
@@ -164,15 +158,12 @@ test('the banner crop covers 2048 by 768 without stretching', () => {
   assert.equal(bannerCrop(0, 0), null);
 });
 
-test('the community page starts its data request before the module loads', async () => {
-  const [html, js] = await Promise.all([read('community.html'), read('community.js')]);
-  assert.match(html, /rel="preconnect" href="https:\/\/viora-auth-website\.onrender\.com"/);
-  assert.ok(html.indexOf('__vioraBootstrapFetch') < html.indexOf('community.js?v='), 'the early request runs before the module');
-  const imports = [...js.matchAll(/from '\.\/([^']+)'/g)].map(m => m[1]);
-  assert.equal(imports.length, 6, 'the six direct imports are checked');
-  for (const file of imports) assert.ok(html.includes('rel="modulepreload" href="' + file + '"'), 'missing modulepreload for ' + file);
-  assert.match(js, /__vioraBootstrapFetch/);
-  assert.match(js, /path === '\/bootstrap' && method === 'GET' && earlyBootstrap/);
+test('the community page keeps its data in the browser', async () => {
+  const html = await read('community.html');
+  assert.doesNotMatch(html, /api\/community\//, 'no early request to the Community server');
+  const js = await read('community.js');
+  assert.match(js, /openBrowserCommunity/);
+  assert.doesNotMatch(js, /fetch\(BASE|new EventSource/);
 });
 
 test('a failed older page does not stop pagination', async () => {

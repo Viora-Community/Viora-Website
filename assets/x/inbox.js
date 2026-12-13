@@ -1,14 +1,15 @@
 /* Notifications and messages inside app.html.
    A bell in the header opens a side panel: what happened, your conversations, and a private thread with Viora.
-   Messages and notifications come from the Community service (viora-auth/community.js); the private Viora
-   thread uses /api/chat and is kept in this browser only. */
+   Messages and notifications come from the Community data saved in this browser (community-local.js);
+   the private Viora thread uses /api/chat and is kept in this browser only. */
 import { renderMarkdown as md, escapeHtml as esc, bindCodeCopy } from './markdown.js';
 import * as Notify from './notify.js';
+import { openBrowserCommunity } from './community-local.js?v=20261213-1';
 
 const API = 'https://viora-auth-website.onrender.com';
-const BASE = API + '/api/community';
 const SUMMON = /^\s*@viora\b[:,]?[ \t]*/i;
 const enc = encodeURIComponent;
+let local = null;
 const $ = s => document.querySelector(s);
 const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const S = readJSON('viora_session', null);
@@ -21,7 +22,8 @@ function start() {
     open: false, view: { type: 'home' }, me: null, prefs: {}, dms: [], communities: [], notes: [], unreadNotes: 0,
     messages: [], thread: readJSON(KEY, []), asking: null, loading: false, offline: false, thinking: ''
   };
-  let es = null, retry = 0, refreshTimer = 0;
+  local = openBrowserCommunity({ api: API, session: S });
+  let refreshTimer = 0;
   const seen = new Set(), opened = new Set();
   let replyingTo = ''; // the overview thread the next question belongs to
 
@@ -39,13 +41,8 @@ function start() {
   const body = panel.querySelector('.ib-body'), form = panel.querySelector('.ib-form'), box = form.querySelector('textarea');
   const live = panel.querySelector('.ib-live'), title = panel.querySelector('h2'), back = panel.querySelector('[data-ib="back"]');
 
-  /* ---------- server ---------- */
-  async function api(path, options = {}) {
-    const r = await fetch(BASE + path, { method: options.method || 'GET', headers: { Authorization: 'Bearer ' + S.token, ...(options.body ? { 'Content-Type': 'application/json' } : {}) }, body: options.body ? JSON.stringify(options.body) : undefined, cache: 'no-store' });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || 'That did not work. Please try again.');
-    return j;
-  }
+  /* ---------- this browser's Community data ---------- */
+  const api = (path, options) => local.request(path, options);
   async function refresh() {
     try {
       const d = await api('/bootstrap');
@@ -56,18 +53,7 @@ function start() {
     badge(); if (state.open && state.view.type === 'home') draw();
   }
   const soon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, 1200); };
-  async function connect() {
-    clearTimeout(retry); es?.close(); es = null;
-    try {
-      const { ticket } = await api('/stream-ticket', { method: 'POST' });
-      es?.close();
-      const source = es = new EventSource(`${BASE}/stream?ticket=${enc(ticket)}`);
-      for (const name of ['message', 'message-update', 'message-delete', 'notification', 'ai-status', 'read', 'friend', 'dm', 'community', 'channel'])
-        source.addEventListener(name, e => { try { onEvent(name, JSON.parse(e.data || '{}')); } catch (err) { console.warn('[inbox]', err); } });
-      source.onerror = () => { source.close(); if (es === source) { es = null; retry = setTimeout(connect, 5000); } };
-    } catch { retry = setTimeout(connect, 15000); }
-  }
-
+  const connect = () => local.subscribe((name, data) => { try { onEvent(name, data); } catch (err) { console.warn('[inbox]', err); } });
   /* ---------- events ---------- */
   const scopeOf = d => d.conversationId ? { type: 'dm', id: d.conversationId } : d.channelId ? { type: 'channel', id: d.channelId, communityId: d.communityId } : null;
   const watching = scope => state.open && scope && state.view.type === scope.type && state.view.id === scope.id;
@@ -313,9 +299,7 @@ function start() {
     }
   });
 
-  addEventListener('visibilitychange', () => { if (!document.hidden) { if (!es) connect(); refresh(); markRead(); } });
-  addEventListener('pagehide', () => { clearTimeout(retry); es?.close(); es = null; });
-  addEventListener('pageshow', e => { if (e.persisted) connect(); });
+  addEventListener('visibilitychange', () => { if (!document.hidden) { local.tick().catch(() => {}); refresh(); markRead(); } });
 
   refresh().then(() => { if (location.hash === '#inbox') open({ type: 'home' }); });
   connect();
