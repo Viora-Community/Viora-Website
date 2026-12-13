@@ -2712,7 +2712,7 @@ const settings = initSettings({
   clearChats: () => { if (!confirm('Delete all saved conversations from this browser? This cannot be undone.')) return; chats = []; cur = null; save(); render(); },
   openMemory: () => $('#mem').click(),
   signOut,
-  onDeleted: () => { localStorage.clear(); sessionStorage.clear(); location.replace('index.html'); }
+  onDeleted: () => { localStorage.clear(); sessionStorage.clear(); indexedDB.deleteDatabase('viora_community'); location.replace('index.html'); }
 });
 $('#out').onclick = $('#side-out').onclick = signOut;
 /* projects */

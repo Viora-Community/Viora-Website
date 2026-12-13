@@ -1,22 +1,26 @@
 /* Viora Community — the browser side of the community service in viora-auth/community.js.
-   Everything shown here comes from the server: communities, channels, messages, friends, notifications and
-   Viora AI actions. localStorage holds the Viora session token plus local design fallbacks for an older
-   community service; messages and conversation data always come from the server. */
+   The server is in charge of communities, channels, messages, friends, notifications and Viora AI actions.
+   assets/x/community-store.js keeps a copy of messages and friends in IndexedDB so they stay in this browser
+   across updates. localStorage holds the Viora session token plus local design fallbacks. */
 import { ic } from './assets/x/ic.js';
 import { render as md, esc } from './md.js?v=20261212-9';
 import { initVioraMention } from './assets/x/viora-mention.js?v=20261212-3';
 import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
+import { createCommunityStore, lostFriends, backfill } from './assets/x/community-store.js?v=20261213-1';
+
 const API = 'https://viora-auth-website.onrender.com';
 const BASE = API + '/api/community';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const token = (() => { try { return JSON.parse(localStorage.getItem('viora_session') || 'null')?.token || ''; } catch { return ''; } })();
+const account = (() => { try { return JSON.parse(localStorage.getItem('viora_session') || 'null')?.email || ''; } catch { return ''; } })();
+const store = createCommunityStore({ account });
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const state = {
-  me: null, communities: [], dms: [], friends: [], requests: { incoming: [], outgoing: [] }, blocked: [],
+  me: null, communities: [], dms: [], friends: [], savedFriends: [], offline: false, requests: { incoming: [], outgoing: [] }, blocked: [],
   notifications: { items: [], unread: 0 }, reminders: [], discover: [], discoverQuery: '', threadId: '', openThreads: new Set(),
   settings: { notifications: {} }, capabilities: {}, view: { type: 'home' },
   messages: [], hasMore: false, communityDetails: null, memberList: [],
@@ -289,6 +293,8 @@ function paintLive() {
 function paintMessages({ stick = null } = {}) {
   const holder = $('#chat-msgs');
   if (!holder) return;
+  const scope = scopeOfView();
+  if (scope) store.upsert(scope.scopeType + ':' + scope.scopeId, state.messages);
   const ch = currentChannel();
   const design = ch ? designOf(ch, currentCommunity()) : null;
   const scroller = $('#chat-scroll');
@@ -365,6 +371,7 @@ const voteCount = m => (m?.reactions?.['👍'] || []).length;
 function messageHtml(m, design = null) {
   if (!m) return '';
   const mine = m.author?.id === state.me?.id;
+  if (m.savedOnly) return `<div class="vc-msg vc-design-msg ${mine ? 'own' : ''}" data-mid="${esc(m.id)}"><span class="vc-msg-av" style="background:${colorOf(m.author?.name || '')}">${esc(initials(m.author?.name))}</span><div class="vc-msg-body"><div class="vc-msg-head"><b>${esc(m.author?.name || 'Viora Flash')}</b><span class="vc-chip" title="The server did not return this message. This is the copy saved in this browser.">Saved copy</span><time datetime="${esc(m.createdAt)}">${esc(fmtDate(m.createdAt))} ${esc(fmtTime(m.createdAt))}</time></div><div class="vc-msg-md">${md(m.content || '')}</div>${(m.attachments || []).map(a => `<div class="vc-count">Attachment: ${esc(a.name)}</div>`).join('')}</div></div>`;
   const channel = design ? currentChannel() : null;
   const canDelete = !m.deleted && (mine || (state.view.type === 'channel' && canModerate())) && !m.ai;
   const canEdit = !m.deleted && mine && !m.ai;
@@ -477,12 +484,22 @@ async function loadMessages(before = '') {
   const scopeKey = () => state.view.type + ':' + (state.view.channelId || state.view.dmId || '');
   const requestKey = scopeKey(), requestSeq = ++messageLoadSeq;
   const path = state.view.type === 'channel' ? `/channels/${enc(state.view.channelId)}/messages` + (before ? '?before=' + enc(before) : '') : `/dms/${enc(state.view.dmId)}/messages` + (before ? '?before=' + enc(before) : '');
+  const stale = () => requestSeq !== messageLoadSeq || requestKey !== scopeKey();
+  if (!before) {
+    const saved = await store.messages(requestKey);
+    if (stale()) return;
+    if (saved.length && !state.messages.length) { state.messages = saved.slice(-50); state.loadingMessages = false; paintMessages({ stick: true }); }
+  }
   try {
     const data = await api(path);
-    if (requestSeq !== messageLoadSeq || requestKey !== scopeKey()) return;
+    if (stale()) return;
     const incoming = Array.isArray(data.messages) ? data.messages : [];
     if (before) state.messages = [...incoming, ...state.messages.filter(m => !incoming.some(x => x.id === m.id))];
     else state.messages = incoming;
+    const saved = await store.savePage(requestKey, incoming, { hasMore: !!data.hasMore, before });
+    if (stale()) return;
+    const recovered = (saved?.messages || []).filter(m => m.savedOnly && !state.messages.some(x => x.id === m.id));
+    if (recovered.length) state.messages = [...recovered, ...state.messages].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     state.hasMore = !!data.hasMore;
     state.loadingMessages = false;
     if (data.channel) {
@@ -496,7 +513,9 @@ async function loadMessages(before = '') {
     if (!before) markRead();
   } catch (e) {
     if (requestSeq !== messageLoadSeq || requestKey !== scopeKey()) return;
-    state.loadingMessages = false; paintMessages(); toast(e.message, true);
+    state.loadingMessages = false;
+    if (e.status === 403 || e.status === 404) state.messages = [];
+    paintMessages(); toast(e.message, true);
   }
 }
 
@@ -506,7 +525,8 @@ async function loadOlder() {
   const scopeKey = state.view.type + ':' + (state.view.channelId || state.view.dmId || '');
   const scroller = $('#chat-scroll');
   const height = scroller?.scrollHeight || 0, top = scroller?.scrollTop || 0;
-  const first = state.messages[0]?.id;
+  const first = state.messages.find(m => !m.savedOnly)?.id;
+  if (!first) { state.loadingOlder = false; return; }
   await loadMessages(first);
   state.loadingOlder = false;
   if (scopeKey !== state.view.type + ':' + (state.view.channelId || state.view.dmId || '')) return;
@@ -708,8 +728,16 @@ function setPresence(userId, status) {
   apply(state.friends); apply(state.dms.flatMap(d => d.members || [])); apply(state.memberList); apply(state.friendResults);
   if (state.communityDetails) apply(state.communityDetails.members);
 }
+function eventScope(data) {
+  if (data.channelId) return 'channel:' + data.channelId;
+  if (data.conversationId) return 'dm:' + data.conversationId;
+  return data.scopeType && data.scopeId ? data.scopeType + ':' + data.scopeId : '';
+}
 function handleEvent(name, data) {
   if (name === 'ready') return;
+  const key = eventScope(data);
+  if (key && (name === 'message' || name === 'message-update') && data.message) store.upsert(key, [data.message]);
+  if (key && name === 'message-delete') store.remove(key, data.messageId);
   if (name === 'message') {
     const m = data.message;
     if (!m) return;
@@ -863,6 +891,8 @@ async function doAction(act, el, event) {
     case 'friend-menu': return openFriendMenu(id);
     case 'friend-remove': return removeFriend(id);
     case 'friend-block': return blockFriend(id);
+    case 'saved-friend-add': return sendFriendRequest(id);
+    case 'saved-friend-remove': return forgetFriend(id).then(renderView);
     case 'unblock': return unblockUser(id);
     case 'profile': return openProfile(id);
     case 'join-community': return joinCommunity(id, el.dataset.visibility || 'public');
@@ -1003,12 +1033,12 @@ async function declineFriend(userId) {
 }
 async function removeFriend(userId) {
   if (!await confirmDialog('Remove friend', 'They will no longer be able to message you directly. You can send a new request later.', 'Remove friend')) return;
-  try { await api(`/friends/${enc(userId)}`, { method: 'DELETE' }); toast('Friend removed.'); await refresh(); if (state.view.type === 'friends') renderView(); }
+  try { await api(`/friends/${enc(userId)}`, { method: 'DELETE' }); await forgetFriend(userId); toast('Friend removed.'); await refresh(); if (state.view.type === 'friends') renderView(); }
   catch (e) { toast(e.message, true); }
 }
 async function blockFriend(userId) {
   if (!await confirmDialog('Block this person', 'They cannot message you, send a friend request, or invite you to a community. Existing friendship is removed.', 'Block user')) return;
-  try { await api(`/block/${enc(userId)}`, { method: 'POST' }); toast('User blocked.'); await refresh(); if (state.view.type === 'friends') renderView(); }
+  try { await api(`/block/${enc(userId)}`, { method: 'POST' }); await forgetFriend(userId); toast('User blocked.'); await refresh(); if (state.view.type === 'friends') renderView(); }
   catch (e) { toast(e.message, true); }
 }
 async function unblockUser(userId) {
@@ -1775,6 +1805,7 @@ async function boot() {
   const invite = new URLSearchParams(location.search).get('invite');
   if (invite) openJoinInvite(invite);
   connectStream();
+  if (!state.offline) saveAllChats();
 }
 boot().catch(error => { console.error('Community failed to start', error); toast('Viora Community could not start. Please refresh the page.', true); });
 
@@ -1913,14 +1944,53 @@ function applyBootstrap(data) {
 async function refresh({ quiet = true } = {}) {
   try {
     const data = await api('/bootstrap');
+    const saved = await store.snapshot();
+    state.savedFriends = lostFriends([...(saved?.friends || []), ...(saved?.savedFriends || [])], data.friends || [], data.blocked || []);
+    state.offline = false;
     applyBootstrap(data);
+    saveSnapshot();
     if (state.view.type === 'channel') await loadCommunityDetails(state.view.communityId, true);
     renderShell();
     if (isChat()) { paintMessages(); updateComposerState(); } else renderView();
     return data;
   } catch (e) {
+    const unreachable = !e.status || e.status >= 500 || e.status === 429;
+    const saved = unreachable && (!state.me || state.offline) ? await store.snapshot() : null;
+    if (saved) {
+      if (!state.offline) {
+        state.offline = true;
+        state.savedFriends = saved.savedFriends || [];
+        applyBootstrap(saved);
+        renderShell(); renderView();
+        toast('Showing the copy saved in this browser. Reconnecting…', true);
+      }
+      scheduleRefresh(10000);
+      return saved;
+    }
     if (!quiet) toast(e.message, true);
     return null;
+  }
+}
+
+function saveSnapshot() {
+  const { me, communities, dms, friends, savedFriends, requests, blocked, settings, capabilities } = state;
+  return store.saveSnapshot({ me, communities, dms, friends, savedFriends, requests, blocked, settings, capabilities });
+}
+/* Drop a friend from the saved copy, so removing or blocking them is not mistaken for lost data. */
+async function forgetFriend(id) {
+  state.friends = state.friends.filter(f => f.id !== id);
+  state.savedFriends = state.savedFriends.filter(f => f.id !== id);
+  await saveSnapshot();
+}
+/* Save every channel and conversation, not only the ones you open. One request at a time. */
+async function saveAllChats() {
+  const chats = [
+    ...state.communities.flatMap(c => (c.channels || []).map(ch => ['channel', 'channels', ch.id])),
+    ...state.dms.map(d => ['dm', 'dms', d.id])
+  ];
+  for (const [type, route, id] of chats) {
+    try { await backfill(store, type + ':' + id, before => api(`/${route}/${enc(id)}/messages` + (before ? '?before=' + enc(before) : ''))); }
+    catch (e) { if (e.status !== 403 && e.status !== 404) return; }
   }
 }
 
@@ -2133,7 +2203,7 @@ function renderFriends() {
     : state.friendTab === 'blocked' ? (state.blocked.length ? `<div class="vc-list">${state.blocked.map(id => `<div class="vc-row">${avatar({ name: 'Blocked user' })}<span class="vc-row-copy"><b>Blocked user</b><small>${esc(id.slice(0, 12))}…</small></span><button type="button" class="vc-btn sm ghost" data-act="unblock" data-id="${esc(id)}">Unblock</button></div>`).join('')}</div>` : `<div class="vc-empty"><b>No blocked users</b>People you block cannot message you or send requests.</div>`)
     : state.friendTab === 'add' ? `<form class="vc-field" id="friend-search-form" style="grid-template-columns:1fr auto;display:flex;gap:8px;align-items:center"><input id="friend-search" type="search" placeholder="Search Viora by name" value="${esc(state.friendQuery || '')}" aria-label="Search Viora users"><button class="vc-btn primary" type="submit">Search</button></form><div id="friend-results">${renderFriendResults()}</div>`
     : `<div class="vc-list">${state.friends.filter(f => state.friendTab !== 'online' || f.status === 'online').map(f => `<div class="vc-row"><span style="position:relative">${avatar(f, 'sm')}${statusDot(f)}</span><span class="vc-row-copy"><b>${esc(f.name)}</b><small>${esc(statusLabel(f))}</small></span>
-      <div class="vc-row-actions"><button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(f.id)}">Message</button><button type="button" class="vc-icon" data-act="friend-menu" data-id="${esc(f.id)}" aria-label="Friend actions">${ic('more')}</button></div></div>`).join('') || `<div class="vc-empty"><b>${state.friendTab === 'online' ? 'Nobody is online' : 'No friends yet'}</b>Search for people you know, or invite someone from a community.</div>`}</div>`;
+      <div class="vc-row-actions"><button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(f.id)}">Message</button><button type="button" class="vc-icon" data-act="friend-menu" data-id="${esc(f.id)}" aria-label="Friend actions">${ic('more')}</button></div></div>`).join('') || `<div class="vc-empty"><b>${state.friendTab === 'online' ? 'Nobody is online' : 'No friends yet'}</b>Search for people you know, or invite someone from a community.</div>`}</div>${state.friendTab === 'all' && state.savedFriends.length ? `<div class="vc-search-head" style="margin-top:14px">Saved in this browser</div><p class="vc-small vc-muted">The server did not return these friends.</p><div class="vc-list">${state.savedFriends.map(f => `<div class="vc-row">${avatar(f, 'sm')}<span class="vc-row-copy"><b>${esc(f.name)}</b><small>Saved copy</small></span><div class="vc-row-actions"><button type="button" class="vc-btn sm ghost" data-act="saved-friend-add" data-id="${esc(f.id)}">Add again</button><button type="button" class="vc-btn sm ghost" data-act="saved-friend-remove" data-id="${esc(f.id)}">Remove</button></div></div>`).join('')}</div>` : ''}`;
   return `<section class="vc-page"><div class="vc-hero" style="padding:22px"><div><span class="vc-chip purple">${ic('user')} Friends</span><h1>People you know</h1><p>Send requests, see who is around and start a private conversation.</p></div><div class="vc-hero-actions"><button type="button" class="vc-btn" data-act="group-chat">${ic('plus')} New group chat</button><button type="button" class="vc-btn ghost" data-act="friend-tab" data-tab="add">${ic('search')} Add friend</button></div></div>
     <div class="vc-tabs">${tabs.map(([id, label, n]) => `<button type="button" class="vc-tab ${state.friendTab === id ? 'on' : ''}" data-act="friend-tab" data-tab="${id}">${label}${n ? ` <span class="vc-count">${n}</span>` : ''}</button>`).join('')}</div>
     <div class="vc-grid"><div class="vc-card">${list}</div><div class="vc-card"><div class="vc-card-head"><h3>Friends on Viora</h3></div><p class="vc-small vc-muted" style="line-height:1.6">Only friends can start a direct message with you. You can block anyone, and a blocked person cannot message you or send a new request.</p><div class="vc-member-actions"><button type="button" class="vc-btn sm ghost" data-act="open-discover">${ic('globe')} Find communities</button><button type="button" class="vc-btn sm ghost" data-act="open-reminders">${ic('clock')} Reminders</button></div></div></div>
