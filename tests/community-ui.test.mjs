@@ -91,6 +91,7 @@ test('the community uses the profile photo and bio saved in this browser', async
   assert.ok(js.includes('VioraProfile.read'), 'the community reads the shared profile store');
   assert.ok(js.includes('localProfile.pictureRemoved'), 'photo removal is respected');
   assert.ok(js.includes('state.me.avatar = localProfile.picture'), 'uses the uploaded photo');
+  assert.ok(js.includes("typeof localProfile.bio === 'string'"), 'uses the saved bio, including an empty one');
   assert.ok(js.includes('state.me.bio = localProfile.bio'), 'uses the saved bio');
   assert.ok(js.includes('const avatarSrc = (mine && state.me?.avatar) || m.author?.avatar'), 'your messages use your profile photo');
   assert.ok(js.includes('user.bio'), 'other profile cards can show a bio');

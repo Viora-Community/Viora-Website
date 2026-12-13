@@ -36,6 +36,8 @@ test('the account profile edits the display name, photo and bio with clear help'
   assert.match(script, /pictureRemoved/, 'photo removal is remembered');
   assert.match(script, /Profile saved\. Your new photo stays in this browser\./, 'a browser-only photo is explained');
   assert.match(script, /data\.bio === bioValue/, 'the server bio is checked before saying it is saved');
+  assert.match(script, /Object\.prototype\.hasOwnProperty\.call\(stored, 'bio'\)/, 'an empty saved bio is not replaced by the server copy');
+  assert.match(script, /!hasStoredBio/, 'the server bio is ignored when this browser has a saved bio');
   assert.match(script, /\/api\/community\/media/, 'a new photo uses the existing media upload');
   assert.match(script, /createImageBitmap/, 'the photo is read before saving');
   assert.match(script, /toDataURL\('image\/webp'/, 'the photo is cropped and compressed');

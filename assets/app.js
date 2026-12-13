@@ -363,7 +363,8 @@ if (page === 'account') {
     let photoChanged = false;
     let photoRemoved = !!(stored.pictureRemoved || s.pictureRemoved);
     if (photoRemoved && !isPicture(stored.picture)) photo = '';
-    let bio = typeof stored.bio === 'string' && stored.bio ? stored.bio.slice(0, 280) : typeof s.bio === 'string' ? s.bio.slice(0, 280) : '';
+    const hasStoredBio = Object.prototype.hasOwnProperty.call(stored, 'bio') && typeof stored.bio === 'string';
+    let bio = hasStoredBio ? stored.bio.slice(0, 280) : typeof s.bio === 'string' ? s.bio.slice(0, 280) : '';
     const setStatus = (message = '', error = false) => { if (!profileStatus) return; profileStatus.textContent = message; profileStatus.style.color = error ? '#ff5d73' : 'var(--muted)'; };
     const updatePhotoControls = () => { if (photoRemove) photoRemove.hidden = !(photo || (!photoRemoved && basePicture)); };
     function updatePreview() {
@@ -480,7 +481,7 @@ if (page === 'account') {
       if (!d) return;
       let changed = false;
       if (typeof d.name === 'string' && d.name && d.name !== s.name) { s.name = d.name; nameInput.value = d.name; changed = true; }
-      if (typeof d.bio === 'string' && !stored.bio && !bio && d.bio) { bio = d.bio.slice(0, 280); bioInput.value = bio; changed = true; }
+      if (typeof d.bio === 'string' && !hasStoredBio && !bio && d.bio) { bio = d.bio.slice(0, 280); bioInput.value = bio; changed = true; }
       if (typeof d.pictureRemoved === 'boolean' && !('pictureRemoved' in stored)) { photoRemoved = d.pictureRemoved; changed = true; }
       if (typeof d.pictureBase === 'string' && d.pictureBase && !s.pictureBase) s.pictureBase = d.pictureBase;
       if (typeof d.picture === 'string' && d.picture && !photo && !photoRemoved) { photo = d.picture; changed = true; }

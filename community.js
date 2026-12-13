@@ -1932,7 +1932,7 @@ function applyBootstrap(data) {
   if (state.me) {
     if (localProfile.pictureRemoved) { state.me.avatar = ''; state.me.pictureRemoved = true; }
     else if (localProfile.picture) state.me.avatar = localProfile.picture;
-    if (localProfile.bio) state.me.bio = localProfile.bio;
+    if (typeof localProfile.bio === 'string') state.me.bio = localProfile.bio;
   }
   state.communities = Array.isArray(data.communities) ? data.communities : [];
   const localDesigns = readLocalMap(DESIGN_KEY), localBrands = readLocalMap(BRAND_KEY);
