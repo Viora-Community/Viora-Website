@@ -12,6 +12,17 @@ export function render(md) {
   const close = () => { if (list) { out += `</${list}>`; list = ''; } };
   while (i < lines.length) {
     const l = lines[i];
+    const fence = l.match(/^\s*```\s*([a-zA-Z0-9+#._-]*)\s*$/);
+    if (fence) {
+      close();
+      const language = fence[1].replace(/[^a-zA-Z0-9+#._-]/g, '').slice(0, 24);
+      const code = [];
+      i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { code.push(lines[i]); i++; }
+      if (i < lines.length) i++;
+      out += `<pre><code${language ? ` class="language-${language}"` : ''}>${esc(code.join('\n'))}</code></pre>`;
+      continue;
+    }
     if (/^\s*\|.+\|\s*$/.test(l) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] || '')) {
       close(); const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
       out += '<div class="tbl"><table><thead><tr>' + cells(l).map(c => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>'; i += 2;

@@ -17,6 +17,19 @@ test('the app inline module parses before the chat UI can initialize', async () 
   assert.doesNotThrow(() => new AsyncFunction(body.slice(iife)));
 });
 
+test('the test app inline module parses too', async () => {
+  const html = await readFile(new URL('../test/app/index.html', import.meta.url), 'utf8');
+  const start = html.indexOf('<script type="module">');
+  const end = html.indexOf('</script>', start);
+  assert.notEqual(start, -1, 'test/app/index.html must include its chat module');
+  assert.notEqual(end, -1, 'the test chat module must be closed');
+  const body = html.slice(start + '<script type="module">'.length, end);
+  const iife = body.indexOf('(() => {');
+  assert.notEqual(iife, -1, 'the test chat module must initialize its app IIFE');
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  assert.doesNotThrow(() => new AsyncFunction(body.slice(iife)));
+});
+
 test('composer shows detected website favicons and the plus menu omits page attachment', async () => {
   const html = await readFile(new URL('../app.html', import.meta.url), 'utf8');
   assert.match(html, /id="link-preview"/);
@@ -151,4 +164,30 @@ test('web-search indicator follows server search progress and keeps real sources
   assert.match(html, /m\.searching \? '<div class="web-searching" role="status">Searching the web…<\/div>'/);
   assert.match(html, /Sources consulted/);
   assert.match(html, /Src\.sourcesBlock\(safeSrcs/);
+});
+
+test('You & Memory has a profile, search, filters and safe item actions', async () => {
+  const html = await readFile(new URL('../app.html', import.meta.url), 'utf8');
+  for (const id of ['mdlg', 'm-title', 'u-name', 'u-about', 'm-on', 'm-auto', 'm-q', 'm-clear', 'm-filters', 'mlist', 'm-new', 'm-add', 'm-status']) {
+    assert.match(html, new RegExp(`id="${id}"`), id);
+  }
+  for (const kind of ['all', 'preference', 'fact', 'project', 'context']) assert.match(html, new RegExp(`data-mf="${kind}"`));
+  for (const action of ['data-mp', 'data-me', 'data-md', 'data-ms', 'data-mc']) assert.ok(html.includes(action), action);
+  assert.match(html, /assets\/x\/memory\.css/);
+  assert.match(html, /upsertMemory\(D\.memory/);
+  assert.match(html, /filterMemories\(D\.memory/);
+  assert.match(html, /memoryKind\(m\)/);
+  assert.match(html, /rememberPersonalDetails\(text, D\.autoMem, c\.pid\)/);
+  assert.match(html, /normalizeMemories\(D\.memory\)/);
+  assert.match(html, /upsertMemory\(D\.memory, \{ t, pid: c\.pid \|\| null, at: Date\.now\(\) \}\)/);
+  assert.match(html, /function memSave\(\)/);
+  assert.match(html, /if \(changed && !memSave\(\)\)/);
+  assert.match(html, /memoryScope\(fact, pid\)/);
+  assert.match(html, /function memNameHint\(\)/);
+  assert.match(html, /memNameHint\(\); memAvatar\(\); render\(\)/);
+  assert.match(html, /function memFocus\(/);
+  assert.match(html, /box\.value = value; box\.focus\(\)/);
+  assert.match(html, /memFocus\('#m-status \[data-undo\]'\)/);
+  assert.match(html, /id="m-new"[^>]*aria-label="Add a memory"/);
+  assert.doesNotMatch(html, /<label class="mem-search"/);
 });
