@@ -55,6 +55,7 @@
     const { view, tab } = state;
     if (!view) return;
     $('#cz-points').textContent = fmt(view.points);
+    $('#cz-reset').hidden = !Object.values(view.equipped).some(Boolean);
     $$('.cz-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     const notes = [];
     if (tab === 'credits') notes.push(view.creditSales.reason || 'Bought credits are bonus credits. They never expire and are used after your regular allowance.');
@@ -120,6 +121,19 @@
     finally { state.busy = false; }
   }
 
+  /** Back to the default look. Everything bought stays owned. */
+  async function resetLook() {
+    if (state.busy) return;
+    state.busy = true;
+    try {
+      for (const [kind, id] of Object.entries(state.view.equipped)) {
+        if (id) applyView(await api('/api/shop/equip', 'POST', { kind, itemId: null }));
+      }
+      toast('Default look restored. Your purchases are still yours.');
+    } catch (error) { toast(error.message, true); }
+    finally { state.busy = false; }
+  }
+
   function showGate() { $('#cz-gate').classList.add('show'); $('#cz-content').hidden = true; $('#cz-loading').hidden = true; }
 
   async function load() {
@@ -146,6 +160,7 @@
     if (!item) return;
     if (button.dataset.act === 'buy') openDialog(item); else equip(item, button.dataset.act === 'on');
   });
+  $('#cz-reset').addEventListener('click', resetLook);
   $('#cz-dlg-close').addEventListener('click', closeDialog);
   $('#cz-dlg-cancel').addEventListener('click', closeDialog);
   $('#cz-dlg-buy').addEventListener('click', buy);

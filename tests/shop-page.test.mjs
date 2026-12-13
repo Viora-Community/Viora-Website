@@ -23,6 +23,8 @@ test('the shop sells credits and looks, and sends item ids only', async () => {
   const js = await read('shop.js');
   assert.match(js, /\/api\/shop\/buy', 'POST', \{ itemId: item\.id, requestId: state\.requestId \}/);
   assert.match(js, /\/api\/shop\/equip/);
+  assert.match(page, /id="cz-reset"/);
+  assert.match(js, /kind, itemId: null/, 'reset switches every look off');
   assert.doesNotMatch(js, /\b(price|points|balance|credits)\s*:/, 'request bodies never carry an amount');
 });
 
