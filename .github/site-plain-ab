@@ -1,0 +1,144 @@
+imer); }
+    }
+    async function saveAccountProfile(body) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 20000);
+      try {
+        const r = await fetch(VIORA.authApi + '/api/account/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (s.token || '') },
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+        return { r, data: await r.json().catch(() => ({})) };
+      } finally { clearTimeout(timer); }
+    }
+    const stored = readLocalProfile(s.email);
+    const name = s.name || (typeof stored.name === 'string' && stored.name.trim() ? stored.name.trim() : '') || (s.email || 'Account').split('@')[0];
+    const av = $('#avatar');
+    const nameInput = $('#pf-name'), bioInput = $('#pf-bio'), bioCount = $('#pf-bio-count');
+    const photoInput = $('#pf-photo'), photoRemove = $('#pf-photo-remove'), photoPick = $('#pf-photo-pick');
+    const previewAvatar = $('#pf-preview-avatar'), previewName = $('#pf-preview-name'), previewBio = $('#pf-preview-bio');
+    const profileStatus = $('#pf-status');
+    const sessionPhoto = isPicture(s.picture) ? String(s.picture) : '';
+    const basePicture = isPicture(s.pictureBase) ? String(s.pictureBase) : sessionPhoto && !sessionPhoto.startsWith('data:') ? sessionPhoto : '';
+    const sessionCustom = sessionPhoto && sessionPhoto !== basePicture ? sessionPhoto : '';
+    let photo = isPicture(stored.picture) ? String(stored.picture) : sessionCustom;
+    let photoChanged = false;
+    let photoRemoved = !!(stored.pictureRemoved || s.pictureRemoved);
+    if (photoRemoved && !isPicture(stored.picture)) photo = '';
+    let bio = typeof stored.bio === 'string' && stored.bio ? stored.bio.slice(0, 280) : typeof s.bio === 'string' ? s.bio.slice(0, 280) : '';
+    const setStatus = (message = '', error = false) => { if (!profileStatus) return; profileStatus.textContent = message; profileStatus.style.color = error ? '#ff5d73' : 'var(--muted)'; };
+    const updatePhotoControls = () => { if (photoRemove) photoRemove.hidden = !(photo || (!photoRemoved && basePicture)); };
+    function updatePreview() {
+      const shownName = (nameInput?.value || name || 'Your name').trim() || 'Your name';
+      const shownBio = (bioInput?.value || '').trim();
+      if (previewName) previewName.textContent = shownName;
+      if (previewBio) { previewBio.textContent = shownBio || 'Your bio will show here.'; previewBio.classList.toggle('empty', !shownBio); }
+      if (bioCount) bioCount.textContent = (bioInput?.value || '').length + ' / 280';
+      paintAvatar(av, photo || (photoRemoved ? '' : basePicture), shownName);
+      paintAvatar(previewAvatar, photo || (photoRemoved ? '' : basePicture), shownName);
+    }
+     if (nameInput) nameInput.value = name;
++    if (bioInput) bioInput.value = bio;
++    $('#a-name').textContent = name; $('#a-email').textContent = s.email;
+     $('#kv-email').textContent = s.email;
+     $('#kv-prov').textContent = s.provider === 'password' ? 'Email and password' : 'Google';
+     $('#kv-since').textContent = new Date(s.at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+     $('#signout').onclick = () => { Auth.signOut(); location.href = 'index.html'; };
++    updatePhotoControls();
++    updatePreview();
++    nameInput?.addEventListener('input', updatePreview);
++    bioInput?.addEventListener('input', updatePreview);
++    photoPick?.addEventListener('click', () => photoInput?.click());
++    photoInput?.addEventListener('change', async () => {
++      const file = photoInput.files?.[0];
++      if (!file) return;
++      setStatus('Preparing photo…');
++      try {
++        photo = await fitProfilePhoto(file);
++        photoChanged = true;
++        photoRemoved = false;
++        updatePhotoControls(); updatePreview();
++        setStatus('Photo ready. Save your profile to keep it.');
++      } catch (error) { setStatus(error.message || 'That photo could not be used.', true); }
++      finally { photoInput.value = ''; }
++    });
++    photoRemove?.addEventListener('click', () => {
++      photo = ''; photoChanged = true; photoRemoved = true;
++      updatePhotoControls(); updatePreview();
++      setStatus('Photo removed. Save your profile to keep this change.');
++    });
+     const profileForm = $('#profile-form');
+     if (profileForm) profileForm.onsubmit = async e => {
+       e.preventDefault();
+-      const input = $('#pf-name'), status = $('#pf-status'), button = profileForm.querySelector('button[type="submit"]');
+-      const value = input.value.trim();
+-      if (!value || value.length > 80) { status.textContent = 'Enter a display name between 1 and 80 characters.'; input.focus(); return; }
+-      button.disabled = true; status.textContent = 'Saving…';
++      const value = nameInput.value.trim();
++      const bioValue = (bioInput?.value || '').trim().slice(0, 280);
++      if (!value || value.length > 80) { setStatus('Enter a display name between 1 and 80 characters.', true); nameInput.focus(); return; }
++      const button = profileForm.querySelector('button[type="submit"]');
++      button.disabled = true;
++      let photoValue = photo;
++      if (photoChanged && photo && photo.startsWith('data:image/')) {
++        setStatus('Uploading photo…');
++        photoValue = await uploadProfilePhoto(photo);
++        photo = photoValue;
++        updatePreview();
++      }
++      if (photoRemoved) photoValue = '';
++      const photoIsLocal = photoValue.startsWith('data:image/');
++      s.name = value; s.bio = bioValue;
++      s.picture = photoRemoved ? '' : (photoValue || '');
++      s.pictureRemoved = photoRemoved;
++      if (!s.pictureBase && basePicture) s.pictureBase = basePicture;
++      let keptLocally = false;
+       try {
+-        const r = await fetch(VIORA.authApi + '/api/account/profile', {
+-          method: 'POST',
+-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (s.token || '') },
+-          body: JSON.stringify({ name: value })
+-        });
+-        const data = await r.json().catch(() => ({}));
+-        if (!r.ok) throw new Error(data.error || 'Your profile could not be saved.');
+-        s.name = value; LS.set('viora_session', s);
+-        $('#a-name').textContent = value;
+-        status.textContent = 'Saved.';
+-      } catch (error) { status.textContent = error.message || 'Your profile could not be saved.'; }
+-      finally { button.disabled = false; }
++        keptLocally = window.VioraProfile
++          ? VioraProfile.write(s.email, { name: value, bio: bioValue, picture: photoValue || '', pictureRemoved: photoRemoved })
++          : (() => { localStorage.setItem(profileKey(s.email), JSON.stringify({ name: value, bio: bioValue, picture: photoValue || '', pictureRemoved: photoRemoved })); return true; })();
++      } catch {}
++      try { LS.set('viora_session', s); } catch {}
++      $('#a-name').textContent = value;
++      setStatus('Saving…');
++      try {
++        const payload = { name: value, bio: bioValue };
++        if (photoRemoved) payload.picture = '';
++        else if (photoValue && /^https:\/\//.test(photoValue)) payload.picture = photoValue;
++        const result = await saveAccountProfile(payload);
++        const r = result.r, data = result.data;
++        let nameOnly = false;
++        if (!r.ok && r.status !== 401) {
++          setStatus('Saving name…');
++          const retryResult = await saveAccountProfile({ name: value });
++          const retry = retryResult.r, retryData = retryResult.data;
++          if (!retry.ok) throw new Error(retryData.error || data.error || 'Your profile could not be saved.');
++          nameOnly = true;
++        } else if (!r.ok) {
++          throw new Error(data.error || 'Your profile could not be saved. Sign in again and retry.');
++        }
++        const bioOnServer = typeof data.bio === 'string' && data.bio === bioValue;
++        const pictureOnServer = !Object.prototype.hasOwnProperty.call(payload, 'picture') || data.picture === payload.picture;
++        const fullySaved = bioOnServer && pictureOnServer;
++        setStatus(nameOnly
++          ? keptLocally ? 'Name saved. Your photo and bio are saved in this browser.' : 'Name saved, but this browser could not keep the photo and bio.'
++          : !fullySaved ? keptLocally ? 'Name saved. Your photo and bio are saved in this browser.' : 'Name saved, but this browser could not keep the photo and bio.'
++          : photoIsLocal ? 'Profile saved. Your new photo stays in this browser.' : keptLocally ? 'Profile saved.' : 'Profile saved, but this browser could not keep a copy.');
++      } catch (error) {
++        if (keptLocally) setStatus('Saved in this browser only. Your account was not updated.');
++        else setStatus(error.message || 'Your profile could not be saved. Try again.', true);
++      } finally { button.disabled =
