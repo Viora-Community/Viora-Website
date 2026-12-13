@@ -1863,12 +1863,22 @@ async function boot() {
     open();
   }
   const data = await refresh({ quiet: false });
-  if (!data && !saved) { toast('Viora Community could not load. Check your connection and try again.', true); return; }
+  if (!data && !saved && !(await waitForServer())) return;
   if (!saved) open();
   const invite = new URLSearchParams(location.search).get('invite');
   if (invite) openJoinInvite(invite);
   if (data && state.offline) toast('Showing the copy saved in this browser. Reconnecting…', true);
   connectStream();
+}
+/* Nothing saved in this browser and no answer yet: the server may be waking up, so keep trying instead of giving up.
+   Returns false when the session ended, because the sign-in gate is showing then. */
+async function waitForServer() {
+  for (let attempt = 0; !$('#app').hidden; attempt++) {
+    $('#view').innerHTML = `<section class="vc-page"><div class="vc-empty" role="status"><b>Viora Community is still loading</b>The server has not answered yet. It may be waking up, so this page keeps trying.<br><br><button type="button" class="vc-btn primary" id="boot-retry">Try now</button></div></section>`;
+    await new Promise(done => { const timer = setTimeout(done, Math.min(3000 * 2 ** attempt, 30000)); $('#boot-retry').onclick = () => { clearTimeout(timer); done(); }; });
+    if (await refresh()) return true;
+  }
+  return false;
 }
 boot().catch(error => { console.error('Community failed to start', error); toast('Viora Community could not start. Please refresh the page.', true); });
 
