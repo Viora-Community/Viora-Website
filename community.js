@@ -515,7 +515,9 @@ async function loadMessages(before = '') {
     if (requestSeq !== messageLoadSeq || requestKey !== scopeKey()) return;
     state.loadingMessages = false;
     if (e.status === 403 || e.status === 404) state.messages = [];
-    paintMessages(); toast(e.message, true);
+    paintMessages();
+    if (!e.status && state.messages.length) { state.disconnected = true; toast('Showing the copy saved in this browser. Reconnecting…', true); scheduleRefresh(10000); }
+    else toast(e.message, true);
   }
 }
 
@@ -963,12 +965,7 @@ document.addEventListener('submit', async event => {
   if (form.id === 'composer-form') { event.preventDefault(); return sendMessage(event); }
   if (form.id === 'friend-search-form') {
     event.preventDefault();
-    const q = ($('#friend-search')?.value || '').trim();
-    state.friendQuery = q;
-    if (q.length < 2) { state.friendResults = []; const holder = $('#friend-results'); if (holder) holder.innerHTML = renderFriendResults(); return; }
-    try { state.friendResults = (await api('/users?q=' + enc(q))).users || []; const holder = $('#friend-results'); if (holder) holder.innerHTML = renderFriendResults(); }
-    catch (e) { toast(e.message, true); }
-    return;
+    return searchFriends(($('#friend-search')?.value || '').trim());
   }
   if (form.id === 'discover-form') {
     event.preventDefault();
@@ -991,6 +988,7 @@ document.addEventListener('input', event => {
   if (el.id === 'composer-input') {
     state.draft = el.value; autoGrow(el); renderComposerExtras(); sendTyping();
   }
+  if (el.id === 'friend-search') { clearTimeout(friendSearchTimer); const q = el.value.trim(); friendSearchTimer = setTimeout(() => searchFriends(q), 180); }
   if (el.id === 'search-input') { clearTimeout(quickTimer); const q = el.value.trim(); if (q.length >= 2) quickTimer = setTimeout(() => quickSearch(q), 260); else $('#quick-results').hidden = true; }
 });
 document.addEventListener('change', event => {
@@ -1014,35 +1012,82 @@ document.addEventListener('change', event => {
 });
 let quickTimer = 0;
 /* ---------- friends ---------- */
-async function refreshFriendResults() {
-  if (!state.friendQuery || state.friendQuery.length < 2) { state.friendResults = []; return; }
-  try { state.friendResults = (await api('/users?q=' + enc(state.friendQuery))).users || []; } catch {}
+let friendSearchSeq = 0, friendSearchTimer = 0;
+function paintFriendResults() { const holder = $('#friend-results'); if (holder) holder.innerHTML = renderFriendResults(); }
+async function searchFriends(q) {
+  clearTimeout(friendSearchTimer);
+  const seq = ++friendSearchSeq;
+  state.friendQuery = q;
+  state.friendSearching = q.length >= 2;
+  if (q.length < 2) state.friendResults = [];
+  paintFriendResults();
+  if (q.length < 2) return;
+  try {
+    const users = (await api('/users?q=' + enc(q))).users || [];
+    if (seq !== friendSearchSeq) return;
+    state.friendResults = users;
+  } catch (e) { if (seq !== friendSearchSeq) return; toast(e.message, true); }
+  state.friendSearching = false;
+  paintFriendResults();
 }
-async function sendFriendRequest(userId) {
-  if (!userId) return;
-  try { await api('/friends/requests', { method: 'POST', body: { userId } }); toast('Friend request sent.'); await refresh(); await refreshFriendResults(); if (state.view.type === 'friends') renderView(); }
-  catch (e) { toast(e.message, true); }
+/* Show the result of a friend action at once, then confirm it with the server. */
+const busyFriends = new Set();
+async function friendAction(userId, apply, request, done) {
+  if (!userId || busyFriends.has(userId)) return;
+  busyFriends.add(userId);
+  const user = userById(userId) || { id: userId, name: 'Viora user' };
+  const before = { friends: state.friends, requests: state.requests, friendResults: state.friendResults };
+  apply(user);
+  renderBadges(); renderSidebar();
+  if (state.view.type === 'friends') renderView();
+  try {
+    const out = await request();
+    toast(done(out, user));
+  } catch (e) { Object.assign(state, before); toast(e.message, true); if (state.view.type === 'friends') renderView(); }
+  finally { busyFriends.delete(userId); }
+  await refresh();
 }
-async function acceptFriend(userId) {
-  try { await api(`/friends/requests/${enc(userId)}/accept`, { method: 'POST' }); toast('You are friends now.'); await refresh(); await refreshFriendResults(); if (state.view.type === 'friends') renderView(); }
-  catch (e) { toast(e.message, true); }
+const without = (list, id) => list.filter(u => u.id !== id);
+const marked = (id, flags) => state.friendResults.map(u => u.id === id ? { ...u, ...flags } : u);
+function nowFriends(user) {
+  state.friends = [...without(state.friends, user.id), { id: user.id, name: user.name, avatar: user.avatar || '', status: user.status || 'offline' }];
+  state.requests = { incoming: without(state.requests.incoming, user.id), outgoing: without(state.requests.outgoing, user.id) };
+  state.friendResults = marked(user.id, { friend: true, incoming: false, outgoing: false });
 }
-async function declineFriend(userId) {
-  try { await api(`/friends/requests/${enc(userId)}/decline`, { method: 'POST' }); toast('Request declined.'); await refresh(); if (state.view.type === 'friends') renderView(); }
-  catch (e) { toast(e.message, true); }
+function sendFriendRequest(userId) {
+  if (state.requests.incoming.some(u => u.id === userId)) return acceptFriend(userId);
+  return friendAction(userId, user => {
+    state.requests = { ...state.requests, outgoing: [...without(state.requests.outgoing, userId), user] };
+    state.friendResults = marked(userId, { outgoing: true });
+  }, () => api('/friends/requests', { method: 'POST', body: { userId } }),
+  out => out.accepted ? 'You are friends now.' : out.already ? 'You are already friends.' : 'Friend request sent.');
+}
+function acceptFriend(userId) {
+  return friendAction(userId, nowFriends, () => api(`/friends/requests/${enc(userId)}/accept`, { method: 'POST' }), () => 'You are friends now.');
+}
+function declineFriend(userId) {
+  return friendAction(userId, () => {
+    state.requests = { ...state.requests, incoming: without(state.requests.incoming, userId) };
+    state.friendResults = marked(userId, { incoming: false });
+  }, () => api(`/friends/requests/${enc(userId)}/decline`, { method: 'POST' }), () => 'Request declined.');
 }
 async function removeFriend(userId) {
   if (!await confirmDialog('Remove friend', 'They will no longer be able to message you directly. You can send a new request later.', 'Remove friend')) return;
-  try { await api(`/friends/${enc(userId)}`, { method: 'DELETE' }); await forgetFriend(userId); toast('Friend removed.'); await refresh(); if (state.view.type === 'friends') renderView(); }
-  catch (e) { toast(e.message, true); }
+  return friendAction(userId, () => {
+    state.friends = without(state.friends, userId);
+    state.friendResults = marked(userId, { friend: false });
+  }, async () => { await api(`/friends/${enc(userId)}`, { method: 'DELETE' }); await forgetFriend(userId); }, () => 'Friend removed.');
 }
 async function blockFriend(userId) {
   if (!await confirmDialog('Block this person', 'They cannot message you, send a friend request, or invite you to a community. Existing friendship is removed.', 'Block user')) return;
-  try { await api(`/block/${enc(userId)}`, { method: 'POST' }); await forgetFriend(userId); toast('User blocked.'); await refresh(); if (state.view.type === 'friends') renderView(); }
-  catch (e) { toast(e.message, true); }
+  return friendAction(userId, () => {
+    state.friends = without(state.friends, userId);
+    state.requests = { incoming: without(state.requests.incoming, userId), outgoing: without(state.requests.outgoing, userId) };
+    state.friendResults = without(state.friendResults, userId);
+  }, async () => { await api(`/block/${enc(userId)}`, { method: 'POST' }); await forgetFriend(userId); }, () => 'User blocked.');
 }
 async function unblockUser(userId) {
-  try { await api(`/block/${enc(userId)}`, { method: 'DELETE' }); toast('User unblocked.'); await refresh(); if (state.view.type === 'friends') renderView(); }
+  try { await api(`/block/${enc(userId)}`, { method: 'DELETE' }); toast('User unblocked.'); await refresh(); await searchFriends(state.friendQuery || ''); if (state.view.type === 'friends') renderView(); }
   catch (e) { toast(e.message, true); }
 }
 async function startDM(userId) {
@@ -1796,16 +1841,27 @@ async function boot() {
   fillIcons();
   bindChrome();
   startLive();
+  // Draw the saved copy right away; the server's answer replaces it when it arrives.
+  const saved = await store.snapshot();
+  const open = () => {
+    const initial = parseHash();
+    if (initial.type === 'channel' && communityById(initial.communityId)) openChannel(initial.communityId, initial.channelId);
+    else if (initial.type === 'dm' && state.dms.some(d => d.id === initial.dmId)) openDM(initial.dmId);
+    else openHome();
+  };
+  if (saved) {
+    state.savedFriends = saved.savedFriends || [];
+    applyBootstrap(saved);
+    state.offline = true; // until the server answers
+    open();
+  }
   const data = await refresh({ quiet: false });
-  if (!data) { toast('Viora Community could not load. Check your connection and try again.', true); return; }
-  const initial = parseHash();
-  if (initial.type === 'channel' && communityById(initial.communityId)) openChannel(initial.communityId, initial.channelId);
-  else if (initial.type === 'dm' && currentDM()) openDM(initial.dmId);
-  else openHome();
+  if (!data && !saved) { toast('Viora Community could not load. Check your connection and try again.', true); return; }
+  if (!saved) open();
   const invite = new URLSearchParams(location.search).get('invite');
   if (invite) openJoinInvite(invite);
+  if (data && state.offline) toast('Showing the copy saved in this browser. Reconnecting…', true);
   connectStream();
-  if (!state.offline) saveAllChats();
 }
 boot().catch(error => { console.error('Community failed to start', error); toast('Viora Community could not start. Please refresh the page.', true); });
 
@@ -1941,22 +1997,29 @@ function applyBootstrap(data) {
   renderBadges();
 }
 
+let refreshSeq = 0;
 async function refresh({ quiet = true } = {}) {
+  const seq = ++refreshSeq;
   try {
     const data = await api('/bootstrap');
+    if (seq !== refreshSeq) return data;
     const saved = await store.snapshot();
     state.savedFriends = lostFriends([...(saved?.friends || []), ...(saved?.savedFriends || [])], data.friends || [], data.blocked || []);
     state.offline = false;
+    const reconnected = state.disconnected;
+    state.disconnected = false;
     applyBootstrap(data);
     saveSnapshot();
+    if (!state.synced) { state.synced = true; saveAllChats(); }
     if (state.view.type === 'channel') await loadCommunityDetails(state.view.communityId, true);
     renderShell();
-    if (isChat()) { paintMessages(); updateComposerState(); } else renderView();
+    if (isChat()) { paintMessages(); updateComposerState(); if (reconnected) loadMessages(); } else renderView();
     return data;
   } catch (e) {
     const unreachable = !e.status || e.status >= 500 || e.status === 429;
     const saved = unreachable && (!state.me || state.offline) ? await store.snapshot() : null;
     if (saved) {
+      state.disconnected = true;
       if (!state.offline) {
         state.offline = true;
         state.savedFriends = saved.savedFriends || [];
@@ -2121,7 +2184,14 @@ function renderView() {
   const view = $('#view');
   if (!view) return;
   if (state.view.type === 'channel' || state.view.type === 'dm') { renderChat(); return; }
-  if (state.view.type === 'friends') { view.innerHTML = renderFriends(); return; }
+  if (state.view.type === 'friends') {
+    const box = $('#friend-search');
+    const typing = box && document.activeElement === box ? { value: box.value, at: box.selectionStart } : null;
+    view.innerHTML = renderFriends();
+    const next = $('#friend-search');
+    if (typing && next) { next.value = typing.value; next.focus(); next.setSelectionRange(typing.at, typing.at); }
+    return;
+  }
   if (state.view.type === 'discover') { view.innerHTML = renderDiscover(); return; }
   if (state.view.type === 'reminders') { view.innerHTML = renderReminders(); return; }
   view.innerHTML = renderHome();
@@ -2210,6 +2280,7 @@ function renderFriends() {
   </section>`;
 }
 function renderFriendResults() {
+  if (!state.friendResults.length && state.friendSearching) return `<div class="vc-empty">Searching…</div>`;
   if (!state.friendResults.length) return state.friendQuery && state.friendQuery.length >= 2 ? `<div class="vc-empty">No people found for “${esc(state.friendQuery)}”.</div>` : `<div class="vc-empty">Type at least two letters of a name.</div>`;
   return `<div class="vc-list">${state.friendResults.map(u => `<div class="vc-row"><span style="position:relative">${avatar(u, 'sm')}${statusDot(u)}</span><span class="vc-row-copy"><b>${esc(u.name)}</b><small>${esc(statusLabel(u))}${u.friend ? ' · friend' : u.incoming ? ' · sent you a request' : u.outgoing ? ' · request sent' : ''}</small></span>
     ${u.friend ? `<button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(u.id)}">Message</button>` : u.incoming ? `<button type="button" class="vc-btn sm primary" data-act="accept-request" data-id="${esc(u.id)}">Accept</button>` : u.outgoing ? `<span class="vc-chip">Pending</span>` : `<button type="button" class="vc-btn sm primary" data-act="add-friend" data-id="${esc(u.id)}">Add friend</button>`}
