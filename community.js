@@ -17,6 +17,7 @@ const $$ = s => [...document.querySelectorAll(s)];
 const token = (() => { try { return JSON.parse(localStorage.getItem('viora_session') || 'null')?.token || ''; } catch { return ''; } })();
 const account = (() => { try { return JSON.parse(localStorage.getItem('viora_session') || 'null')?.email || ''; } catch { return ''; } })();
 const store = createCommunityStore({ account });
+let earlyBootstrap = typeof window !== 'undefined' ? window.__vioraBootstrapFetch || null : null;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const state = {
@@ -100,7 +101,7 @@ function renderChat() {
   view.innerHTML = `<div class="vc-chat">${banner}
     <div class="vc-chat-head">${headAvatar}<div class="vc-row-copy"><b>${esc(name)}</b><small>${esc(sub)}</small></div>
       <span class="vc-chip purple" title="Viora Flash reads a message only when you address it">${ic('bot')} Viora Flash</span>
-      <div class="vc-chat-tools"><button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('user')}</button></div>
+      <div class="vc-chat-tools"><button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('users')}</button></div>
     </div>
     <div class="vc-chat-scroll" id="chat-scroll"><div class="vc-load-old" id="load-old" hidden><button type="button" class="vc-btn sm ghost" data-act="load-old">Load older messages</button></div><div id="chat-msgs"></div><div class="vc-typing" id="typing-line"></div><div id="ai-live"></div></div>
     ${composerHtml(null, dm, null)}
@@ -150,7 +151,7 @@ function channelHeadHtml(c, ch, design) {
       <small>${esc(sub)} · ${esc(design.tagline)}</small>
     </div>
     <span class="vc-chip purple vc-design-ai" title="Viora uses the community name, channel name and topic to choose this design">${ic('sparkle')} Viora styled</span>
-    <div class="vc-chat-tools">${canManage() ? `<button type="button" class="vc-icon" data-act="channel-design" aria-label="Channel design" title="Channel design">${ic('palette')}</button>` : ''}${canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('user')}</button></div>
+    <div class="vc-chat-tools">${canManage() ? `<button type="button" class="vc-icon" data-act="channel-design" aria-label="Channel design" title="Channel design">${ic('palette')}</button>` : ''}${canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('users')}</button></div>
   </div>`;
 }
 
@@ -185,7 +186,7 @@ function pinnedHtml(ch, design) {
   const item = ch.pinned;
   const content = design.preset === 'bugs' ? bugStatus(item.content).text : item.content;
   return `<div class="vc-pinned-card" role="note" aria-label="Pinned message">
-    <div class="vc-pinned-top"><span>${ic('star')} Pinned ${design.preset === 'announcements' ? 'announcement' : 'message'}</span><span class="vc-count">${esc(item.author || 'Viora member')}</span></div>
+    <div class="vc-pinned-top"><span>${ic('pin')} Pinned ${design.preset === 'announcements' ? 'announcement' : 'message'}</span><span class="vc-count">${esc(item.author || 'Viora member')}</span></div>
     <div class="vc-pinned-body">${md(content || '')}</div>
     <div class="vc-pinned-foot"><span>${item.at ? esc(timeAgo(item.at)) : ''}</span><span class="vc-pinned-actions"><button type="button" class="vc-link" data-act="jump-pin" data-mid="${esc(item.id)}">Jump to message</button>${canManage() ? `<button type="button" class="vc-link" data-act="unpin-message" data-mid="${esc(item.id)}">Unpin</button>` : ''}</span></div>
   </div>`;
@@ -222,10 +223,10 @@ function composerHtml(ch, dm, design) {
     ${tools}
     <div class="vc-pending" id="pending"></div>
     <div class="vc-composer-row">
-      <button type="button" class="vc-icon" data-act="attach" aria-label="Attach a file" title="Attach a file">${ic('upload')}</button>
+      <button type="button" class="vc-icon" data-act="attach" aria-label="Attach a file" title="Attach a file">${ic('paperclip')}</button>
       <input id="file-input" type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,text/markdown,application/zip,.md,.txt,.mp4,.webm">
       <textarea id="composer-input" rows="1" placeholder="${esc(placeholder)}" aria-label="Write a message"></textarea>
-      <button type="button" class="vc-icon" data-act="emoji-input" aria-label="Add an emoji" title="Add an emoji">${ic('sparkle')}</button>
+      <button type="button" class="vc-icon" data-act="emoji-input" aria-label="Add an emoji" title="Add an emoji">${ic('smile')}</button>
       <button type="submit" class="vc-composer-send" id="composer-send" aria-label="Send message">${ic('send')}</button>
     </div>
     <div class="vc-composer-note" id="composer-note"><span><b>@Viora</b> asks the AI in this chat</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span></div>
@@ -238,7 +239,7 @@ function composerDesignTools(design, ch) {
   if (design.preset === 'development') return `<div class="vc-design-compose-bar"><span>${ic('terminal')} Code-friendly channel</span><button type="button" class="vc-design-inline-action" data-act="insert-code">${ic('plus')} Insert code block</button><span>Wrap code in triple backticks.</span></div>`;
   if (design.preset === 'requests') return `<div class="vc-design-compose-bar"><span>${ic('sparkle')} Suggestion card</span><span>Members can vote with the vote button on your post.</span></div>`;
   if (design.preset === 'help') return `<div class="vc-design-compose-bar"><span>${ic('help')} Question layout</span><span>When an answer works, mark the question solved.</span></div>`;
-  if (design.preset === 'announcements') return `<div class="vc-design-compose-bar"><span>${ic('bolt')} Official announcement</span><span>${ch.canPost === false ? 'Only admins and moderators can post.' : 'Keep it clear. You can pin the post after sending.'}</span></div>`;
+  if (design.preset === 'announcements') return `<div class="vc-design-compose-bar"><span>${ic(DESIGN_PRESETS.announcements.icon)} Official announcement</span><span>${ch.canPost === false ? 'Only admins and moderators can post.' : 'Keep it clear. You can pin the post after sending.'}</span></div>`;
   if (design.preset === 'showcase') return `<div class="vc-design-compose-bar"><span>${ic('camera')} Visual post</span><span>Images appear in a larger gallery frame.</span></div>`;
   return '';
 }
@@ -388,7 +389,7 @@ function messageHtml(m, design = null) {
   const av = m.ai ? `<span class="vc-msg-av vc-msg-ai"><img src="${VIORA_MARK}" alt=""></span>` : `<span class="vc-msg-av" style="${m.author?.avatar ? '' : 'background:' + colorOf(m.author?.name || '')}">${m.author?.avatar ? `<img src="${esc(m.author.avatar)}" alt="" loading="lazy">` : esc(initials(m.author?.name))}</span>`;
   const statusChip = bug ? `<span class="vc-bug-status ${statusClass}">${esc(bug.status)}</span>` : '';
   const bugControl = bug && (mine || canModerate()) ? `<label class="vc-bug-control ${statusClass}"><select data-bug-select data-mid="${esc(m.id)}" aria-label="Change bug status">${['Open', 'Investigating', 'Fixed'].map(status => `<option value="${status}" ${bug.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : statusChip;
-  const head = `<div class="vc-msg-head"><b>${esc(m.author?.name || 'Viora Flash')}</b>${m.ai ? `<span class="vc-chip purple" style="padding:0 6px;font-size:9.5px">${ic('bot')} AI</span>` : ''}${design?.preset === 'announcements' && !m.ai ? `<span class="vc-announcement-badge">${ic('bolt')} Official</span>` : ''}${pinned ? `<span class="vc-pinned-chip">${ic('star')} Pinned</span>` : ''}${m.private ? `<span class="vc-private" title="Only you can see this">${ic('lock')} private</span>` : ''}<time datetime="${esc(m.createdAt)}">${esc(fmtTime(m.createdAt))}</time>${m.editedAt ? `<span class="vc-count">(edited)</span>` : ''}</div>`;
+  const head = `<div class="vc-msg-head"><b>${esc(m.author?.name || 'Viora Flash')}</b>${m.ai ? `<span class="vc-chip purple" style="padding:0 6px;font-size:9.5px">${ic('bot')} AI</span>` : ''}${design?.preset === 'announcements' && !m.ai ? `<span class="vc-announcement-badge">${ic(DESIGN_PRESETS.announcements.icon)} Official</span>` : ''}${pinned ? `<span class="vc-pinned-chip">${ic('pin')} Pinned</span>` : ''}${m.private ? `<span class="vc-private" title="Only you can see this">${ic('lock')} private</span>` : ''}<time datetime="${esc(m.createdAt)}">${esc(fmtTime(m.createdAt))}</time>${m.editedAt ? `<span class="vc-count">(edited)</span>` : ''}</div>`;
   const reply = m.replyTo ? `<div class="vc-reply"><b>${esc(m.replyTo.author)}</b><span>${esc(m.replyTo.content || 'A message')}</span></div>` : '';
   const ideaRow = design?.preset === 'requests' && !m.ai && !m.deleted ? `<div class="vc-idea-row"><button type="button" class="vc-idea-vote ${myVote ? 'mine' : ''}" data-act="vote-idea" data-mid="${esc(m.id)}" aria-pressed="${myVote}" title="${myVote ? 'Remove your vote' : 'Vote for this idea'}"><span aria-hidden="true">▲</span><b>${votes}</b><small>${votes === 1 ? 'vote' : 'votes'}</small></button><span class="vc-idea-label">${ic('sparkle')} Suggestion</span></div>` : '';
   const bugRow = bug ? `<div class="vc-bug-row">${bugControl}<span class="vc-bug-note">${bug.status === 'Fixed' ? 'This report is closed.' : bug.status === 'Investigating' ? 'The team is looking into this.' : 'Waiting for triage.'}</span></div>` : '';
@@ -396,7 +397,7 @@ function messageHtml(m, design = null) {
   const body = m.deleted ? `<div class="vc-deleted">This message was deleted.</div>` : `<div class="vc-msg-md ${design?.preset === 'development' ? 'vc-dev-copy' : ''}">${md(displayContent).replace(/(^|[\s>])@viora\b/gi, '$1<span class="vc-at">@Viora</span>')}</div>`;
   const reactionEntries = !m.deleted && m.reactions ? Object.entries(m.reactions).filter(([emoji]) => !(design?.preset === 'requests' && emoji === '👍') && !(design?.preset === 'help' && emoji === '✅')) : [];
   const reactions = reactionEntries.length ? `<div class="vc-reactions">${reactionEntries.map(([emoji, ids]) => `<button type="button" class="vc-react ${(ids || []).includes(state.me?.id) ? 'mine' : ''}" data-act="react" data-mid="${esc(m.id)}" data-emoji="${esc(emoji)}" title="${ids.length} reaction${ids.length === 1 ? '' : 's'}">${emoji}<em>${ids.length}</em></button>`).join('')}<button type="button" class="vc-react add" data-act="react-menu" data-mid="${esc(m.id)}" aria-label="Add a reaction">${ic('plus')}</button></div>` : '';
-  const actions = `<div class="vc-msg-actions">${m.deleted ? '' : `<button type="button" data-act="react-menu" data-mid="${esc(m.id)}" title="React" aria-label="React">${ic('sparkle')}</button><button type="button" data-act="reply" data-mid="${esc(m.id)}" title="Reply" aria-label="Reply">${ic('undo')}</button>`}${canRegen ? `<button type="button" data-act="regenerate" data-mid="${esc(m.id)}" title="Regenerate response" aria-label="Regenerate response">${ic('regen')}</button>` : ''}${canPin ? `<button type="button" data-act="${pinned ? 'unpin-message' : 'pin-message'}" data-mid="${esc(m.id)}" title="${pinned ? 'Unpin message' : 'Pin to channel'}" aria-label="${pinned ? 'Unpin message' : 'Pin to channel'}">${ic('star')}</button>` : ''}${canEdit ? `<button type="button" data-act="edit-message" data-mid="${esc(m.id)}" title="Edit" aria-label="Edit">${ic('edit')}</button>` : ''}${canDelete ? `<button type="button" data-act="delete-message" data-mid="${esc(m.id)}" title="Delete" aria-label="Delete">${ic('trash')}</button>` : ''}</div>`;
+  const actions = `<div class="vc-msg-actions">${m.deleted ? '' : `<button type="button" data-act="react-menu" data-mid="${esc(m.id)}" title="React" aria-label="React">${ic('smile')}</button><button type="button" data-act="reply" data-mid="${esc(m.id)}" title="Reply" aria-label="Reply">${ic('reply')}</button>`}${canRegen ? `<button type="button" data-act="regenerate" data-mid="${esc(m.id)}" title="Regenerate response" aria-label="Regenerate response">${ic('regen')}</button>` : ''}${canPin ? `<button type="button" data-act="${pinned ? 'unpin-message' : 'pin-message'}" data-mid="${esc(m.id)}" title="${pinned ? 'Unpin message' : 'Pin to channel'}" aria-label="${pinned ? 'Unpin message' : 'Pin to channel'}">${ic('pin')}</button>` : ''}${canEdit ? `<button type="button" data-act="edit-message" data-mid="${esc(m.id)}" title="Edit" aria-label="Edit">${ic('edit')}</button>` : ''}${canDelete ? `<button type="button" data-act="delete-message" data-mid="${esc(m.id)}" title="Delete" aria-label="Delete">${ic('trash')}</button>` : ''}</div>`;
   return `<div class="vc-msg vc-design-msg ${m.ai ? 'ai' : ''} ${mine && !m.ai ? 'own' : ''} ${m.deleted ? 'deleted' : ''} ${pinned ? 'pinned' : ''}" data-mid="${esc(m.id)}">${av}<div class="vc-msg-body">${head}${reply}${ideaRow}${bugRow}${body}${helpRow}${attachmentsHtml(m, design)}${tasksHtml(m)}${pollHtml(m)}${actionHtml(m)}${reactions}</div>${actions}</div>`;
 }
 
@@ -480,24 +481,24 @@ async function openReminders() {
 }
 
 async function loadMessages(before = '') {
-  if (!isChat()) return;
+  if (!isChat()) return false;
   const scopeKey = () => state.view.type + ':' + (state.view.channelId || state.view.dmId || '');
   const requestKey = scopeKey(), requestSeq = ++messageLoadSeq;
   const path = state.view.type === 'channel' ? `/channels/${enc(state.view.channelId)}/messages` + (before ? '?before=' + enc(before) : '') : `/dms/${enc(state.view.dmId)}/messages` + (before ? '?before=' + enc(before) : '');
   const stale = () => requestSeq !== messageLoadSeq || requestKey !== scopeKey();
   if (!before) {
     const saved = await store.messages(requestKey);
-    if (stale()) return;
+    if (stale()) return false;
     if (saved.length && !state.messages.length) { state.messages = saved.slice(-50); state.loadingMessages = false; paintMessages({ stick: true }); }
   }
   try {
     const data = await api(path);
-    if (stale()) return;
+    if (stale()) return false;
     const incoming = Array.isArray(data.messages) ? data.messages : [];
     if (before) state.messages = [...incoming, ...state.messages.filter(m => !incoming.some(x => x.id === m.id))];
     else state.messages = incoming;
     const saved = await store.savePage(requestKey, incoming, { hasMore: !!data.hasMore, before });
-    if (stale()) return;
+    if (stale()) return false;
     const recovered = (saved?.messages || []).filter(m => m.savedOnly && !state.messages.some(x => x.id === m.id));
     if (recovered.length) state.messages = [...recovered, ...state.messages].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     state.hasMore = !!data.hasMore;
@@ -512,13 +513,15 @@ async function loadMessages(before = '') {
     updateComposerState();
     if (!before) markRead();
   } catch (e) {
-    if (requestSeq !== messageLoadSeq || requestKey !== scopeKey()) return;
+    if (requestSeq !== messageLoadSeq || requestKey !== scopeKey()) return false;
     state.loadingMessages = false;
     if (e.status === 403 || e.status === 404) state.messages = [];
     paintMessages();
     if (!e.status && state.messages.length) { state.disconnected = true; toast('Showing the copy saved in this browser. Reconnecting…', true); scheduleRefresh(10000); }
     else toast(e.message, true);
+    return false;
   }
+  return true;
 }
 
 async function loadOlder() {
@@ -528,10 +531,13 @@ async function loadOlder() {
   const scroller = $('#chat-scroll');
   const height = scroller?.scrollHeight || 0, top = scroller?.scrollTop || 0;
   const first = state.messages.find(m => !m.savedOnly)?.id;
+  const count = state.messages.length;
   if (!first) { state.loadingOlder = false; return; }
-  await loadMessages(first);
+  const ok = await loadMessages(first);
   state.loadingOlder = false;
+  if (!ok) return;
   if (scopeKey !== state.view.type + ':' + (state.view.channelId || state.view.dmId || '')) return;
+  if (state.messages.length === count) state.hasMore = false;
   if (scroller) scroller.scrollTop = scroller.scrollHeight - height + top;
 }
 
@@ -863,7 +869,7 @@ function openEmojiPop(button, messageId) {
 function openSideActions() {
   if (state.view.type === 'channel') return openChannelMenu();
   if (state.view.type === 'dm') return openDmMenu();
-  openModal({ title: 'Quick actions', subtitle: 'Start something new', html: `<div class="vc-list"><button type="button" class="vc-result" data-act="create-community"><span class="vc-ico-slot">${ic('plus')}</span><span><b>Create a community</b><small>Your own space, channels and roles</small></span></button><button type="button" class="vc-result" data-act="open-discover"><span class="vc-ico-slot">${ic('globe')}</span><span><b>Discover communities</b><small>Join a public community</small></span></button><button type="button" class="vc-result" data-act="group-chat"><span class="vc-ico-slot">${ic('user')}</span><span><b>New group chat</b><small>Talk with several friends</small></span></button></div>` });
+  openModal({ title: 'Quick actions', subtitle: 'Start something new', html: `<div class="vc-list"><button type="button" class="vc-result" data-act="create-community"><span class="vc-ico-slot">${ic('plus')}</span><span><b>Create a community</b><small>Your own space, channels and roles</small></span></button><button type="button" class="vc-result" data-act="open-discover"><span class="vc-ico-slot">${ic('globe')}</span><span><b>Discover communities</b><small>Join a public community</small></span></button><button type="button" class="vc-result" data-act="group-chat"><span class="vc-ico-slot">${ic('users')}</span><span><b>New group chat</b><small>Talk with several friends</small></span></button></div>` });
 }
 
 async function doAction(act, el, event) {
@@ -1451,7 +1457,7 @@ function openChannelMenu() {
   openModal({ title: '#' + ch.name, subtitle: ch.type === 'private' ? 'Private channel' : ch.type === 'announcement' ? 'Announcement channel' : 'Text channel', html: `<div class="vc-list">
     <button type="button" class="vc-result" data-act="channel-settings"><span class="vc-ico-slot">${ic('edit')}</span><span><b>Edit channel</b><small>Name, topic and private members</small></span></button>
     <button type="button" class="vc-result" data-act="channel-design"><span class="vc-ico-slot">${ic('palette')}</span><span><b>Channel design</b><small>Automatic styling, manual presets and preview</small></span></button>
-    <button type="button" class="vc-result" data-act="members"><span class="vc-ico-slot">${ic('user')}</span><span><b>Members</b><small>See who is in the community</small></span></button>
+    <button type="button" class="vc-result" data-act="members"><span class="vc-ico-slot">${ic('users')}</span><span><b>Members</b><small>See who is in the community</small></span></button>
     <button type="button" class="vc-result" data-act="invite"><span class="vc-ico-slot">${ic('plus')}</span><span><b>Invite people</b><small>Make a link or notify a friend</small></span></button>
     <button type="button" class="vc-result" data-act="community-settings"><span class="vc-ico-slot">${ic('gear')}</span><span><b>Community settings</b><small>Roles, members and identity</small></span></button>
     <button type="button" class="vc-result" data-act="channel-delete"><span class="vc-ico-slot" style="color:#fb7185">${ic('trash')}</span><span><b>Delete channel</b><small>Remove this channel for everyone</small></span></button></div>` });
@@ -1699,7 +1705,7 @@ async function deleteChannelAction() {
 }
 function openDmMenu() {
   const dm = currentDM(); if (!dm) return;
-  openModal({ title: dm.name, subtitle: dm.type === 'group' ? 'Group conversation' : 'Direct message', html: `<div class="vc-list">${dm.type === 'group' ? `<button type="button" class="vc-result" data-act="add-dm-member"><span class="vc-ico-slot">${ic('plus')}</span><span><b>Add people</b><small>Invite more friends into this group</small></span></button>` : ''}<button type="button" class="vc-result" data-act="members"><span class="vc-ico-slot">${ic('user')}</span><span><b>Members</b><small>See who is in this conversation</small></span></button><button type="button" class="vc-result" data-act="open-friends"><span class="vc-ico-slot">${ic('user')}</span><span><b>Friends</b><small>Manage your friends</small></span></button></div>` });
+  openModal({ title: dm.name, subtitle: dm.type === 'group' ? 'Group conversation' : 'Direct message', html: `<div class="vc-list">${dm.type === 'group' ? `<button type="button" class="vc-result" data-act="add-dm-member"><span class="vc-ico-slot">${ic('plus')}</span><span><b>Add people</b><small>Invite more friends into this group</small></span></button>` : ''}<button type="button" class="vc-result" data-act="members"><span class="vc-ico-slot">${ic('users')}</span><span><b>Members</b><small>See who is in this conversation</small></span></button><button type="button" class="vc-result" data-act="open-friends"><span class="vc-ico-slot">${ic('users')}</span><span><b>Friends</b><small>Manage your friends</small></span></button></div>` });
 }
 function openAddDmMember() {
   const dm = currentDM(); if (!dm || dm.type !== 'group') return;
@@ -1900,7 +1906,9 @@ function toast(message, bad = false) {
 
 /* The only network helper. A 401 means the Viora session is gone, so the gate comes back. */
 async function api(path, { method = 'GET', body, signal } = {}) {
-  const res = await fetch(BASE + path, {
+  let early = null;
+  if (path === '/bootstrap' && method === 'GET' && earlyBootstrap) { early = await Promise.resolve(earlyBootstrap).catch(() => null); earlyBootstrap = null; }
+  const res = early || await fetch(BASE + path, {
     method, signal, cache: 'no-store',
     headers: { Authorization: 'Bearer ' + token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined
@@ -2117,7 +2125,7 @@ function renderSidebar() {
       const list = c.channels.filter(ch => ch.type === type);
       if (!list.length) return '';
       return `<div class="vc-side-section">${esc(label)}${canManage() && type === 'text' ? `<button type="button" data-act="new-channel" aria-label="Create channel">${ic('plus')}</button>` : ''}</div>` + list.map(ch => `<button type="button" class="vc-chan ${state.view.channelId === ch.id ? 'on' : ''}" data-act="open-channel" data-id="${esc(ch.id)}">
-        <span class="vc-ico-slot">${ic(ch.type === 'announcement' ? 'bolt' : ch.type === 'private' ? 'lock' : designOf(ch, c).icon)}</span>
+        <span class="vc-ico-slot">${ic(ch.type === 'announcement' ? DESIGN_PRESETS.announcements.icon : ch.type === 'private' ? 'lock' : designOf(ch, c).icon)}</span>
         <span class="vc-chan-name">${esc(ch.name)}</span>${ch.unread ? `<span class="vc-badge">${ch.unread > 9 ? '9+' : ch.unread}</span>` : ''}
       </button>`).join('');
     };
@@ -2125,7 +2133,7 @@ function renderSidebar() {
       `<div class="vc-side-cta"><button type="button" class="vc-btn sm ghost" style="flex:1" data-act="invite">${ic('plus')} Invite</button>${canManage() ? `<button type="button" class="vc-btn sm ghost" data-act="community-settings" aria-label="Community settings">${ic('gear')}</button>` : ''}</div>
       <div class="vc-side-section">${esc(c.name)}</div>
       <div class="vc-mini">
-        <button type="button" data-act="open-friends">${ic('user')} Friends${state.requests.incoming.length ? `<span class="vc-badge" style="margin-left:auto">${state.requests.incoming.length}</span>` : ''}</button>
+        <button type="button" data-act="open-friends">${ic('users')} Friends${state.requests.incoming.length ? `<span class="vc-badge" style="margin-left:auto">${state.requests.incoming.length}</span>` : ''}</button>
         <button type="button" data-act="open-reminders">${ic('clock')} Reminders${state.reminders.length ? `<span class="vc-chip purple" style="margin-left:auto">${state.reminders.length}</span>` : ''}</button>
         ${myRole() === 'owner' ? `<button type="button" data-act="community-settings">${ic('gear')} Manage community</button>` : `<button type="button" data-act="leave-community">${ic('logout')} Leave community</button>`}
       </div>
@@ -2150,7 +2158,7 @@ function renderSidebar() {
     ${state.communities.length ? state.communities.map(c => `<button type="button" class="vc-dm" data-act="open-community" data-id="${esc(c.id)}">${avatar({ name: c.name, avatar: c.iconUrl }, 'sm')}<span class="vc-dm-copy"><b>${esc(c.name)}</b><small>${c.memberCount} member${c.memberCount === 1 ? '' : 's'}</small></span></button>`).join('') : `<div class="vc-side-empty">Create a community or join one.</div>`}
     <div class="vc-mini">
       <button type="button" data-act="open-discover">${ic('globe')} Discover communities</button>
-      <button type="button" data-act="open-friends">${ic('user')} Friends${state.requests.incoming.length ? `<span class="vc-badge" style="margin-left:auto">${state.requests.incoming.length}</span>` : ''}</button>
+      <button type="button" data-act="open-friends">${ic('users')} Friends${state.requests.incoming.length ? `<span class="vc-badge" style="margin-left:auto">${state.requests.incoming.length}</span>` : ''}</button>
       <button type="button" data-act="open-reminders">${ic('clock')} Reminders${state.reminders.length ? `<span class="vc-chip purple" style="margin-left:auto">${state.reminders.length}</span>` : ''}</button>
     </div>`;
 }
@@ -2177,7 +2185,7 @@ function renderMembers() {
   }
   const online = state.friends.filter(f => f.status !== 'offline');
   panel.innerHTML = `<h4>Friends — ${state.friends.length}</h4>${state.friends.slice(0, 25).map(f => `<button type="button" class="vc-member" data-act="profile" data-id="${esc(f.id)}"><span class="vc-av-wrap">${avatar(f, 'sm')}${statusDot(f)}</span><span class="vc-member-copy"><b>${esc(f.name)}</b><small>${esc(statusLabel(f))}</small></span></button>`).join('') || `<div class="vc-side-empty">Add friends to see them here.</div>`}
-    <div class="vc-member-actions"><button type="button" class="vc-btn sm ghost" data-act="open-friends">${ic('user')} All friends</button></div>${online.length ? '' : ''}`;
+    <div class="vc-member-actions"><button type="button" class="vc-btn sm ghost" data-act="open-friends">${ic('users')} All friends</button></div>${online.length ? '' : ''}`;
 }
 
 /* ---------- main view ---------- */
@@ -2259,7 +2267,7 @@ function renderHome() {
         </article>
         <article class="vc-card ws-panel">
           <div class="vc-card-head"><h3>${ic('users')} Teammates</h3>${online.length ? `<span class="vc-chip ok">${online.length} online</span>` : ''}</div>
-          ${state.friends.length ? `<div class="ws-list">${state.friends.slice(0, 4).map(f => `<div class="ws-item"><span class="vc-av-wrap">${avatar(f, 'sm')}${statusDot(f)}</span><span class="ws-item-copy"><b>${esc(f.name)}</b><small>${esc(statusLabel(f))}</small></span><button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(f.id)}">Message</button></div>`).join('')}</div><div class="vc-member-actions"><button type="button" class="vc-btn sm ghost" data-act="open-friends">${ic('user')} All friends</button></div>` : `<div class="ws-empty"><b>No teammates yet</b>Add people you work with to message them directly.<button type="button" class="vc-btn sm primary" data-act="open-friends" data-tab="add">${ic('search')} Find people</button></div>`}
+          ${state.friends.length ? `<div class="ws-list">${state.friends.slice(0, 4).map(f => `<div class="ws-item"><span class="vc-av-wrap">${avatar(f, 'sm')}${statusDot(f)}</span><span class="ws-item-copy"><b>${esc(f.name)}</b><small>${esc(statusLabel(f))}</small></span><button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(f.id)}">Message</button></div>`).join('')}</div><div class="vc-member-actions"><button type="button" class="vc-btn sm ghost" data-act="open-friends">${ic('users')} All friends</button></div>` : `<div class="ws-empty"><b>No teammates yet</b>Add people you work with to message them directly.<button type="button" class="vc-btn sm primary" data-act="open-friends" data-tab="add">${ic('search')} Find people</button></div>`}
         </article>
       </aside>
     </div>
@@ -2275,7 +2283,7 @@ function renderFriends() {
     : state.friendTab === 'add' ? `<form class="vc-field" id="friend-search-form" style="grid-template-columns:1fr auto;display:flex;gap:8px;align-items:center"><input id="friend-search" type="search" placeholder="Search by name or full email" value="${esc(state.friendQuery || '')}" aria-label="Search Viora users"><button class="vc-btn primary" type="submit">Search</button></form><div id="friend-results">${renderFriendResults()}</div>`
     : `<div class="vc-list">${state.friends.filter(f => state.friendTab !== 'online' || f.status === 'online').map(f => `<div class="vc-row"><span style="position:relative">${avatar(f, 'sm')}${statusDot(f)}</span><span class="vc-row-copy"><b>${esc(f.name)}</b><small>${esc(statusLabel(f))}</small></span>
       <div class="vc-row-actions"><button type="button" class="vc-btn sm ghost" data-act="friend-dm" data-id="${esc(f.id)}">Message</button><button type="button" class="vc-icon" data-act="friend-menu" data-id="${esc(f.id)}" aria-label="Friend actions">${ic('more')}</button></div></div>`).join('') || `<div class="vc-empty"><b>${state.friendTab === 'online' ? 'Nobody is online' : 'No friends yet'}</b>Search for people you know, or invite someone from a community.</div>`}</div>${state.friendTab === 'all' && state.savedFriends.length ? `<div class="vc-search-head" style="margin-top:14px">Saved in this browser</div><p class="vc-small vc-muted">The server did not return these friends.</p><div class="vc-list">${state.savedFriends.map(f => `<div class="vc-row">${avatar(f, 'sm')}<span class="vc-row-copy"><b>${esc(f.name)}</b><small>Saved copy</small></span><div class="vc-row-actions"><button type="button" class="vc-btn sm ghost" data-act="saved-friend-add" data-id="${esc(f.id)}">Add again</button><button type="button" class="vc-btn sm ghost" data-act="saved-friend-remove" data-id="${esc(f.id)}">Remove</button></div></div>`).join('')}</div>` : ''}`;
-  return `<section class="vc-page"><div class="vc-hero" style="padding:22px"><div><span class="vc-chip purple">${ic('user')} Friends</span><h1>People you know</h1><p>Send requests, see who is around and start a private conversation.</p></div><div class="vc-hero-actions"><button type="button" class="vc-btn" data-act="group-chat">${ic('plus')} New group chat</button><button type="button" class="vc-btn ghost" data-act="friend-tab" data-tab="add">${ic('search')} Add friend</button></div></div>
+  return `<section class="vc-page"><div class="vc-hero" style="padding:22px"><div><span class="vc-chip purple">${ic('users')} Friends</span><h1>People you know</h1><p>Send requests, see who is around and start a private conversation.</p></div><div class="vc-hero-actions"><button type="button" class="vc-btn" data-act="group-chat">${ic('plus')} New group chat</button><button type="button" class="vc-btn ghost" data-act="friend-tab" data-tab="add">${ic('search')} Add friend</button></div></div>
     <div class="vc-tabs">${tabs.map(([id, label, n]) => `<button type="button" class="vc-tab ${state.friendTab === id ? 'on' : ''}" data-act="friend-tab" data-tab="${id}">${label}${n ? ` <span class="vc-count">${n}</span>` : ''}</button>`).join('')}</div>
     <div class="vc-grid"><div class="vc-card">${list}</div><div class="vc-card"><div class="vc-card-head"><h3>Friends on Viora</h3></div><p class="vc-small vc-muted" style="line-height:1.6">Only friends can start a direct message with you. You can block anyone, and a blocked person cannot message you or send a new request.</p><div class="vc-member-actions"><button type="button" class="vc-btn sm ghost" data-act="open-discover">${ic('globe')} Find communities</button><button type="button" class="vc-btn sm ghost" data-act="open-reminders">${ic('clock')} Reminders</button></div></div></div>
   </section>`;

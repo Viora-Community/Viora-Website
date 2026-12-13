@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { bannerCrop, BANNER_WIDTH, BANNER_HEIGHT } from '../assets/x/banner.js';
+import { ICON_NAMES } from '../assets/x/ic.js';
 
 const read = name => readFile(new URL('../' + name, import.meta.url), 'utf8');
 
@@ -78,7 +79,14 @@ test('the client covers messaging, realtime, friends, files, AI and notification
   assert.ok(js.includes('function threadHtml(id, replies, design = null)'), 'thread replies use the channel design');
   assert.ok(js.includes('syncMention = initVioraMention'), 'the composer keeps the @Viora bubble');
   assert.ok(js.includes("'@Viora ' + text"), 'snippet buttons add the @Viora mention');
-  assert.doesNotMatch(js, /localStorage\.setItem\(['"]viora_(?:messages|community|chat)/);
+  assert.ok(js.includes("from './assets/x/community-store.js?v="), 'messages use the browser copy');
+  assert.ok(js.includes('const saved = await store.messages(requestKey)'), 'the chat restores the browser copy before the network answers');
+  assert.ok(js.indexOf('const saved = await store.messages(requestKey)') < js.indexOf('const data = await api(path)'), 'the saved copy loads before the network request');
+  assert.ok(js.includes('async function saveAllChats()'), 'every channel and DM is mirrored');
+  assert.ok(js.includes('if (!state.synced) { state.synced = true; saveAllChats(); }'), 'the mirror starts once after boot');
+  assert.ok(js.includes('store.upsert(key, [data.message])'), 'live messages update the mirror');
+  assert.ok(js.includes('store.remove(key, data.messageId)'), 'deleted messages leave the mirror');
+  assert.ok(js.includes('createCommunityStore({ account })'), 'the browser copy is tied to the account');
 });
 
 test('the stylesheet follows the app theme and is responsive', async () => {
@@ -154,6 +162,44 @@ test('the banner crop covers 2048 by 768 without stretching', () => {
   assert.equal(tall.h, 2048);
   assert.equal(tall.y, -640);
   assert.equal(bannerCrop(0, 0), null);
+});
+
+test('the community page starts its data request before the module loads', async () => {
+  const [html, js] = await Promise.all([read('community.html'), read('community.js')]);
+  assert.match(html, /rel="preconnect" href="https:\/\/viora-auth-website\.onrender\.com"/);
+  assert.ok(html.indexOf('__vioraBootstrapFetch') < html.indexOf('community.js?v='), 'the early request runs before the module');
+  const imports = [...js.matchAll(/from '\.\/([^']+)'/g)].map(m => m[1]);
+  assert.equal(imports.length, 6, 'the six direct imports are checked');
+  for (const file of imports) assert.ok(html.includes('rel="modulepreload" href="' + file + '"'), 'missing modulepreload for ' + file);
+  assert.match(js, /__vioraBootstrapFetch/);
+  assert.match(js, /path === '\/bootstrap' && method === 'GET' && earlyBootstrap/);
+});
+
+test('a failed older page does not stop pagination', async () => {
+  const js = await read('community.js');
+  const load = js.slice(js.indexOf('async function loadMessages'), js.indexOf('async function loadOlder'));
+  assert.ok(load.includes('return false;'), 'a failed request reports failure');
+  assert.ok(js.includes('const ok = await loadMessages(first);'), 'load older checks the result');
+  assert.ok(js.includes('if (!ok) return;'), 'a failed page keeps hasMore');
+  assert.ok(js.includes('if (state.messages.length === count) state.hasMore = false;'), 'an empty success stops pagination');
+});
+
+test('chat controls use clear icons', async () => {
+  const [js, html, design] = await Promise.all([read('community.js'), read('community.html'), read('assets/x/channel-design.js')]);
+  for (const name of ['paperclip', 'smile', 'reply', 'pin', 'bug']) assert.ok(ICON_NAMES.includes(name), 'missing icon ' + name);
+  assert.ok(js.includes("aria-label=\"Attach a file\" title=\"Attach a file\">${ic('paperclip')}"), 'attach uses a paperclip');
+  assert.ok(js.includes("aria-label=\"Add an emoji\" title=\"Add an emoji\">${ic('smile')}"), 'emoji uses a smile');
+  assert.ok(js.includes("aria-label=\"React\">${ic('smile')}"), 'react uses a smile');
+  assert.ok(js.includes("title=\"Reply\" aria-label=\"Reply\">${ic('reply')}"), 'reply uses a reply arrow');
+  assert.ok(js.includes("${ic('pin')}</button>"), 'pin uses a pin');
+  assert.ok(js.includes("${ic('pin')} Pinned"), 'pinned labels use a pin');
+  assert.ok(js.includes("ic(ch.type === 'announcement' ? DESIGN_PRESETS.announcements.icon"), 'announcements use the preset icon');
+  assert.ok(js.includes("${ic('users')} Friends"), 'Friends uses the plural people icon');
+  assert.ok(js.includes("data-act=\"group-chat\"><span class=\"vc-ico-slot\">${ic('users')}</span>"), 'group chat uses the plural people icon');
+  assert.ok(js.includes("${ic('users')} All friends"), 'All friends uses the plural people icon');
+  assert.match(design, /id: 'announcements'[\s\S]{0,80}icon: 'megaphone'/);
+  assert.match(design, /id: 'bugs'[\s\S]{0,80}icon: 'bug'/);
+  assert.match(html, /community\.js\?v=/);
 });
 
 test('the community icon is an original local asset', async () => {

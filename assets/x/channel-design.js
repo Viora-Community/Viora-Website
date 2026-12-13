@@ -15,7 +15,7 @@ export const DESIGN_PRESETS = {
     hints: ['Friendly layout', 'Easy replies', 'Media cards']
   },
   announcements: {
-    id: 'announcements', label: 'Announcements', short: 'News', icon: 'bolt',
+    id: 'announcements', label: 'Announcements', short: 'News', icon: 'megaphone',
     accent: '#f59e0b', soft: '#3a2a12', line: '#6b4e17',
     tagline: 'Official updates, clearly marked.',
     promise: 'Prominent posts, a strong author line and a quiet reading layout.',
@@ -25,7 +25,7 @@ export const DESIGN_PRESETS = {
     hints: ['Pinned first', 'Author focus', 'Reading layout']
   },
   bugs: {
-    id: 'bugs', label: 'Bug reports', short: 'Bugs', icon: 'warn',
+    id: 'bugs', label: 'Bug reports', short: 'Bugs', icon: 'bug',
     accent: '#fb7185', soft: '#3b1720', line: '#71303f',
     tagline: 'Report the problem. Track the fix.',
     promise: 'Structured reports with Open, Investigating and Fixed status.',
