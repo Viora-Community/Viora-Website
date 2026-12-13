@@ -1,5 +1,4 @@
-/* Admin → Viora Points. Every change is checked and audit-logged by viora-auth; this only calls its admin routes
-   through the page's own api() helper. */
+/* Admin → Viora Points. Every change is checked and audit-logged by viora-auth; this only calls its admin routes. */
 (() => {
   const root = document.getElementById('rewards-admin'), tab = document.querySelector('#nav button[data-view="rewards"]');
   if (!root || !tab) return;
@@ -23,10 +22,19 @@
   const el = (tag, text) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; return n; };
   let email = '', defs = [];
 
+  const API = 'https://viora-auth-website.onrender.com';
+  const token = () => { try { return sessionStorage.getItem('viora_admin_session') || JSON.parse(localStorage.getItem('viora_session') || 'null')?.token || ''; } catch { return ''; } };
+  async function api(path, options = {}) {
+    const res = await fetch(API + path, { ...options, headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' }, cache: 'no-store' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Request failed (HTTP ' + res.status + ').');
+    return data;
+  }
+
   function show(r) {
     $('[data-user]').hidden = false;
     $('[data-t="email"]').textContent = email;
-    $('[data-t="summary"]').textContent = `${r.points.toLocaleString()} points · ${r.streak}-day streak · ${r.referral.count} invited friends · ${r.claimed ? 'free year claimed' : 'free year not claimed'}`;
+    $('[data-t="summary"]').textContent = `${r.points.toLocaleString()} points · ${r.streak}-day streak · invited friends: ${r.referral.count} · ${r.claimed ? 'free year claimed' : 'free year not claimed'}`;
     $('[data-t="ledger"]').replaceChildren(...r.ledger.map(e => el('li', `${new Date(e.at).toLocaleString()} — ${e.points > 0 ? '+' : ''}${e.points} — ${e.why}`)));
   }
   async function run(name, job) {
