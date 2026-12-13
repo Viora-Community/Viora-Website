@@ -44,6 +44,7 @@ export function describeEntry(e) {
   switch (e.type) {
     case 'spend': return { title: f, detail: 'Used', amount: e.amount, tone: 'spend' };
     case 'refund': return { title: f, detail: e.note || 'Refunded', amount: e.amount, tone: 'refund' };
+    case 'purchase': return { title: 'Credits bought', detail: e.note || 'From the Viora Shop', amount: e.amount, tone: 'grant' };
     case 'grant': return { title: 'Bonus credits added', detail: e.note || 'By an administrator', amount: e.amount, tone: 'grant' };
     case 'remove': return { title: 'Credits removed', detail: e.note || 'By an administrator', amount: e.amount, tone: 'spend' };
     case 'allowance': return { title: 'Allowance changed', detail: e.note || 'By an administrator', amount: 0, tone: 'info' };
@@ -100,6 +101,7 @@ export function initCredits({ api, token, mount, onSignedOut = () => {} } = {}) 
       <div class="vc-bar"><i></i></div>
       <div class="vc-reset"><span class="vc-reset-label">Next reset</span><b class="vc-p-reset">—</b></div>
       <p class="vc-bonus" hidden></p>
+      <a class="vc-buy" href="shop.html#credits">Buy credits with Viora Points</a>
       <h4>Recent usage</h4>
       <ol class="vc-list"><li class="vc-empty">No usage yet.</li></ol>
       <details class="vc-how">

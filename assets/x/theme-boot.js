@@ -1,7 +1,10 @@
-/* Runs in <head>. Applies the saved Viora theme before the first paint, so a custom theme never flashes the default. */
+/* Runs in <head>. Applies the saved shop looks before the first paint, so they never flash the default. */
 (() => {
   try {
     const cache = JSON.parse(localStorage.getItem('viora_customize_v1') || 'null');
+    for (const [name, attr] of [['wallpaper', 'data-vwall'], ['bubble', 'data-vbubble'], ['font', 'data-vfont']]) {
+      if (cache && cache[name]) document.documentElement.setAttribute(attr, cache[name]);
+    }
     const theme = cache && cache.theme;
     if (!theme || !theme.vars) return;
     const vars = {

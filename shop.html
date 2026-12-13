@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/png" href="assets/favicon-32.png"><script src="assets/x/prefs.js"></script>
+<script src="assets/x/theme-boot.js"></script>
+<link rel="stylesheet" href="assets/x/accent.css">
+<link rel="stylesheet" href="assets/x/prefs.css">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/v5.css">
+<link rel="stylesheet" href="assets/x/shop.css?v=20261213-2">
+<link rel="stylesheet" href="assets/x/themes.css?v=20261213-2">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("viora_theme")||"light"}catch(e){}</script>
+<title>Shop — Viora</title>
+<meta name="description" content="Spend your Viora Points on credits, themes, wallpapers, bubble styles and fonts.">
+<meta name="robots" content="noindex">
+</head>
+<body data-page="shop" class="cz-page">
+<header id="site-header"></header>
+<main class="cz-wrap">
+  <section class="cz-gate" id="cz-gate">
+    <h1>Sign in to shop</h1>
+    <p>Your purchases are saved to your Viora account. Sign in to see your Viora Points and open the shop.</p>
+    <a class="cz-btn primary" href="login.html">Sign in</a>
+    <a class="cz-btn" href="signup.html">Create an account</a>
+  </section>
+
+  <div class="cz-loading" id="cz-loading"><i></i> Loading the shop…</div>
+
+  <div id="cz-content" hidden>
+    <section class="cz-hero">
+      <div class="cz-hero-copy">
+        <p class="cz-kicker">Viora Points shop</p>
+        <h1>Spend your <em>points</em></h1>
+        <p class="cz-sub">Buy extra credits, or change how Viora looks with themes, wallpapers, bubble styles and fonts.</p>
+      </div>
+      <div class="cz-wallet">
+        <span class="cz-wallet-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
+        <div><small>Your Viora Points</small><b id="cz-points">—</b></div>
+        <a href="rewards.html">Earn more →</a>
+      </div>
+    </section>
+
+    <div class="cz-bar">
+      <nav class="cz-tabs" role="tablist" aria-label="Shop sections">
+        <button type="button" role="tab" data-tab="credits" aria-selected="true">Buy credits</button>
+        <button type="button" role="tab" data-tab="themes" aria-selected="false">Themes</button>
+        <button type="button" role="tab" data-tab="wallpapers" aria-selected="false">Wallpapers</button>
+        <button type="button" role="tab" data-tab="bubbles" aria-selected="false">Bubbles</button>
+        <button type="button" role="tab" data-tab="fonts" aria-selected="false">Fonts</button>
+      </nav>
+    </div>
+
+    <p class="cz-note" id="cz-note" hidden></p>
+    <section class="cz-shop" id="cz-shop" aria-live="polite"></section>
+  </div>
+</main>
+<footer id="site-footer"></footer>
+
+<dialog class="cz-dialog" id="cz-dialog" aria-labelledby="cz-dlg-name">
+  <div class="cz-dialog-inner">
+    <div class="cz-dialog-head">
+      <div><span class="cz-rarity" id="cz-dlg-rarity"></span><h2 id="cz-dlg-name">Item</h2></div>
+      <button type="button" class="cz-close" id="cz-dlg-close" aria-label="Close">×</button>
+    </div>
+    <div class="cz-dialog-stage" id="cz-dlg-stage"></div>
+    <div class="cz-dialog-meta"><span class="cz-price" id="cz-dlg-price"></span></div>
+    <p class="cz-dialog-desc" id="cz-dlg-desc"></p>
+    <div class="cz-dialog-line"><span>Your balance</span><b id="cz-dlg-balance">0</b></div>
+    <div class="cz-dialog-actions">
+      <button type="button" class="cz-btn ghost" id="cz-dlg-cancel">Not now</button>
+      <button type="button" class="cz-btn primary" id="cz-dlg-buy">Buy</button>
+    </div>
+    <p class="cz-dialog-note" id="cz-dlg-note"></p>
+  </div>
+</dialog>
+
+<div class="cz-toast" id="cz-toast" role="status" aria-live="polite"></div>
+<script src="assets/app.js"></script>
+<script src="assets/x/shop-apply.js?v=20261213-2"></script>
+<script src="shop.js?v=20261213-2"></script>
+</body>
+</html>

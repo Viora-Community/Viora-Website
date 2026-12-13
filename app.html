@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="assets/x/upload-cards.css?v=20261213-1">
 <link rel="stylesheet" href="assets/x/netperf.css">
 <link rel="stylesheet" href="assets/x/weather.css?v=20261205-3d">
-<link rel="stylesheet" href="assets/x/credits.css?v=20261205-1">
+<link rel="stylesheet" href="assets/x/credits.css?v=20261213-2">
 <link rel="stylesheet" href="assets/x/linux-activity.css">
 <link rel="preconnect" href="https://viora-auth-website.onrender.com" crossorigin>
 <style>
@@ -560,9 +560,8 @@ button:disabled{cursor:not-allowed;opacity:.55}
 </style>
 <link rel="stylesheet" href="assets/x/settings.css?v=20261206-1">
 <link rel="stylesheet" href="assets/x/writing.css">
-<link rel="stylesheet" href="assets/x/character.css?v=20261211-3">
-<link rel="stylesheet" href="assets/x/themes.css?v=20261211-1">
-<link rel="stylesheet" href="assets/x/credit-smash.css?v=20261211-6">
+<link rel="stylesheet" href="assets/x/themes.css?v=20261213-2">
+<link rel="stylesheet" href="assets/x/credit-smash.css?v=20261213-2">
 <link rel="stylesheet" href="assets/x/memory.css?v=20261212-8">
 <style id="account-menu-style">
 .bar-actions .acct{position:relative;display:flex;align-items:center}
@@ -611,7 +610,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
     <button type="button" id="mem" data-ic="user"> You &amp; Memory</button>
     <button type="button" id="nav-more" class="sh-more-toggle" data-ic="more" aria-expanded="false" aria-controls="nav-more-list"> More<span class="rw-caret" data-ic="caret"></span></button>
     <div class="sh-subnav" id="nav-more-list" hidden>
-      <a href="customize.html" id="nav-customize"><img class="rw-ico" src="assets/character-icon.svg" alt="" width="18" height="18">Customize Character</a>
+      <a href="shop.html" id="nav-shop"><img class="rw-ico" src="assets/shop-icon.svg" alt="" width="18" height="18">Shop</a>
       <a href="rewards.html" id="nav-rewards"><img class="rw-ico" src="assets/rewards-icon.svg" alt="" width="18" height="18">Rewards<span class="rw-chip" id="rw-streak-chip" hidden><span data-rw-flame></span><b>0</b></span></a>
       <a href="community.html" id="nav-community"><img class="rw-ico" src="assets/community-icon.svg" alt="" width="18" height="18">Viora Community</a>
     </div>
@@ -636,7 +635,6 @@ button:disabled{cursor:not-allowed;opacity:.55}
     <div class="bar-id">
       <button id="open-full" class="icon-btn" type="button" title="Chats and menu" aria-label="Open navigation" aria-controls="sh-left" aria-expanded="false" data-ic="panel"></button>
       <h1 class="wordmark">Viora</h1>
-      <a class="vchar-chip" href="customize.html" data-vchar="chip" aria-label="Customize your Viora character"></a>
       <button id="model-btn" class="model-pill" type="button" aria-expanded="false" aria-controls="model-sheet"><span class="pill-icon" id="pill-icon"></span><span class="pill-name" id="pill-name"></span><svg class="pill-caret" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
     </div>
     <div class="bar-actions">
@@ -978,8 +976,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 </dialog>
 <button id="att" type="button" hidden></button>
 
-<script type="module" src="assets/x/mascot3d.js?v=20261211-3"></script>
-<script src="assets/x/character.js?v=20261211-3"></script>
+<script src="assets/x/shop-apply.js?v=20261213-2"></script>
 <script type="module">
 import { renderMarkdown, bindCodeCopy } from './assets/x/markdown.js';
 import { icon } from './assets/x/icons.js';
@@ -1010,8 +1007,8 @@ import { initVoice } from './assets/x/voice-mode.js';
 import { VOICE_STYLE } from './assets/x/voice-human.js';
 import { suggestFollowUps, looksCutOff, CONTINUE_PROMPT } from './assets/x/suggest.js';
 import { initSettings } from './assets/x/settings.js';
-import { initCredits } from './assets/x/credits.js?v=20261205-1';
-import { playCreditSmash, closeCreditSmash } from './assets/x/credit-smash.js?v=20261211-3';
+import { initCredits } from './assets/x/credits.js?v=20261213-2';
+import { playCreditSmash, closeCreditSmash } from './assets/x/credit-smash.js?v=20261213-2';
 import { initRewardsLive } from './assets/x/rewards-live.js?v=20261210-1';
 import { vioraTimeZone, flameSvg } from './assets/x/rewards-core.js?v=20261210-1';
 import { initRecoverySettings, initSessionSettings } from './assets/x/recovery.js';

@@ -52,9 +52,8 @@ test('the out-of-credits scene is connected to a real 402, not a fake timer', as
   assert.match(app, /VioraCreditSmash\?\.play/, 'the app starts the scene');
   assert.match(app, /credit-smash\.js/, 'the scene module loads');
   assert.match(app, /credit-smash\.css/, 'the scene styles load');
-  assert.match(scene, /viora_customize_v1/, 'the equipped character is read from the catalog cache');
-  assert.match(scene, /createViewer/, 'the equipped character is rendered in 3D');
-  assert.match(scene, /mood\?\.\(|mood\(/, 'the character can change expression');
+  assert.doesNotMatch(scene, /character|mascot/i, 'no character appears in the scene');
+  assert.match(scene, /shop\.html#credits/, 'the final card links to buying credits');
   assert.match(scene, /prefers-reduced-motion/, 'reduced motion is respected');
   assert.match(scene, /soundEffects/, 'the sound setting is respected');
   assert.match(scene, /View membership plans/, 'the final card links to membership plans');
