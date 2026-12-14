@@ -208,7 +208,7 @@ All routes below need an administrator identity (`ADMIN_EMAILS` or a stored role
 | Overview | `GET /api/admin/overview`, `/models`, `/health`, `/activity`, `/settings`, `POST /checkin` |
 | Users | `GET /api/admin/users?q=&status=&plan=&role=&page=`, `POST /users/role`, `/users/status`, `/users/premium`, `/users/credits` |
 | Credits | `GET/POST /api/admin/credits/config`, `GET /credits/users`, `/credits/user`, `POST /credits/adjust`, `GET /credits/audit` |
-| Storage | `GET /storage/accounts`, `/storage/summary`, `/storage/objects`, `POST /storage/failover/resync`, `/storage/failover/copy-existing`, `/storage/diagnose`, `/storage/test`, `/storage/preview`, `/storage/delete` |
+| Storage | `GET /storage/accounts`, `/storage/tigris?prefix=&cursor=`, `/storage/summary`, `/storage/objects`, `POST /storage/failover/resync`, `/storage/failover/copy-existing`, `/storage/diagnose`, `/storage/test`, `/storage/preview`, `/storage/delete` |
 | Backups | `GET /backup/status`, `POST /backup/run`, `POST /backup/verify` |
 | Linux | `GET /linux/status`, `/linux/history`, `/linux/usage`, `POST /linux/suspend`, `/linux/resume`, `/linux/restart`, `/linux/workspace/reset` |
 | Voice | `GET /api/admin/voice`, `POST /voice/enabled` |
@@ -219,3 +219,12 @@ All routes below need an administrator identity (`ADMIN_EMAILS` or a stored role
 Storage and backup routes need `B2_*`; backups also need `BACKUP_ENABLED` and, for the second account,
 `B2_SECONDARY_*` (or `B2_BACKUP_*`) with `B2_SECONDARY_ENABLED`. Motion, Labs media and admin labs images store
 files in the same bucket.
+
+`GET /storage/accounts`, `POST /storage/diagnose` and `POST /storage/test` cover three providers: `primary`,
+`secondary` and `tigris`. Tigris is the failover fallback when `TIGRIS_ACCESS_KEY_ID`, `TIGRIS_SECRET_ACCESS_KEY`
+and `TIGRIS_BUCKET` are set (`TIGRIS_ENDPOINT` and `TIGRIS_REGION` are optional). `GET /storage/tigris` is a
+read-only page of names, sizes and dates (never file contents or keys) for the `/admin` view; the other
+object screens still use Backblaze. Its `saves` field is the last 20 copies to the active fallback
+(time, key, operation, ok/failed, error) held in server memory, so it resets on restart. It also says
+whether failover is enabled and why not, and it includes the one-off `seed` copy of existing files. The Tigris card in `/admin` lists missing variables; `diagnose` and
+`test` never return secret values.
