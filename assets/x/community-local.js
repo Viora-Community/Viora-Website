@@ -198,7 +198,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
         }));
         try { await remote('/relay', { method: 'POST', body }); }
         catch (error) {
-          if (!(error.status >= 400 && error.status < 500) || [401, 408, 429].includes(error.status)) break;
+          // 'endpoint not found' means the server has not been updated yet, so the message waits.
+          if (!(error.status >= 400 && error.status < 500) || [401, 408, 429].includes(error.status) || /endpoint not found/i.test(error.message)) break;
           await notify('system', 'A message could not be delivered: ' + error.message, null);
         }
         await changeDoc(d => { d.outbox = (d.outbox || []).filter(x => x.key !== key); });

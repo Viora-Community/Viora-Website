@@ -8,7 +8,7 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261214-1';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261214-2';
 
 const API = 'https://viora-auth-website.onrender.com';
 const $ = s => document.querySelector(s);
