@@ -1217,6 +1217,5 @@ body{line-height:1.58;letter-spacing:.002em}
   .ws-comm-grid{grid-template-columns:1fr}
 }
 
-/* Community is saved only in this browser: hide what needs other people. */
-#rail-discover, #rail-friends, [data-act="open-discover"], [data-act="open-friends"], [data-act="group-chat"],
-[data-act="invite"], [data-act="add-dm-member"], .ws-stats [data-act="open-friends"] { display: none !important; }
+/* Group chats are not delivered between people yet. */
+[data-act="group-chat"], [data-act="add-dm-member"] { display: none !important; }

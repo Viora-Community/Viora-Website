@@ -1,9 +1,8 @@
-/* Viora Community, stored only in this browser (IndexedDB).
-   Communities, channels, messages, files, reminders and notifications never go to the Community server or
-   Backblaze. `request()` answers the same paths the server used to, so the page code stays the same.
-   Nothing here is shared: other people and other devices cannot see it.
-   Viora AI is the one thing that still needs the network: when you write @Viora, `ask` sends that request
-   (and a little recent chat) to the AI service.
+/* Viora Community, saved in this browser (IndexedDB). `request()` answers the same paths the server used to.
+   With `remote` set, people, friends, invitations and community membership come from the server, and a message
+   for someone else is held there only until their browser saves it and confirms. Chats stay in the browser.
+   Without `remote`, nothing is shared. When you write @Viora, `ask` sends that request (and a little recent
+   chat) to the AI service.
    Never rename the database or drop its store in a later version. */
 
 export const LOCAL_DB = 'viora_community_local';
@@ -12,6 +11,11 @@ const MAX_FILE = 15 * 1024 * 1024;
 const PRESETS = ['general', 'announcements', 'bugs', 'requests', 'help', 'development', 'showcase', 'off-topic'];
 const BRANDS = ['viora', 'ocean', 'aurora', 'sunset', 'rose', 'mint'];
 const NOT_SHARED = 'Community is saved only in this browser, so friends, invitations and joining other communities are not available.';
+const LOCAL_ONLY = 'This community is saved only in this browser. Create a new community to invite people.';
+const MAX_SHARED_FILES = 2 * 1024 * 1024;
+const RANKS = { owner: 4, admin: 3, moderator: 2, member: 1 };
+const toBase64 = async blob => { const bytes = new Uint8Array(await blob.arrayBuffer()); let text = ''; for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(text); };
+const fromBase64 = (data, type) => new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type });
 
 const clean = (value, max) => String(value ?? '').trim().slice(0, max);
 const iso = ms => new Date(ms).toISOString();
@@ -85,7 +89,7 @@ export const chatAsker = (api, token, send = fetch) => async (prompt, { web = fa
 }));
 
 export function createLocalCommunity({ account, name = '', avatar = '', backend = indexedKV(), ask = null, now = () => Date.now(),
-  newId = () => crypto.randomUUID(), fileUrl = blob => URL.createObjectURL(blob), channel: tabs = null }) {
+  newId = () => crypto.randomUUID(), fileUrl = blob => URL.createObjectURL(blob), channel: tabs = null, remote = null }) {
   const owner = clean(account, 254).toLowerCase();
   const me = { id: 'me:' + owner, name: clean(name, 60) || owner.split('@')[0] || 'You', avatar: clean(avatar, 500), status: 'online' };
   const AI = { id: 'viora-ai', name: 'Viora Flash', avatar: '', ai: true };
@@ -134,11 +138,12 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     const readAt = d.reads[scope] || '';
     return (await messagesOf(scope)).filter(m => !m.deleted && m.author?.id !== me.id && (!readAt || m.createdAt > readAt)).length;
   };
-  const channelView = (c, ch, unread = 0) => ({ id: ch.id, name: ch.name, type: ch.type, topic: ch.topic || '', members: [], unread,
-    canPost: true, canManage: true, design: ch.design || null, pinned: ch.pinned || null });
+  const channelView = (c, ch, unread = 0) => ({ id: ch.id, name: ch.name, type: ch.type, topic: ch.topic || '', members: ch.members || [], unread,
+    canPost: c.shared ? ch.canPost !== false : true, canManage: c.shared ? !!ch.canManage : true, design: ch.design || null, pinned: ch.pinned || null });
   async function communityView(d, c) {
-    return { id: c.id, name: c.name, description: c.description || '', visibility: 'private', role: 'owner', memberCount: 1, createdAt: c.createdAt,
-      brand: c.brand || 'viora', iconUrl: await urlOf(c.iconId), bannerUrl: await urlOf(c.bannerId),
+    return { id: c.id, name: c.name, description: c.description || '', visibility: c.shared ? c.visibility : 'private', role: c.shared ? c.role : 'owner',
+      memberCount: c.shared ? c.memberCount : 1, createdAt: c.createdAt, brand: c.brand || 'viora',
+      iconUrl: c.shared ? c.iconUrl || '' : await urlOf(c.iconId), bannerUrl: c.shared ? c.bannerUrl || '' : await urlOf(c.bannerId),
       channels: await Promise.all(c.channels.map(async ch => channelView(c, ch, await unreadIn(d, 'channel:' + ch.id)))) };
   }
   async function dmView(d, dm) {
@@ -163,6 +168,121 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       return { notification: item, unread: unreadNotes(d) };
     });
     if (out) emit('notification', out);
+  }
+
+  /* ---------- delivery to other people ---------- */
+  function target(d, type, id) {
+    if (!remote) return null;
+    if (type === 'channel') { const c = d.communities.find(x => x.channels.some(ch => ch.id === id)); return c?.shared ? { scopeType: 'channel', scopeId: id, communityId: c.id } : null; }
+    const to = peerOf(d, d.dms.find(x => x.id === id));
+    return to ? { scopeType: 'dm', to } : null;
+  }
+  async function send(type, id, body) {
+    const where = target(await doc(), type, id);
+    if (!where) return;
+    await changeDoc(d => { d.outbox = [...(d.outbox || []), { key: newId(), ...where, ...body }]; });
+    flush();
+  }
+  let flushing = null;
+  /* Sends in order. Anything the network could not take stays queued and is tried again. */
+  function flush() {
+    if (!remote) return Promise.resolve();
+    return flushing || (flushing = (async () => {
+      for (;;) {
+        const item = (await doc()).outbox?.[0];
+        if (!item) break;
+        const { key, fileIds, ...body } = item;
+        if (fileIds?.length) body.message.attachments = await Promise.all(fileIds.map(async f => {
+          const blob = await backend.get(me.id.slice(3) + '|file|' + f.id);
+          return { name: f.name, contentType: f.contentType, size: f.size, data: blob ? await toBase64(blob) : '' };
+        }));
+        try { await remote('/relay', { method: 'POST', body }); }
+        catch (error) {
+          if (!(error.status >= 400 && error.status < 500) || [401, 408, 429].includes(error.status)) break;
+          await notify('system', 'A message could not be delivered: ' + error.message, null);
+        }
+        await changeDoc(d => { d.outbox = (d.outbox || []).filter(x => x.key !== key); });
+      }
+    })().catch(error => console.warn('[community]', error)).finally(() => { flushing = null; if (again) { again = false; flush(); } }));
+  }
+  let again = false;
+  const sendMessage = (type, id, m) => send(type, id, { kind: 'message', message: { id: m.id, content: m.content, ai: !!m.ai, threadId: m.threadId || '', replyTo: m.replyTo || null, tasks: m.tasks || null, poll: m.poll || null, attachments: [] },
+    ...(m.attachments?.length ? { fileIds: m.attachments } : {}) }).then(() => { if (flushing) again = true; });
+
+  /* ---------- receiving ---------- */
+  async function dmFor(person) {
+    return changeDoc(d => {
+      let dm = d.dms.find(x => x.type === 'dm' && (x.members || []).some(m => m.id === person.id));
+      if (!dm) d.dms.push(dm = { id: 'u-' + person.id, type: 'dm', name: person.name, avatar: person.avatar || '', createdAt: iso(now()),
+        members: [{ id: me.id, name: me.name, avatar: me.avatar }, { id: person.id, name: person.name, avatar: person.avatar || '' }] });
+      return dm.id;
+    });
+  }
+  async function receive(item) {
+    const from = item.from || {};
+    if (item.kind === 'invite') {
+      const note = await changeDoc(d => {
+        if (d.notifications.some(n => n.id === item.id)) return null;
+        const n = { id: item.id, type: 'community_invite', text: clean(item.text, 300), at: item.at, read: false, link: { type: 'invite', code: item.code, communityId: item.communityId } };
+        d.notifications = [n, ...d.notifications].slice(0, 200);
+        return { notification: n, unread: unreadNotes(d) };
+      });
+      if (note) emit('notification', note);
+      return;
+    }
+    const type = item.scopeType === 'dm' ? 'dm' : 'channel';
+    let id = item.scopeId;
+    if (type === 'dm') id = await dmFor(from);
+    else {
+      const known = async () => (await doc()).communities.some(c => c.channels.some(ch => ch.id === id));
+      if (!await known()) { await sync(); if (!await known()) return; } // we left that community
+    }
+    if (item.kind === 'message') {
+      const m = item.message;
+      if ((await messagesOf(type + ':' + id)).some(x => x.id === m.id)) return;
+      const attachments = [];
+      for (const a of m.attachments || []) attachments.push({ id: a.data ? await saveFile(fromBase64(a.data, a.contentType)) : '', name: a.name, contentType: a.contentType, size: a.size });
+      await addMessage(type, id, { id: m.id, scopeType: type, scopeId: id, author: m.ai ? AI : { id: from.id, name: from.name, avatar: from.avatar }, ...(m.ai ? { ai: true, promptBy: from.id } : {}),
+        content: m.content, attachments, createdAt: item.at, reactions: {}, replyTo: m.replyTo, threadId: m.threadId || '', tasks: m.tasks, poll: m.poll });
+      if (type === 'dm') await notify('message', from.name + ': ' + clean(m.content || 'sent a file', 120), { type, dmId: id });
+      else if (m.content.toLowerCase().includes('@' + me.name.toLowerCase())) await notify('mention', from.name + ' mentioned you.', { type, channelId: id });
+      return;
+    }
+    const current = (await messagesOf(type + ':' + id)).find(x => x.id === item.messageId && !x.deleted);
+    if (!current) return;
+    const own = current.author?.id === from.id || current.promptBy === from.id;
+    if (item.kind === 'delete') {
+      if (!own && !(RANKS[from.role] >= RANKS.moderator)) return;
+      await changeMessages(type + ':' + id, list => { Object.assign(list.find(x => x.id === item.messageId) || {}, { deleted: true, content: '', attachments: [], tasks: null, poll: null }); });
+      emit('message-delete', { messageId: item.messageId, scopeType: type, scopeId: id });
+      return;
+    }
+    if (item.kind === 'edit' && !own) return;
+    await editMessage(type, id, item.messageId, m => {
+      if (item.kind === 'edit') { m.content = clean(item.content, 8000); m.editedAt = item.at; }
+      if (item.kind === 'reaction') {
+        const list = (m.reactions[item.emoji] || []).filter(x => x !== from.id);
+        if (item.on) list.push(from.id);
+        if (list.length) m.reactions[item.emoji] = list; else delete m.reactions[item.emoji];
+      }
+      if (item.kind === 'tasks') { const task = m.tasks?.find(t => t.id === item.taskId); if (task) { task.done = item.done; task.doneBy = item.done ? from.name : ''; } }
+      if (item.kind === 'vote' && m.poll?.options.some(o => o.id === item.optionId)) for (const o of m.poll.options) o.votes = [...o.votes.filter(x => x !== from.id), ...(o.id === item.optionId ? [from.id] : [])];
+    });
+  }
+  let pulling = null;
+  /* Save what is waiting, then confirm, so the server can delete it. */
+  function pull() {
+    if (!remote) return Promise.resolve();
+    return pulling || (pulling = (async () => {
+      for (let i = 0; i < 100; i++) {
+        const { items = [], more } = await remote('/relay');
+        if (!items.length) break;
+        const run = () => (async () => { for (const item of items) await receive(item); })();
+        await (globalThis.navigator?.locks ? navigator.locks.request('viora-community-inbox|' + owner, run) : run());
+        await remote('/relay/ack', { method: 'POST', body: { ids: items.map(x => x.id) } });
+        if (!more) break;
+      }
+    })().finally(() => { pulling = null; }));
   }
 
   /* ---------- messages ---------- */
@@ -193,6 +313,11 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     if (type === 'channel') channelOf(d, id); else if (!d.dms.some(x => x.id === id)) throw fail(404, 'Conversation not found.');
     const content = clean(body.content, 4000);
     const attachments = (body.attachments || []).slice(0, 5).map(a => ({ id: a.key || a.id, name: clean(a.name, 160) || 'Attachment', contentType: clean(a.contentType, 100), size: Number(a.size) || 0 }));
+    if (type === 'channel' && channelOf(d, id).c.shared && channelOf(d, id).ch.canPost === false) throw fail(403, 'You cannot post in this channel.');
+    if (target(d, type, id)) {
+      if (type === 'dm' && !d.social?.friends.some(f => f.id === peerOf(d, d.dms.find(x => x.id === id)))) throw fail(403, 'Add this person as a friend to send messages.');
+      if (attachments.reduce((n, a) => n + a.size, 0) > MAX_SHARED_FILES) throw fail(413, 'Files sent to other people must be under 2 MB.');
+    }
     if (!content && !attachments.length) throw fail(400, 'Write a message or add a file.');
     const list = await messagesOf(type + ':' + id);
     const reply = body.replyTo && list.find(m => m.id === body.replyTo);
@@ -201,6 +326,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       createdAt: iso(now()), reactions: {}, replyTo: reply ? { id: reply.id, author: reply.author?.name || 'Viora AI', content: clean(reply.content, 160) } : null,
       ...(root ? { threadId: root.threadId || root.id } : {}) };
     const shown = await addMessage(type, id, message);
+    await sendMessage(type, id, message);
     if (/^\s*\/ai\b/i.test(content) || /@viora\b/i.test(content)) {
       const job = runAI(type, id, content, message.threadId || message.id).catch(error => console.warn('[community]', error)).finally(() => busy.delete(job));
       busy.add(job);
@@ -222,8 +348,12 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   }
   async function runAI(type, id, content, threadId) {
     const prompt = clean(content.replace(/^\s*\/\s*(?:viora|ai)\b/i, '').replace(/@viora\b/gi, ''), 2000);
-    const say = (text, extra = {}) => addMessage(type, id, { id: newId(), scopeType: type, scopeId: id, author: AI, ai: true, content: clean(text, 8000),
-      attachments: [], createdAt: iso(now()), reactions: {}, threadId, ...extra });
+    const say = async (text, extra = {}) => {
+      const message = { id: newId(), scopeType: type, scopeId: id, author: AI, ai: true, content: clean(text, 8000), attachments: [], createdAt: iso(now()), reactions: {}, threadId, ...extra };
+      const shown = await addMessage(type, id, message);
+      if (!message.action) await sendMessage(type, id, message); // reminders are personal
+      return shown;
+    };
     const status = state => emit('ai-status', { ...scopeData(type, id), userId: me.id, state });
     status('thinking');
     try {
@@ -303,14 +433,58 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     return results.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 40);
   }
 
+  /* ---------- people and membership from the server ---------- */
+  let stale = false, syncing = null, syncedAt = 0;
+  function sync() {
+    if (!remote) return Promise.resolve();
+    return syncing || (syncing = (async () => {
+      stale = false;
+      let data;
+      try { data = await remote('/bootstrap?light=1'); }
+      catch (error) { stale = true; throw error; }
+      const changed = await changeDoc(d => {
+        const before = JSON.stringify([d.social, d.communities, d.dms]);
+        d.uid = data.me?.id || d.uid;
+        d.social = { friends: data.friends || [], requests: data.requests || { incoming: [], outgoing: [] }, blocked: data.blocked || [], discover: data.discover || [] };
+        for (const dm of d.dms) { // a friend's new name or photo shows in the chat list too
+          const friend = d.social.friends.find(f => (dm.members || []).some(m => m.id === f.id));
+          if (dm.type === 'dm' && friend) Object.assign(dm, { name: friend.name, avatar: friend.avatar || '' });
+        }
+        const theirs = data.communities || [];
+        d.communities = d.communities.filter(c => !c.shared || theirs.some(x => x.id === c.id));
+        for (const c of theirs) {
+          let mine = d.communities.find(x => x.id === c.id);
+          if (!mine) d.communities.push(mine = { id: c.id, channels: [] });
+          Object.assign(mine, { shared: true, name: c.name, description: c.description || '', brand: c.brand || 'viora', visibility: c.visibility, role: c.role,
+            memberCount: c.memberCount, createdAt: c.createdAt, iconUrl: c.iconUrl || '', bannerUrl: c.bannerUrl || '' });
+          mine.channels = (c.channels || []).map(ch => {
+            const old = mine.channels.find(x => x.id === ch.id);
+            return { id: ch.id, name: ch.name, type: ch.type, topic: ch.topic || '', members: ch.members || [], canPost: ch.canPost, canManage: ch.canManage,
+              design: old?.design || ch.design || null, pinned: old?.pinned || null };
+          });
+        }
+        return before !== JSON.stringify([d.social, d.communities, d.dms]);
+      });
+      syncedAt = now();
+      return changed;
+    })().finally(() => { syncing = null; }));
+  }
+  const peerOf = (d, dm) => dm?.type === 'dm' ? (dm.members || []).find(m => m.id !== me.id && m.id !== d.uid)?.id || '' : '';
+
   async function bootstrap() {
+    if (remote) {
+      const first = await doc();
+      // Wait for the server on a first visit or after a change; otherwise draw what is saved and check behind it.
+      if (stale || !first.social) await sync().catch(() => {});
+      else if (now() - syncedAt > 15e3) sync().then(changed => { if (changed) emit('community', {}); }).catch(() => {});
+    }
     const d = await doc();
     const settings = { notifications: d.notificationSettings, presence: 'online' };
     return {
       me: { ...me, settings }, settings,
       communities: await Promise.all(d.communities.map(c => communityView(d, c))),
       dms: await Promise.all(d.dms.map(x => dmView(d, x))),
-      friends: [], requests: { incoming: [], outgoing: [] }, blocked: [], discover: [],
+      friends: d.social?.friends || [], requests: d.social?.requests || { incoming: [], outgoing: [] }, blocked: d.social?.blocked || [], discover: d.social?.discover || [],
       notifications: { items: d.notifications.slice(0, 50), unread: unreadNotes(d) },
       reminders: d.reminders.filter(r => !r.firedAt && !r.done),
       capabilities: { ai: !!ask, research: !!ask, email: false, realtime: true }
@@ -328,6 +502,53 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     return { ok: true };
   }
 
+  /* ---------- actions that involve other people ---------- */
+  async function uploadImage(fileId, kind) {
+    const blob = fileId ? await backend.get(me.id.slice(3) + '|file|' + fileId) : null;
+    if (!blob) return undefined;
+    return (await remote('/media', { method: 'POST', body: { name: kind + '.' + (blob.type.split('/')[1] || 'png'), contentType: blob.type, data: await toBase64(blob), scope: { type: kind, id: '' } } })).attachment.key;
+  }
+  const withImages = async body => ({ ...body,
+    ...(body.iconId ? { iconId: await uploadImage(body.iconId, 'icon') } : {}), ...(body.bannerId ? { bannerId: await uploadImage(body.bannerId, 'banner') } : {}) });
+  async function changed(out) { stale = true; await sync().catch(() => {}); return out; }
+  /* Returns null when the local code should answer. */
+  async function remoteRoute(path, { method, body }, parts, url) {
+    const [area, id, action, sub] = parts;
+    const forward = () => remote(path, method === 'GET' ? undefined : { method, body });
+    if (area === 'users' || area === 'discover') return forward();
+    if (area === 'friends' || area === 'block' || area === 'invites') return changed(await forward());
+    if (area === 'dms' && !id) {
+      const d = await doc(), friend = d.social?.friends.find(f => f.id === body.userId);
+      if (!body.userId) throw fail(400, 'Group chats are not available yet.');
+      if (!friend) throw fail(403, 'Add this person as a friend to send messages.');
+      const dmId = await dmFor(friend);
+      return { conversation: await dmView(await doc(), (await doc()).dms.find(x => x.id === dmId)) };
+    }
+    if (area !== 'communities') return null;
+    if (!id) {
+      const made = (await remote('/communities', { method: 'POST', body: { ...await withImages(body), visibility: body.visibility || 'private' } })).community;
+      await changed();
+      return { community: await communityView(await doc(), communityOf(await doc(), made.id)) };
+    }
+    const c = (await doc()).communities.find(x => x.id === id);
+    if (c && !c.shared) { if (action === 'invite' || action === 'join') throw fail(400, LOCAL_ONLY); return null; }
+    if (!action && method === 'GET') {
+      const data = await remote(path), d = await doc();
+      return { ...data, community: c ? await communityView(d, c) : data.community, members: (data.members || []).map(m => m.id === d.uid ? { ...m, id: me.id } : m) };
+    }
+    if (action === 'channels' && sub) {
+      if (parts[4] === 'design' || method === 'DELETE') { if (parts[4] === 'design') return null; }
+      else if (body.name === undefined && body.topic === undefined) return null; // pins and layouts are saved here
+    }
+    if (action === 'invite') return forward();
+    const out = await remote(path, { method, body: action ? body : await withImages(body) });
+    await changed();
+    const d = await doc(), fresh = d.communities.find(x => x.id === id);
+    if (!action && fresh && method !== 'DELETE') return { community: await communityView(d, fresh) };
+    if (action === 'join' && fresh) return { community: await communityView(d, fresh) };
+    return out;
+  }
+
   /* ---------- routes ---------- */
   async function request(path, { method = 'GET', body = {} } = {}) {
     if (!owner) throw fail(401, 'Please sign in again.');
@@ -336,6 +557,10 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     const [area, id, action, sub] = parts;
 
     if (area === 'bootstrap') return bootstrap();
+    if (remote) {
+      const shared = await remoteRoute(path, { method, body }, parts, url);
+      if (shared) return shared;
+    }
     if (area === 'discover') return { communities: [] };
     if (area === 'users') return { users: [], total: 0, hasMore: false };
     if (area === 'search') return { results: await search(url.searchParams.get('q')) };
@@ -451,7 +676,9 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
         status('thinking');
         try {
           const answer = await answerTo(type, scope, stored.prompt, stored.threadId || '');
-          return { message: await editMessage(type, scope, stored.id, m => { m.content = clean(answer, 8000); m.editedAt = iso(now()); }) };
+          const message = await editMessage(type, scope, stored.id, m => { m.content = clean(answer, 8000); m.editedAt = iso(now()); });
+          await send(type, scope, { kind: 'edit', messageId: stored.id, content: message.content });
+          return { message };
         } finally { status('done'); }
       }
       if (method === 'DELETE') {
@@ -462,6 +689,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
         });
         if (type === 'channel') await changeDoc(d => { const { ch } = channelOf(d, scope); if (ch.pinned?.id === id) delete ch.pinned; });
         emit('message-delete', { messageId: id, scopeType: type, scopeId: scope });
+        await send(type, scope, { kind: 'delete', messageId: id });
         return { ok: true };
       }
       const change = method === 'PATCH' ? m => {
@@ -482,7 +710,15 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
         for (const o of m.poll.options) o.votes = o.votes.filter(x => x !== me.id);
         option.votes.push(me.id);
       } : null;
-      if (change) return { message: await editMessage(type, scope, id, change) };
+      if (change) {
+        const message = await editMessage(type, scope, id, change);
+        const emoji = clean(body.emoji, 8);
+        await send(type, scope, { messageId: id, ...(method === 'PATCH' ? { kind: 'edit', content: message.content }
+          : action === 'reactions' ? { kind: 'reaction', emoji, on: !!message.reactions[emoji]?.includes(me.id) }
+          : action === 'tasks' ? { kind: 'tasks', taskId: sub, done: !!message.tasks.find(t => t.id === sub)?.done }
+          : { kind: 'vote', optionId: body.optionId }) });
+        return { message };
+      }
     }
     throw fail(404, 'That action is not available.');
   }
@@ -558,6 +794,9 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     request,
     importOnce,
     tick,
+    pull,
+    flush,
+    refreshPeople: () => { stale = true; },
     drainAI: () => Promise.allSettled([...busy]),
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
   };
@@ -565,23 +804,47 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
 
 /* The page setup: signed-in session, AI over the chat route, other tabs, and the one-time copy. */
 export function openBrowserCommunity({ api, session }) {
+  const headers = { Authorization: 'Bearer ' + session.token };
+  const remote = async (path, { method = 'GET', body } = {}) => {
+    const response = await fetch(api + '/api/community' + path, { method, cache: 'no-store', signal: AbortSignal.timeout(30000),
+      headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw fail(response.status, data.error || 'Community could not be reached. Please try again.');
+    return data;
+  };
   const local = createLocalCommunity({
-    account: session.email, name: session.name, avatar: session.picture,
+    account: session.email, name: session.name, avatar: session.picture, remote,
     ask: chatAsker(api, session.token),
     channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('viora-community') : null
   });
-  const headers = { Authorization: 'Bearer ' + session.token };
-  const get = async path => {
-    const response = await fetch(api + '/api/community' + path, { headers, cache: 'no-store', signal: AbortSignal.timeout(20000) });
-    if (!response.ok) throw fail(response.status, 'Could not read the old Community data.');
-    return response.json();
-  };
   const download = async url => {
     const response = await fetch(url, { headers: url.startsWith(api) ? headers : {}, signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error('download failed');
     return response.blob();
   };
+  const listeners = new Set();
+  const announce = (event, data) => { for (const fn of listeners) fn(event, data); };
+  const receive = () => local.pull().then(() => local.flush()).catch(() => {});
+  let stream = null, retry = 5000;
+  async function listen() {
+    if (typeof EventSource !== 'function' || stream) return;
+    try {
+      const { ticket } = await remote('/stream-ticket', { method: 'POST', body: {} });
+      stream = new EventSource(api + '/api/community/stream?ticket=' + encodeURIComponent(ticket));
+    } catch { setTimeout(listen, retry = Math.min(retry * 2, 60000)); return; }
+    stream.addEventListener('ready', () => { retry = 5000; receive(); });
+    stream.addEventListener('relay', receive);
+    for (const name of ['friend', 'community', 'community-kick', 'community-delete', 'community-leave', 'channel', 'channel-deleted']) {
+      stream.addEventListener(name, event => { local.refreshPeople(); announce(name, JSON.parse(event.data || '{}')); });
+    }
+    stream.onerror = () => { stream.close(); stream = null; setTimeout(listen, retry = Math.min(retry * 2, 60000)); };
+  }
   const reminders = setInterval(() => local.tick().catch(() => {}), 30000);
   reminders.unref?.();
-  return { ...local, copyFromServer: saved => local.importOnce({ get, download, saved }) };
+  // A backstop for anything the live connection missed.
+  const poll = setInterval(() => { if (!globalThis.document?.hidden) receive(); }, 20000);
+  poll.unref?.();
+  return { ...local,
+    subscribe(fn) { listeners.add(fn); const stop = local.subscribe(fn); listen(); receive(); return () => { listeners.delete(fn); stop(); }; },
+    copyFromServer: saved => local.importOnce({ get: path => remote(path), download, saved }) };
 }

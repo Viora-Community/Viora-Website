@@ -201,7 +201,6 @@ test('chat controls use clear icons', async () => {
   assert.ok(js.includes("${ic('pin')} Pinned"), 'pinned labels use a pin');
   assert.ok(js.includes("ic(ch.type === 'announcement' ? DESIGN_PRESETS.announcements.icon"), 'announcements use the preset icon');
   assert.ok(js.includes("${ic('users')} Friends"), 'Friends uses the plural people icon');
-  assert.ok(js.includes("data-act=\"group-chat\"><span class=\"vc-ico-slot\">${ic('users')}</span>"), 'group chat uses the plural people icon');
   assert.ok(js.includes("${ic('users')} All friends"), 'All friends uses the plural people icon');
   assert.match(design, /id: 'announcements'[\s\S]{0,80}icon: 'megaphone'/);
   assert.match(design, /id: 'bugs'[\s\S]{0,80}icon: 'bug'/);

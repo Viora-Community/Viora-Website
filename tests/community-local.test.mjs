@@ -69,3 +69,63 @@ test('a failed copy is tried again, and sharing actions explain themselves', asy
   await assert.rejects(local.request('/friends/requests', { method: 'POST', body: { userId: 'x' } }), /only in this browser/);
   await assert.rejects(local.request('/invites/join', { method: 'POST', body: { code: 'x' } }), /only in this browser/);
 });
+
+/* A small stand-in for the server: who is friends with whom, and the mailbox. */
+function server() {
+  const inbox = { a: [], b: [] }, sent = [], state = { down: false };
+  const person = id => ({ id, name: id === 'a' ? 'Ada' : 'Ben', avatar: '' });
+  let n = 0;
+  const as = uid => async (path, options = {}) => {
+    if (state.down) throw Object.assign(new Error('down'), { status: 503 });
+    const other = uid === 'a' ? 'b' : 'a';
+    if (path.startsWith('/bootstrap')) return { me: person(uid), friends: [person(other)], communities: [] };
+    if (path === '/relay' && options.method === 'POST') {
+      const { to, ...item } = options.body;
+      sent.push(options.body);
+      inbox[to].push({ ...structuredClone(item), id: 'i' + ++n, at: new Date().toISOString(), from: person(uid) });
+      return { ok: true };
+    }
+    if (path === '/relay') return { items: structuredClone(inbox[uid]), more: false };
+    if (path === '/relay/ack') { inbox[uid] = inbox[uid].filter(x => !options.body.ids.includes(x.id)); return { ok: true }; }
+    throw new Error('unexpected ' + path);
+  };
+  return { as, inbox, sent, state };
+}
+
+test('a message waits on the server until the other browser has saved it', async () => {
+  const hub = server(), phone = memory();
+  const ada = make(memory(), { remote: hub.as('a') }), ben = make(phone, { account: 'ben@x.com', name: 'Ben', remote: hub.as('b') });
+  await ada.request('/bootstrap');
+  const { conversation } = await ada.request('/dms', { method: 'POST', body: { userId: 'b' } });
+  const { attachment } = await ada.request('/media', { method: 'POST', body: { name: 'a.txt', contentType: 'text/plain', data: btoa('hi') } });
+  hub.state.down = true;
+  const { message } = await ada.request(`/dms/${conversation.id}/messages`, { method: 'POST', body: { content: 'hello', attachments: [attachment] } });
+  await ada.flush();
+  assert.equal(hub.inbox.b.length, 0, 'kept in the outbox while the server is unreachable');
+  hub.state.down = false;
+  await ada.flush();
+  assert.equal(hub.inbox.b.length, 1);
+  assert.equal(atob(hub.sent[0].message.attachments[0].data), 'hi');
+
+  await ben.pull();
+  assert.equal(hub.inbox.b.length, 0, 'removed once saved');
+  const later = make(phone, { account: 'ben@x.com', name: 'Ben' });
+  const [dm] = (await later.request('/bootstrap')).dms;
+  const [got] = (await later.request(`/dms/${dm.id}/messages`)).messages;
+  assert.deepEqual([got.id, got.content, got.author.name, got.attachments[0].name], [message.id, 'hello', 'Ada', 'a.txt']);
+
+  await ada.request(`/messages/${message.id}`, { method: 'PATCH', body: { scopeType: 'dm', scopeId: conversation.id, content: 'hello there' } });
+  await ada.flush(); await ben.pull();
+  assert.equal((await later.request(`/dms/${dm.id}/messages`)).messages[0].content, 'hello there');
+  await ada.request(`/messages/${message.id}`, { method: 'DELETE', body: { scopeType: 'dm', scopeId: conversation.id } });
+  await ada.flush(); await ben.pull();
+  assert.equal((await later.request(`/dms/${dm.id}/messages`)).messages.length, 0);
+});
+
+test('files too large to deliver are refused before they are saved', async () => {
+  const hub = server(), ada = make(memory(), { remote: hub.as('a') });
+  await ada.request('/bootstrap');
+  const { conversation } = await ada.request('/dms', { method: 'POST', body: { userId: 'b' } });
+  await assert.rejects(ada.request(`/dms/${conversation.id}/messages`, { method: 'POST', body: { content: 'big', attachments: [{ key: 'x', name: 'big.bin', size: 3 * 1024 * 1024 }] } }), /under 2 MB/);
+  assert.equal((await ada.request(`/dms/${conversation.id}/messages`)).messages.length, 0);
+});
