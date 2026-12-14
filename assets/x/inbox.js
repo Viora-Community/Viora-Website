@@ -4,7 +4,7 @@
    the private Viora thread uses /api/chat and is kept in this browser only. */
 import { renderMarkdown as md, escapeHtml as esc, bindCodeCopy } from './markdown.js';
 import * as Notify from './notify.js';
-import { openBrowserCommunity } from './community-local.js?v=20261214-2';
+import { openBrowserCommunity } from './community-local.js?v=20261214-3';
 
 const API = 'https://viora-auth-website.onrender.com';
 const SUMMON = /^\s*@viora\b[:,]?[ \t]*/i;
@@ -82,7 +82,10 @@ function start() {
       state.notes = [n, ...state.notes].slice(0, 80);
       state.unreadNotes = typeof d.unread === 'number' ? d.unread : state.unreadNotes + 1;
       badge(); if (state.open && state.view.type === 'home') draw();
-      if (firstTime(n.link?.messageId || n.id)) announce({ title: 'Viora', text: n.text, privateTitle: 'Something new on Viora', go: () => follow(n) });
+      const l = n.link || {};
+      // Already looking at that chat: mark it read instead of leaving the badge lit.
+      if (!document.hidden && (watching({ type: 'dm', id: l.dmId }) || watching({ type: 'channel', id: l.channelId }))) return markRead();
+      if (firstTime(l.messageId || n.id)) announce({ title: 'Viora', text: n.text, privateTitle: 'Something new on Viora', go: () => follow(n) });
       return;
     }
     if (name === 'ai-status') {
@@ -108,7 +111,10 @@ function start() {
     setTimeout(() => t.remove(), 7000);
   }
   function badge() {
-    const n = state.unreadNotes + state.dms.reduce((a, c) => a + (c.unread || 0), 0);
+    // A direct message is one unread message, not a message plus its notification.
+    const unreadDms = new Set(state.dms.filter(c => c.unread).map(c => c.id));
+    const doubled = state.notes.filter(x => !x.read && unreadDms.has(x.link?.dmId)).length;
+    const n = Math.max(0, state.unreadNotes - doubled) + state.dms.reduce((a, c) => a + (c.unread || 0), 0);
     const b = bell.querySelector('.ib-badge'); b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n);
     bell.setAttribute('aria-label', 'Notifications and messages' + (n ? `, ${n} unread` : ''));
   }
@@ -300,6 +306,9 @@ function start() {
   });
 
   addEventListener('visibilitychange', () => { if (!document.hidden) { local.tick().catch(() => {}); refresh(); markRead(); } });
+
+  // A clicked desktop notification can point an already open page at #inbox.
+  addEventListener('hashchange', () => { if (location.hash === '#inbox') open({ type: 'home' }); });
 
   refresh().then(() => { if (location.hash === '#inbox') open({ type: 'home' }); });
   connect();
