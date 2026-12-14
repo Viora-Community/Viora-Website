@@ -8,7 +8,7 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261214-2';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261214-3';
 
 const API = 'https://viora-auth-website.onrender.com';
 const $ = s => document.querySelector(s);
@@ -778,7 +778,9 @@ function handleEvent(name, data) {
       state.notifications.items = [item, ...(state.notifications.items || [])].slice(0, 80);
       state.notifications.unread = typeof data.unread === 'number' ? data.unread : (state.notifications.unread || 0) + 1;
       renderBadges();
-      if (['mention', 'friend_request', 'community_invite', 'reminder'].includes(item.type)) toast(item.text);
+      const l = item.link || {};
+      if (!document.hidden && ((l.dmId && inCurrentScope({ conversationId: l.dmId })) || (l.channelId && inCurrentScope({ channelId: l.channelId })))) return markRead();
+      if (['mention', 'friend_request', 'friend_accepted', 'community_invite', 'reminder'].includes(item.type)) toast(item.text);
     }
     return;
   }

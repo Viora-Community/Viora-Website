@@ -88,6 +88,9 @@ export const chatAsker = (api, token, send = fetch) => async (prompt, { web = fa
   signal: AbortSignal.timeout(90000)
 }));
 
+/* Which Settings switch controls each kind of notification. */
+const PREF_OF = { mention: 'mentions', friend_request: 'friends', friend_accepted: 'friends', community_invite: 'invites', ai: 'ai', reminder: 'reminders' };
+
 export function createLocalCommunity({ account, name = '', avatar = '', backend = indexedKV(), ask = null, now = () => Date.now(),
   newId = () => crypto.randomUUID(), fileUrl = blob => URL.createObjectURL(blob), channel: tabs = null, remote = null }) {
   const owner = clean(account, 254).toLowerCase();
@@ -160,7 +163,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   const unreadNotes = d => d.notifications.filter(n => !n.read).length;
 
   async function notify(type, text, link) {
-    const pref = type === 'ai' ? 'ai' : type === 'reminder' ? 'reminders' : 'messages';
+    const pref = PREF_OF[type] || 'messages';
     const out = await changeDoc(d => {
       if (d.notificationSettings[pref] === false) return null;
       const item = { id: newId(), type, text: clean(text, 300), at: iso(now()), read: false, link };
@@ -223,7 +226,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     const from = item.from || {};
     if (item.kind === 'invite') {
       const note = await changeDoc(d => {
-        if (d.notifications.some(n => n.id === item.id)) return null;
+        if (d.notificationSettings.invites === false || d.notifications.some(n => n.id === item.id)) return null;
         const n = { id: item.id, type: 'community_invite', text: clean(item.text, 300), at: item.at, read: false, link: { type: 'invite', code: item.code, communityId: item.communityId } };
         d.notifications = [n, ...d.notifications].slice(0, 200);
         return { notification: n, unread: unreadNotes(d) };
@@ -245,8 +248,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       for (const a of m.attachments || []) attachments.push({ id: a.data ? await saveFile(fromBase64(a.data, a.contentType)) : '', name: a.name, contentType: a.contentType, size: a.size });
       await addMessage(type, id, { id: m.id, scopeType: type, scopeId: id, author: m.ai ? AI : { id: from.id, name: from.name, avatar: from.avatar }, ...(m.ai ? { ai: true, promptBy: from.id } : {}),
         content: m.content, attachments, createdAt: item.at, reactions: {}, replyTo: m.replyTo, threadId: m.threadId || '', tasks: m.tasks, poll: m.poll });
-      if (type === 'dm') await notify('message', from.name + ': ' + clean(m.content || 'sent a file', 120), { type, dmId: id });
-      else if (m.content.toLowerCase().includes('@' + me.name.toLowerCase())) await notify('mention', from.name + ' mentioned you.', { type, channelId: id });
+      if (type === 'dm') await notify('message', from.name + ': ' + clean(m.content || 'sent a file', 120), { type, dmId: id, messageId: m.id });
+      else if (m.content.toLowerCase().includes('@' + me.name.toLowerCase())) await notify('mention', from.name + ' mentioned you.', { type, channelId: id, messageId: m.id });
       return;
     }
     const current = (await messagesOf(type + ':' + id)).find(x => x.id === item.messageId && !x.deleted);
@@ -278,12 +281,42 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       for (let i = 0; i < 100; i++) {
         const { items = [], more } = await remote('/relay');
         if (!items.length) break;
-        const run = () => (async () => { for (const item of items) await receive(item); })();
+        const saved = [];
+        const run = async () => {
+          for (const item of items) {
+            try { await receive(item); saved.push(item.id); }
+            catch (error) { console.warn('[community] could not save a delivery; it stays on the server', error); }
+          }
+        };
         await (globalThis.navigator?.locks ? navigator.locks.request('viora-community-inbox|' + owner, run) : run());
-        await remote('/relay/ack', { method: 'POST', body: { ids: items.map(x => x.id) } });
+        if (!saved.length) break;
+        await remote('/relay/ack', { method: 'POST', body: { ids: saved } });
         if (!more) break;
       }
     })().finally(() => { pulling = null; }));
+  }
+
+  /* Friend requests and acceptances are recorded by the server, so bring them into this browser's list.
+     Messages and invitations arrive through the mailbox above. */
+  let noticing = null, noticeAgain = false;
+  function pullNotices() {
+    if (!remote) return Promise.resolve();
+    if (noticing) { noticeAgain = true; return noticing; }
+    return noticing = (async () => {
+      do {
+        noticeAgain = false;
+        const { items = [] } = await remote('/notifications');
+        const added = await changeDoc(d => {
+          if (d.notificationSettings.friends === false) return [];
+          const known = new Set(d.notifications.map(n => n.id));
+          const fresh = items.filter(n => /^friend_/.test(n.type) && !known.has(n.id));
+          if (!fresh.length) return [];
+          d.notifications = [...fresh, ...d.notifications].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 200);
+          return fresh.filter(n => !n.read).map(notification => ({ notification, unread: unreadNotes(d) }));
+        });
+        for (const out of added.reverse()) emit('notification', out);
+      } while (noticeAgain);
+    })().finally(() => { noticing = null; });
   }
 
   /* ---------- messages ---------- */
@@ -382,8 +415,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       let answer;
       try { answer = await answerTo(type, id, prompt, threadId, /\b(?:research|look up|find out|compare)\b/i.test(prompt)); }
       catch (error) { return await say(error.message || 'I could not reach the AI service. Please try again.', { prompt }); }
-      await say(answer, { prompt });
-      await notify('ai', 'Viora answered your question.', { type, ...(type === 'dm' ? { dmId: id } : { channelId: id }) });
+      const reply = await say(answer, { prompt });
+      await notify('ai', 'Viora answered your question.', { type, messageId: reply.id, ...(type === 'dm' ? { dmId: id } : { channelId: id }) });
     } finally {
       status('done');
     }
@@ -569,7 +602,9 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     if (area === 'friends' || area === 'block' || area === 'invites' || area === 'dms' && !id) throw fail(400, NOT_SHARED);
     if (area === 'notifications') {
       if (method === 'GET') { const d = await doc(); return { items: d.notifications, unread: unreadNotes(d) }; }
-      return changeDoc(d => { for (const n of d.notifications) if (!body.ids || body.ids.includes(n.id)) n.read = true; return { ok: true, unread: unreadNotes(d) }; });
+      const out = await changeDoc(d => { for (const n of d.notifications) if (!body.ids || body.ids.includes(n.id)) n.read = true; return { ok: true, unread: unreadNotes(d) }; });
+      remote?.('/notifications/read', { method: 'POST', body: body.ids ? { ids: body.ids } : {} }).catch(() => {});
+      return out;
     }
     if (area === 'settings') return changeDoc(d => { Object.assign(d.notificationSettings, body.notifications || {}); return { settings: { notifications: d.notificationSettings } }; });
     if (area === 'reminders') {
@@ -796,6 +831,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     importOnce,
     tick,
     pull,
+    pullNotices,
     flush,
     refreshPeople: () => { stale = true; },
     drainAI: () => Promise.allSettled([...busy]),
@@ -825,7 +861,8 @@ export function openBrowserCommunity({ api, session }) {
   };
   const listeners = new Set();
   const announce = (event, data) => { for (const fn of listeners) fn(event, data); };
-  const receive = () => local.pull().then(() => local.flush()).catch(() => {});
+  const receive = () => local.pull().catch(() => {}).then(() => local.flush()).catch(() => {});
+  const notices = () => local.pullNotices().catch(() => {});
   let stream = null, retry = 5000;
   async function listen() {
     if (typeof EventSource !== 'function' || stream) return;
@@ -833,8 +870,9 @@ export function openBrowserCommunity({ api, session }) {
       const { ticket } = await remote('/stream-ticket', { method: 'POST', body: {} });
       stream = new EventSource(api + '/api/community/stream?ticket=' + encodeURIComponent(ticket));
     } catch { setTimeout(listen, retry = Math.min(retry * 2, 60000)); return; }
-    stream.addEventListener('ready', () => { retry = 5000; receive(); });
+    stream.addEventListener('ready', () => { retry = 5000; receive(); notices(); });
     stream.addEventListener('relay', receive);
+    stream.addEventListener('notification', notices);
     for (const name of ['friend', 'community', 'community-kick', 'community-delete', 'community-leave', 'channel', 'channel-deleted']) {
       stream.addEventListener(name, event => { local.refreshPeople(); announce(name, JSON.parse(event.data || '{}')); });
     }
@@ -846,6 +884,6 @@ export function openBrowserCommunity({ api, session }) {
   const poll = setInterval(() => { if (!globalThis.document?.hidden) receive(); }, 20000);
   poll.unref?.();
   return { ...local,
-    subscribe(fn) { listeners.add(fn); const stop = local.subscribe(fn); listen(); receive(); return () => { listeners.delete(fn); stop(); }; },
+    subscribe(fn) { listeners.add(fn); const stop = local.subscribe(fn); listen(); receive(); notices(); return () => { listeners.delete(fn); stop(); }; },
     copyFromServer: saved => local.importOnce({ get: path => remote(path), download, saved }) };
 }

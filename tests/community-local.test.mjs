@@ -129,3 +129,15 @@ test('files too large to deliver are refused before they are saved', async () =>
   await assert.rejects(ada.request(`/dms/${conversation.id}/messages`, { method: 'POST', body: { content: 'big', attachments: [{ key: 'x', name: 'big.bin', size: 3 * 1024 * 1024 }] } }), /under 2 MB/);
   assert.equal((await ada.request(`/dms/${conversation.id}/messages`)).messages.length, 0);
 });
+
+test('friend requests from the server reach the bell once', async () => {
+  const items = [{ id: 'f1', type: 'friend_request', text: 'Bo sent you a friend request.', at: '2026-12-14T10:00:00Z', read: false, link: { type: 'friends' } },
+    { id: 'old', type: 'message', text: 'legacy', at: '2026-01-01T00:00:00Z', read: false }];
+  const local = make(memory(), { remote: async path => path === '/notifications' ? { items } : {} });
+  const events = [];
+  local.subscribe((name, data) => { if (name === 'notification') events.push(data.notification.id); });
+  await local.pullNotices();
+  await local.pullNotices();
+  assert.deepEqual(events, ['f1']);
+  assert.equal((await local.request('/notifications')).unread, 1);
+});
