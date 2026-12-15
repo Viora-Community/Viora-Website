@@ -38,37 +38,14 @@ test('bulk deletion preview displays a complete object-key manifest and two conf
   assert.match(script, /Enter the exact phrase and complete the second confirmation/);
 });
 
-test('Storage & Backups shows the Tigris fallback and names the active fallback provider', async () => {
+test('Storage & Backups names the fallback and offers to copy existing data to it', async () => {
   const html = await readFile(new URL('../admin/index.html', import.meta.url), 'utf8');
   const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).join('\n');
-  assert.match(html, /Live tests against Backblaze and Tigris/);
+  assert.match(html, /Live tests against both Backblaze accounts/);
   assert.match(script, /f\.fallback/);
   assert.match(script, /L\.bucketAccess/);
-});
-
-test('the read-only Tigris bucket view calls its protected backend route', async () => {
-  const html = await readFile(new URL('../admin/index.html', import.meta.url), 'utf8');
-  const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).join('\n');
-  for (const id of ['tigris-card', 'tigris-prefix', 'tigris-search', 'tigris-first', 'tigris-next', 'tigris-objects']) {
-    assert.ok(html.includes('id="' + id + '"'), 'missing Tigris control ' + id);
-  }
-  assert.match(script, /\/api\/admin\/storage\/tigris/);
-  assert.match(script, /if\(!d\.configured\)/);
-  assert.match(script, /read-only view/);
-  assert.match(html, /Storage management/);
   assert.match(script, /Copy existing data to the fallback/);
-  assert.ok(!script.includes('Copy existing data to the secondary'), 'seeding names the fallback, not one provider');
   assert.match(script, /Fix the failed check below/);
-  assert.match(html, /Fallback saves/);
-  for (const id of ['tigris-save-state', 'tigris-saves']) assert.ok(html.includes('id="' + id + '"'), 'missing Tigris save log ' + id);
-  assert.match(script, /renderTigrisSaves/);
-  assert.match(script, /recent=saves\?\.recent/);
-  assert.match(script, /saved during a Backblaze outage/);
-  assert.match(script, /Failover is off, so Tigris is not receiving saves/);
-  assert.match(script, /saves\.lastSuccess/);
-  assert.match(script, /first copy/);
-  assert.match(html, /resets when the auth server restarts/);
-  assert.ok(!html.includes('TIGRIS_SECRET_ACCESS_KEY'), 'the page never names the Tigris secret variable');
 });
 
 test('storage UI labels protected data and does not expose provider credentials', async () => {
