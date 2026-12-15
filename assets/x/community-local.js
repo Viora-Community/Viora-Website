@@ -1,8 +1,11 @@
-/* Viora Community, saved in this browser (IndexedDB). `request()` answers the same paths the server used to.
-   With `remote` set, people, friends, invitations and community membership come from the server, and a message
-   for someone else is held there only until their browser saves it and confirms. Chats stay in the browser.
-   Without `remote`, nothing is shared. When you write @Viora, `ask` sends that request (and a little recent
-   chat) to the AI service.
+/* Viora Community, cached in this browser (IndexedDB). `request()` answers the same paths the server used to.
+   With `remote` set, people, friends, invitations and community membership come from the server, and the
+   server keeps the authoritative message history. Chats, sent and received messages, pending sends and
+   delivery/read markers stay in IndexedDB so they can be read offline and survive a refresh. A cursor sync
+   (`/sync`) brings new messages, edits, deletions and statuses onto every device; an outbox (`/relay`) sends
+   queued messages when the connection returns, and receipts (`/delivery`, `/read`) report Delivered and Read back
+   to the sender. Without `remote`, nothing is shared. When you write @Viora, `ask` sends that request (and a
+   little recent chat) to the AI service.
    Never rename the database or drop its store in a later version. */
 
 export const LOCAL_DB = 'viora_community_local';
@@ -108,7 +111,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   const key = k => owner + '|' + k;
   const read = async (k, fallback) => copy(await backend.get(key(k))) ?? fallback;
   const write = (k, value) => backend.set(key(k), value);
-  const emptyDoc = () => ({ communities: [], dms: [], reminders: [], notifications: [], notificationSettings: {}, reads: {} });
+  const emptyDoc = () => ({ communities: [], dms: [], reminders: [], notifications: [], notificationSettings: {}, reads: {}, dmMap: {}, syncCursor: 0, pendingReads: {} });
   const doc = () => read('doc', emptyDoc());
   const messagesOf = scope => read('msgs|' + scope, []);
   /* One change at a time, across tabs too, so two writes cannot erase each other. */
@@ -135,8 +138,19 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   }
 
   /* ---------- views ---------- */
-  const view = async m => ({ ...m, attachments: await Promise.all((m.attachments || []).map(async a => ({ ...a, url: await urlOf(a.id) }))),
+  const view = async m => ({ ...m, attachments: await Promise.all((m.attachments || []).map(async a => ({ ...a, url: (await urlOf(a.id)) || a.url || '' }))),
     regenerable: !!(m.ai && m.prompt && !m.tasks && !m.poll && !m.action) });
+  const sortMessages = list => list.sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || (Number(a.seq) || 0) - (Number(b.seq) || 0) || String(a.id).localeCompare(String(b.id)));
+  /* Server ids use the account hash; this browser uses "me:<email>" for itself. Reactions and polls also carry ids. */
+  function adoptServerMessage(m, theirId) {
+    const out = copy(m) || {};
+    const swap = value => theirId && value === theirId ? me.id : value;
+    if (theirId && out.author?.id === theirId) out.author = { ...out.author, id: me.id };
+    if (out.reactions) for (const k of Object.keys(out.reactions)) out.reactions[k] = (out.reactions[k] || []).map(swap);
+    if (out.poll?.options) for (const o of out.poll.options) o.votes = (o.votes || []).map(swap);
+    return out;
+  }
+  const isMine = (m, theirId) => !!m?.author && (m.author.id === me.id || (theirId && m.author.id === theirId));
   const unreadIn = async (d, scope) => {
     const readAt = d.reads[scope] || '';
     return (await messagesOf(scope)).filter(m => !m.deleted && m.author?.id !== me.id && (!readAt || m.createdAt > readAt)).length;
@@ -183,35 +197,66 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   async function send(type, id, body) {
     const where = target(await doc(), type, id);
     if (!where) return;
-    await changeDoc(d => { d.outbox = [...(d.outbox || []), { key: newId(), ...where, ...body }]; });
+    await changeDoc(d => { d.outbox = [...(d.outbox || []), { key: newId(), ...where, localType: type, localId: id, ...body }]; });
     flush();
   }
-  let flushing = null;
-  /* Sends in order. Anything the network could not take stays queued and is tried again. */
+  const scopeEvent = (type, id, extra = {}) => ({ scopeType: type, scopeId: id, ...(type === 'dm' ? { conversationId: id } : { channelId: id }), ...extra });
+  function localScopeOf(item) {
+    if (item.localType && item.localId) return { type: item.localType, id: item.localId };
+    return null;
+  }
+  let flushing = null, again = false;
+  /* Sends in order. Anything the network could not take stays queued and is tried again.
+     A permanent refusal marks just that message Failed, so the person can retry it or change the message. */
   function flush() {
     if (!remote) return Promise.resolve();
     return flushing || (flushing = (async () => {
       for (;;) {
         const item = (await doc()).outbox?.[0];
         if (!item) break;
-        const { key, fileIds, ...body } = item;
+        const { key, fileIds, localType, localId, ...body } = item;
         if (fileIds?.length) body.message.attachments = await Promise.all(fileIds.map(async f => {
           const blob = await backend.get(me.id.slice(3) + '|file|' + f.id);
           return { name: f.name, contentType: f.contentType, size: f.size, data: blob ? await toBase64(blob) : '' };
         }));
-        try { await remote('/relay', { method: 'POST', body }); }
-        catch (error) {
+        let response = null, failure = null;
+        try { response = await remote('/relay', { method: 'POST', body }); }
+        catch (error) { failure = error; }
+        if (failure) {
           // 'endpoint not found' means the server has not been updated yet, so the message waits.
-          if (!(error.status >= 400 && error.status < 500) || [401, 408, 429].includes(error.status) || /endpoint not found/i.test(error.message)) break;
-          await notify('system', 'A message could not be delivered: ' + error.message, null);
+          const permanent = failure.status >= 400 && failure.status < 500 && ![401, 408, 429].includes(failure.status) && !/endpoint not found/i.test(failure.message || '');
+          if (!permanent) break;
+          await changeDoc(d => { d.outbox = (d.outbox || []).filter(x => x.key !== key); });
+          const scope = localScopeOf(item);
+          if (body.kind === 'message' && body.message?.id && scope) {
+            await setMessageState(scope.type, scope.id, body.message.id, m => { m.status = 'failed'; m.error = clean(failure.message || 'The message could not be sent.', 200); });
+          }
+          await notify('system', 'A message could not be delivered: ' + (failure.message || 'Please try again.'), null);
+          continue;
         }
-        await changeDoc(d => { d.outbox = (d.outbox || []).filter(x => x.key !== key); });
+        const scope = localScopeOf(item);
+        await changeDoc(d => {
+          d.outbox = (d.outbox || []).filter(x => x.key !== key);
+          if (body.kind === 'message' && scope?.type === 'dm' && response?.scopeId) { d.dmMap = d.dmMap || {}; d.dmMap[response.scopeId] = scope.id; }
+        });
+        if (body.kind === 'message' && body.message?.id && scope) {
+          await setMessageState(scope.type, scope.id, body.message.id, m => {
+            m.serverId = response?.id || m.serverId || m.id;
+            if (response?.seq && !m.seq) m.seq = response.seq;
+            m.status = response?.status || 'sent';
+            if (response?.scopeId) m.remoteScopeId = response.scopeId;
+            if (typeof response?.recipientCount === 'number') { m.recipientCount = response.recipientCount; m.deliveredCount = response.deliveredCount || 0; m.readCount = response.readCount || 0; }
+            delete m.error;
+          });
+        }
       }
     })().catch(error => console.warn('[community]', error)).finally(() => { flushing = null; if (again) { again = false; flush(); } }));
   }
-  let again = false;
-  const sendMessage = (type, id, m) => send(type, id, { kind: 'message', message: { id: m.id, content: m.content, ai: !!m.ai, threadId: m.threadId || '', replyTo: m.replyTo || null, tasks: m.tasks || null, poll: m.poll || null, attachments: [] },
-    ...(m.attachments?.length ? { fileIds: m.attachments } : {}) }).then(() => { if (flushing) again = true; });
+  const sendMessage = async (type, id, m) => {
+    await send(type, id, { kind: 'message', message: { id: m.id, content: m.content, ai: !!m.ai, threadId: m.threadId || '', replyTo: m.replyTo || null, tasks: m.tasks || null, poll: m.poll || null, attachments: [], ...(m.createdAt ? { createdAt: m.createdAt } : {}), ...(m.ai && m.prompt ? { prompt: m.prompt } : {}) },
+      ...(m.attachments?.length ? { fileIds: m.attachments } : {}) });
+    if (flushing) again = true;
+  };
 
   /* ---------- receiving ---------- */
   async function dmFor(person) {
@@ -236,7 +281,19 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     }
     const type = item.scopeType === 'dm' ? 'dm' : 'channel';
     let id = item.scopeId;
-    if (type === 'dm') id = await dmFor(from);
+    if (type === 'dm') {
+      const d0 = await doc();
+      const mapped = item.scopeId && d0.dmMap?.[item.scopeId];
+      if (mapped) id = mapped;
+      else {
+        // An AI reply is authored by Viora, but it belongs to the chat with the person who asked.
+        const person = from.id === AI.id && item.message?.promptBy
+          ? (d0.social?.friends.find(f => f.id === item.message.promptBy) || { id: item.message.promptBy, name: 'Viora member' })
+          : from;
+        id = await dmFor(person);
+      }
+      if (item.scopeId) await changeDoc(d => { d.dmMap = d.dmMap || {}; d.dmMap[item.scopeId] = id; });
+    }
     else {
       const known = async () => (await doc()).communities.some(c => c.channels.some(ch => ch.id === id));
       if (!await known()) { await sync(); if (!await known()) return; } // we left that community
@@ -246,8 +303,10 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       if ((await messagesOf(type + ':' + id)).some(x => x.id === m.id)) return;
       const attachments = [];
       for (const a of m.attachments || []) attachments.push({ id: a.data ? await saveFile(fromBase64(a.data, a.contentType)) : '', name: a.name, contentType: a.contentType, size: a.size });
-      await addMessage(type, id, { id: m.id, scopeType: type, scopeId: id, author: m.ai ? AI : { id: from.id, name: from.name, avatar: from.avatar }, ...(m.ai ? { ai: true, promptBy: from.id } : {}),
-        content: m.content, attachments, createdAt: item.at, reactions: {}, replyTo: m.replyTo, threadId: m.threadId || '', tasks: m.tasks, poll: m.poll });
+      const own = from.id === me.id;
+      await addMessage(type, id, { id: m.id, scopeType: type, scopeId: id, seq: m.seq, author: m.ai ? AI : { id: from.id, name: from.name, avatar: from.avatar }, ...(m.ai ? { ai: true, promptBy: from.id } : {}),
+        content: m.content, attachments, createdAt: m.createdAt || item.at, reactions: {}, replyTo: m.replyTo, threadId: m.threadId || '', tasks: m.tasks, poll: m.poll,
+        ...(own ? { status: m.status || 'sent', serverId: m.id } : (m.ai ? {} : { needsAck: true })), ...(m.ai && m.prompt ? { prompt: m.prompt } : {}) });
       if (type === 'dm') await notify('message', from.name + ': ' + clean(m.content || 'sent a file', 120), { type, dmId: id, messageId: m.id });
       else if (m.content.toLowerCase().includes('@' + me.name.toLowerCase())) await notify('mention', from.name + ' mentioned you.', { type, channelId: id, messageId: m.id });
       return;
@@ -322,7 +381,11 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   /* ---------- messages ---------- */
   const scopeData = (type, id) => type === 'dm' ? { conversationId: id } : { channelId: id };
   async function addMessage(type, id, message) {
-    await changeMessages(type + ':' + id, list => { list.push(message); });
+    if (remote && message.author?.id === me.id && message.status === undefined && target(await doc(), type, id)) message.status = 'sending';
+    await changeMessages(type + ':' + id, list => {
+      if (list.some(x => x.id === message.id)) return;
+      list.push(message); sortMessages(list);
+    });
     const shown = await view(message);
     emit('message', { message: shown, ...scopeData(type, id) });
     return shown;
@@ -477,12 +540,32 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       try { data = await remote('/bootstrap?light=1'); }
       catch (error) { stale = true; throw error; }
       const changed = await changeDoc(d => {
-        const before = JSON.stringify([d.social, d.communities, d.dms]);
+        const before = JSON.stringify([d.social, d.communities, d.dms, d.dmMap]);
         d.uid = data.me?.id || d.uid;
+        d.dmMap = d.dmMap || {};
         d.social = { friends: data.friends || [], requests: data.requests || { incoming: [], outgoing: [] }, blocked: data.blocked || [], discover: data.discover || [] };
         for (const dm of d.dms) { // a friend's new name or photo shows in the chat list too
           const friend = d.social.friends.find(f => (dm.members || []).some(m => m.id === f.id));
           if (dm.type === 'dm' && friend) Object.assign(dm, { name: friend.name, avatar: friend.avatar || '' });
+        }
+        /* Conversations that exist on the server (including ones started on another device) are mapped to this
+           browser's local chat id, so server history and statuses find the same thread. */
+        for (const remoteDm of data.dms || []) {
+          const members = (remoteDm.members || []).map(m => m.id === d.uid ? { ...m, id: me.id } : m);
+          const peer = remoteDm.type === 'group' ? null : members.find(m => m.id !== me.id && m.id !== d.uid);
+          let mine = d.dmMap[remoteDm.id] && d.dms.find(x => x.id === d.dmMap[remoteDm.id]);
+          if (!mine && peer) mine = d.dms.find(x => x.type === 'dm' && (x.members || []).some(m => m.id === peer.id));
+          if (!mine) mine = d.dms.find(x => x.id === remoteDm.id);
+          if (!mine) {
+            const localId = peer ? 'u-' + peer.id : remoteDm.id;
+            d.dms.push(mine = { id: localId, type: remoteDm.type || 'dm', name: remoteDm.name || peer?.name || 'Direct message', avatar: remoteDm.avatar || peer?.avatar || '',
+              createdAt: remoteDm.createdAt || iso(now()), members });
+          } else {
+            if (remoteDm.type === 'group') { mine.type = 'group'; if (remoteDm.name) mine.name = remoteDm.name; }
+            if (peer) Object.assign(mine, { name: remoteDm.name || peer.name, avatar: remoteDm.avatar || peer.avatar || '' });
+            if (members.length) mine.members = members;
+          }
+          d.dmMap[remoteDm.id] = mine.id;
         }
         const theirs = data.communities || [];
         d.communities = d.communities.filter(c => !c.shared || theirs.some(x => x.id === c.id));
@@ -505,12 +588,279 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   }
   const peerOf = (d, dm) => dm?.type === 'dm' ? (dm.members || []).find(m => m.id !== me.id && m.id !== d.uid)?.id || '' : '';
 
+  /* ---------- server-authoritative sync, delivery receipts and retry ---------- */
+  const encSeg = value => encodeURIComponent(String(value));
+  const serverScopeFor = (d, type, localId) => type === 'channel' ? localId : Object.keys(d.dmMap || {}).find(serverId => d.dmMap[serverId] === localId) || '';
+  /* Finds (or creates) the local chat that matches a server DM id and remembers the link. */
+  function ensureLocalScope(d, type, serverScopeId, members) {
+    if (type === 'channel') return d.communities.some(c => (c.channels || []).some(ch => ch.id === serverScopeId)) ? serverScopeId : '';
+    d.dmMap = d.dmMap || {};
+    if (d.dmMap[serverScopeId]) { const existing = d.dms.find(x => x.id === d.dmMap[serverScopeId]); if (existing) return existing.id; }
+    if (d.dms.some(x => x.id === serverScopeId)) { d.dmMap[serverScopeId] = serverScopeId; return serverScopeId; }
+    const mapped = (members || []).map(m => m.id === d.uid ? { ...m, id: me.id } : m);
+    const peer = mapped.find(m => m.id !== me.id && m.id !== d.uid && m.id !== AI.id);
+    let dm = peer && d.dms.find(x => x.type === 'dm' && (x.members || []).some(m => m.id === peer.id));
+    if (!dm && peer) {
+      const localId = 'u-' + peer.id;
+      d.dms.push(dm = { id: localId, type: 'dm', name: peer.name || 'Direct message', avatar: peer.avatar || '', createdAt: iso(now()), members: mapped });
+    }
+    if (!dm) {
+      d.dms.push(dm = { id: serverScopeId, type: mapped.length > 2 ? 'group' : 'dm', name: 'Direct message', avatar: '', createdAt: iso(now()), members: mapped });
+    } else if (mapped.length > 2 || dm.type === 'group') { dm.type = 'group'; dm.members = mapped; }
+    d.dmMap[serverScopeId] = dm.id;
+    return dm.id;
+  }
+  async function setMessageState(type, id, messageId, change, announce = true) {
+    if (!type || !id || !messageId) return null;
+    let found = false;
+    await changeMessages(type + ':' + id, list => {
+      const m = list.find(x => x.id === messageId);
+      if (!m) return;
+      found = true; change(m);
+    });
+    if (!found) return null;
+    const m = (await messagesOf(type + ':' + id)).find(x => x.id === messageId);
+    if (!m) return null;
+    const shown = await view(m);
+    if (announce) emit('message-status', scopeEvent(type, id, { message: shown, messageId, status: m.status || '' }));
+    return shown;
+  }
+  async function notifyIncoming(type, localId, m) {
+    if (type !== 'dm' || !m?.author || m.author.id === me.id || m.ai) return;
+    const out = await changeDoc(d => {
+      if (d.notificationSettings?.messages === false) return null;
+      if (d.notifications.some(n => n.link?.messageId === m.id && n.link?.dmId === localId && (n.type === 'message' || n.type === 'mention'))) return null;
+      const item = { id: newId(), type: 'message', text: (m.author.name || 'Someone') + ': ' + clean(m.content || 'sent a file', 120), at: iso(now()), read: false, link: { type: 'dm', dmId: localId, messageId: m.id } };
+      d.notifications = [item, ...d.notifications].slice(0, 200);
+      return { notification: item, unread: unreadNotes(d) };
+    });
+    if (out) emit('notification', out);
+  }
+  /* Merge server messages into IndexedDB. Server copies win for content and receipts; local pending/failed copies keep
+     their place and become Sent once the server confirms them. */
+  async function mergeServerMessages(type, localId, rawMessages, { theirId, serverScopeId = '' } = {}) {
+    const events = [];
+    await changeMessages(type + ':' + localId, list => {
+      for (const raw of rawMessages) {
+        const mine = isMine(raw, theirId);
+        const incoming = adoptServerMessage(raw, theirId);
+        const status = { status: raw.status, recipientCount: raw.recipientCount, deliveredCount: raw.deliveredCount, readCount: raw.readCount };
+        for (const k of ['status', 'recipientCount', 'deliveredCount', 'readCount']) delete incoming[k];
+        incoming.scopeType = type; incoming.scopeId = localId;
+        if (serverScopeId) incoming.remoteScopeId = serverScopeId;
+        const pos = list.findIndex(x => x.id === incoming.id);
+        const was = pos >= 0 ? list[pos] : null;
+        const merged = { ...(was || {}), ...incoming, scopeType: type, scopeId: localId };
+        if (was?.attachments?.length && (incoming.attachments || []).length === was.attachments.length) {
+          merged.attachments = incoming.attachments.map((a, i) => ({ ...a, id: was.attachments[i].id || a.id, url: was.attachments[i].url || a.url || '' }));
+        } else merged.attachments = incoming.attachments || [];
+        if (mine) {
+          delete merged.needsAck;
+          merged.status = ['sent', 'delivered', 'read'].includes(status.status) ? status.status : 'sent';
+          if (typeof status.recipientCount === 'number') { merged.recipientCount = status.recipientCount; merged.deliveredCount = status.deliveredCount || 0; merged.readCount = status.readCount || 0; }
+          delete merged.error;
+        } else {
+          delete merged.status; delete merged.recipientCount; delete merged.deliveredCount; delete merged.readCount;
+          if (!incoming.ai && (!was || was.needsAck !== false)) merged.needsAck = true;
+        }
+        if (pos >= 0) list[pos] = merged; else list.push(merged);
+        events.push({ kind: was ? 'update' : 'new', message: merged, mine: mine || !!incoming.ai });
+      }
+      sortMessages(list);
+    });
+    return events;
+  }
+  async function applySync(data) {
+    const events = [];
+    const theirId = (await doc()).uid || '';
+    const newDms = await changeDoc(d => {
+      d.dmMap = d.dmMap || {};
+      const known = new Set(d.dms.map(x => x.id)), created = [];
+      for (const dm of data.dms || []) ensureLocalScope(d, 'dm', dm.id, dm.members || []);
+      for (const x of d.dms) if (!known.has(x.id)) created.push(x.id);
+      return created;
+    });
+    const snapshot = await doc();
+    const resolve = (type, serverScopeId) => {
+      if (type === 'channel') return (snapshot.communities || []).some(c => (c.channels || []).some(ch => ch.id === serverScopeId)) ? serverScopeId : '';
+      const mapped = snapshot.dmMap?.[serverScopeId];
+      return mapped && snapshot.dms.some(x => x.id === mapped) ? mapped : '';
+    };
+    const grouped = new Map();
+    for (const raw of data.messages || []) {
+      const type = raw.scopeType === 'dm' ? 'dm' : 'channel';
+      const localId = resolve(type, raw.scopeId);
+      if (!localId) continue;
+      const key = type + ':' + localId;
+      if (!grouped.has(key)) grouped.set(key, { type, localId, serverScopeId: raw.scopeId, raw: [] });
+      grouped.get(key).raw.push(raw);
+    }
+    for (const group of grouped.values()) {
+      const merged = await mergeServerMessages(group.type, group.localId, group.raw, { theirId, serverScopeId: group.serverScopeId });
+      for (const ev of merged) {
+        const shown = await view(ev.message);
+        const payload = scopeEvent(group.type, group.localId, { message: shown, messageId: shown.id });
+        events.push([ev.kind === 'new' ? 'message' : 'message-update', payload]);
+        if (ev.kind === 'new' && !ev.mine) events.push(['notify-message', { type: group.type, localId: group.localId, message: shown }]);
+      }
+    }
+    for (const del of data.deleted || []) {
+      const type = del.scopeType === 'dm' ? 'dm' : 'channel';
+      const localScope = resolve(type, del.scopeId);
+      if (!localScope) continue;
+      let existed = false;
+      await changeMessages(type + ':' + localScope, list => {
+        const m = list.find(x => x.id === del.messageId);
+        if (!m || m.deleted) return;
+        Object.assign(m, { deleted: true, content: '', attachments: [], tasks: null, poll: null });
+        delete m.needsAck;
+        existed = true;
+      });
+      if (existed) events.push(['message-delete', { messageId: del.messageId, ...scopeEvent(type, localScope) }]);
+    }
+    for (const st of data.statuses || []) {
+      const type = st.scopeType === 'dm' ? 'dm' : 'channel';
+      const localScope = resolve(type, st.scopeId);
+      if (!localScope) continue;
+      const shown = await setMessageState(type, localScope, st.messageId, m => {
+        if (['sent', 'delivered', 'read'].includes(st.status)) m.status = st.status;
+        m.recipientCount = st.recipientCount; m.deliveredCount = st.deliveredCount; m.readCount = st.readCount;
+      }, false);
+      if (shown) events.push(['message-status', scopeEvent(type, localScope, { message: shown, messageId: st.messageId, status: shown.status || st.status })]);
+    }
+    for (const mark of data.reads || []) {
+      const type = mark.scopeType === 'dm' ? 'dm' : 'channel';
+      const localScope = resolve(type, mark.scopeId);
+      if (!localScope || !mark.readAt) continue;
+      const key = type + ':' + localScope;
+      if (mark.readAt <= ((await doc()).reads[key] || '')) continue;
+      const out = await changeDoc(d => {
+        d.reads[key] = mark.readAt;
+        const readIds = [];
+        for (const n of d.notifications) if (!n.read && (type === 'dm' ? n.link?.dmId : n.link?.channelId) === localScope) { n.read = true; readIds.push(n.id); }
+        return { readIds, unread: unreadNotes(d) };
+      });
+      events.push(['read', { scopeType: type, scopeId: localScope, ...out }]);
+    }
+    for (const localId of newDms) {
+      const dm = snapshot.dms.find(x => x.id === localId);
+      if (dm) events.push(['dm', { conversation: await dmView(snapshot, dm) }]);
+    }
+    return events;
+  }
+  let syncingMessages = null, syncAgain = false;
+  /* Pull everything new from the server by cursor and save it in IndexedDB. Safe to call at any time, including offline. */
+  function syncMessages() {
+    if (!remote) return Promise.resolve();
+    if (syncingMessages) { syncAgain = true; return syncingMessages; }
+    return syncingMessages = (async () => {
+      do {
+        syncAgain = false;
+        for (let page = 0; page < 20; page++) {
+          let d = await doc();
+          if (!d.social) await sync().catch(() => {});
+          const cursor = Number(d.syncCursor) || 0;
+          let data;
+          try { data = await remote('/sync?since=' + cursor); } catch { break; }
+          if (!data || typeof data !== 'object') break;
+          const channels = new Set([...(data.messages || []), ...(data.deleted || []), ...(data.statuses || [])].filter(x => x.scopeType !== 'dm').map(x => x.scopeId));
+          let missing = [...channels].filter(id => !d.communities.some(c => (c.channels || []).some(ch => ch.id === id)));
+          if (missing.length) {
+            await sync().catch(() => {});
+            d = await doc();
+            missing = [...channels].filter(id => !d.communities.some(c => (c.channels || []).some(ch => ch.id === id)));
+            if (missing.length) break; // keep the cursor so these messages are not skipped
+          }
+          const events = await applySync(data);
+          const next = Math.max(cursor, Number(data.cursor) || 0);
+          await changeDoc(doc => { doc.syncCursor = Math.max(Number(doc.syncCursor) || 0, next); });
+          for (const [name, payload] of events) {
+            if (name === 'notify-message') await notifyIncoming(payload.type, payload.localId, payload.message);
+            else emit(name, payload);
+          }
+          if (!data.hasMore) break;
+        }
+        await flush().catch(() => {});
+        await ackPending();
+        await flushReads();
+      } while (syncAgain);
+    })().catch(() => {}).finally(() => { syncingMessages = null; });
+  }
+  /* Confirm delivered messages with the server, so senders see Delivered. */
+  let acking = null;
+  function ackPending() {
+    if (!remote) return Promise.resolve();
+    return acking || (acking = (async () => {
+      const d = await doc();
+      const items = [], marks = [];
+      const entries = [];
+      for (const c of d.communities || []) for (const ch of c.channels || []) entries.push({ type: 'channel', id: ch.id, shared: !!c.shared });
+      for (const dm of d.dms || []) entries.push({ type: 'dm', id: dm.id });
+      for (const entry of entries) {
+        const list = await messagesOf(entry.type + ':' + entry.id);
+        for (const m of list) {
+          if (!m.needsAck || m.deleted || m.ai || isMine(m, d.uid)) continue;
+          const serverId = entry.type === 'channel' ? (entry.shared ? entry.id : '') : serverScopeFor(d, 'dm', entry.id);
+          if (!serverId) continue;
+          items.push({ scopeType: entry.type, scopeId: serverId, messageId: m.id });
+          marks.push({ type: entry.type, id: entry.id, messageId: m.id });
+          if (items.length >= 200) break;
+        }
+        if (items.length >= 200) break;
+      }
+      if (!items.length) return;
+      let res;
+      try { res = await remote('/delivery', { method: 'POST', body: { items } }); } catch { return; }
+      if (!res?.ok) return;
+      const byScope = new Map();
+      for (const mark of marks) { const key = mark.type + ':' + mark.id; if (!byScope.has(key)) byScope.set(key, []); byScope.get(key).push(mark.messageId); }
+      for (const [key, ids] of byScope) {
+        await changeMessages(key, list => { for (const m of list) if (ids.includes(m.id) && m.needsAck) m.needsAck = false; });
+      }
+    })().catch(() => {}).finally(() => { acking = null; }));
+  }
+  /* When online, the server's history fills gaps in the local cache (for example an older message on a new device). */
+  async function refreshHistory(type, id, before = '') {
+    if (!remote) return;
+    let d = await doc();
+    let serverId = '';
+    if (type === 'channel') {
+      const c = d.communities.find(x => (x.channels || []).some(ch => ch.id === id));
+      if (!c?.shared) return;
+      serverId = id;
+    } else {
+      serverId = serverScopeFor(d, 'dm', id);
+      if (!serverId) { await sync().catch(() => {}); d = await doc(); serverId = serverScopeFor(d, 'dm', id); }
+      if (!serverId) return;
+    }
+    const path = (type === 'channel' ? `/channels/${encSeg(serverId)}/messages` : `/dms/${encSeg(serverId)}/messages`) + (before ? '?before=' + encSeg(before) : '');
+    let data;
+    try { data = await remote(path); } catch { return; }
+    if (!data || !Array.isArray(data.messages) || !data.messages.length) return;
+    await mergeServerMessages(type, id, data.messages, { theirId: d.uid || '', serverScopeId: type === 'dm' ? serverId : '' });
+    ackPending();
+  }
+  /* Retry a Failed message with the same id, so the server can de-duplicate it if the first try actually arrived. */
+  async function retryMessage(type, id, messageId) {
+    const list = await messagesOf(type + ':' + id);
+    const m = list.find(x => x.id === messageId);
+    if (!m || m.deleted) throw fail(404, 'Message not found.');
+    await changeDoc(d => { d.outbox = (d.outbox || []).filter(x => !(x.kind === 'message' && x.message?.id === messageId)); });
+    const shown = await setMessageState(type, id, messageId, x => { x.status = 'sending'; delete x.error; });
+    const fresh = (await messagesOf(type + ':' + id)).find(x => x.id === messageId);
+    await sendMessage(type, id, fresh || shown || m);
+    return { ok: true };
+  }
+
   async function bootstrap() {
     if (remote) {
       const first = await doc();
       // Wait for the server on a first visit or after a change; otherwise draw what is saved and check behind it.
       if (stale || !first.social) await sync().catch(() => {});
       else if (now() - syncedAt > 15e3) sync().then(changed => { if (changed) emit('community', {}); }).catch(() => {});
+      // Queued messages leave as soon as possible; anything new on the server is merged into IndexedDB behind the draw.
+      flush().catch(() => {});
+      syncMessages().catch(() => {});
     }
     const d = await doc();
     const settings = { notifications: d.notificationSettings, presence: 'online' };
@@ -528,12 +878,41 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   async function markRead(type, id) {
     const out = await changeDoc(d => {
       d.reads[type + ':' + id] = iso(now());
+      d.pendingReads = { ...(d.pendingReads || {}), [type + ':' + id]: d.reads[type + ':' + id] };
       const readIds = [];
       for (const n of d.notifications) if (!n.read && (type === 'dm' ? n.link?.dmId : n.link?.channelId) === id) { n.read = true; readIds.push(n.id); }
       return { readIds, unread: unreadNotes(d) };
     });
     if (out.readIds.length) emit('read', { scopeType: type, scopeId: id, ...out });
+    flushReads();
     return { ok: true };
+  }
+  /* A chat opened while offline leaves a read marker here; it is sent when the connection returns. */
+  let flushingReads = null;
+  function flushReads() {
+    if (!remote) return Promise.resolve();
+    if (flushingReads) return flushingReads;
+    return flushingReads = (async () => {
+      const d = await doc();
+      for (const [key, at] of Object.entries(d.pendingReads || {})) {
+        const sep = key.indexOf(':');
+        const type = key.slice(0, sep), id = key.slice(sep + 1);
+        let serverId = '';
+        if (type === 'channel') {
+          const c = d.communities.find(x => (x.channels || []).some(ch => ch.id === id));
+          if (!c?.shared) { await changeDoc(doc => { if (doc.pendingReads?.[key] === at) delete doc.pendingReads[key]; }); continue; }
+          serverId = id;
+        } else {
+          serverId = serverScopeFor(d, 'dm', id);
+          if (!serverId) { await sync().catch(() => {}); serverId = serverScopeFor(await doc(), 'dm', id); }
+          if (!serverId) continue;
+        }
+        try {
+          await remote(type === 'channel' ? `/channels/${encSeg(serverId)}/read` : `/dms/${encSeg(serverId)}/read`, { method: 'POST', body: {} });
+          await changeDoc(doc => { if (doc.pendingReads?.[key] === at) delete doc.pendingReads[key]; });
+        } catch { /* keep it for the next reconnect */ }
+      }
+    })().catch(() => {}).finally(() => { flushingReads = null; });
   }
 
   /* ---------- actions that involve other people ---------- */
@@ -692,6 +1071,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       if (action === 'typing') return { ok: true };
       if (action !== 'messages') throw fail(400, NOT_SHARED);
       if (method === 'POST') { const message = await postMessage(type, id, body); await markRead(type, id); return { message }; }
+      if (method === 'GET') await refreshHistory(type, id, url.searchParams.get('before') || '').catch(() => {});
       const d = await doc();
       const extra = type === 'channel' ? (({ c, ch }) => ({ channel: channelView(c, ch) }))(channelOf(d, id))
         : { conversation: await dmView(d, d.dms.find(x => x.id === id) || (() => { throw fail(404, 'Conversation not found.'); })()) };
@@ -833,6 +1213,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     pull,
     pullNotices,
     flush,
+    syncMessages,
+    retryMessage,
     refreshPeople: () => { stale = true; },
     drainAI: () => Promise.allSettled([...busy]),
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
@@ -861,29 +1243,44 @@ export function openBrowserCommunity({ api, session }) {
   };
   const listeners = new Set();
   const announce = (event, data) => { for (const fn of listeners) fn(event, data); };
-  const receive = () => local.pull().catch(() => {}).then(() => local.flush()).catch(() => {});
+  const receive = () => local.syncMessages().catch(() => {}).then(() => local.pull()).catch(() => {}).then(() => local.flush()).catch(() => {});
   const notices = () => local.pullNotices().catch(() => {});
-  let stream = null, retry = 5000;
+  let stream = null, retry = 5000, retryTimer = 0;
+  const onlineNow = () => globalThis.navigator?.onLine !== false;
+  const dropStream = () => { try { stream?.close(); } catch {} stream = null; };
+  function scheduleListen() {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(listen, retry = Math.min(retry * 2, 60000));
+  }
   async function listen() {
-    if (typeof EventSource !== 'function' || stream) return;
+    if (typeof EventSource !== 'function' || stream || !onlineNow()) return;
     try {
       const { ticket } = await remote('/stream-ticket', { method: 'POST', body: {} });
       stream = new EventSource(api + '/api/community/stream?ticket=' + encodeURIComponent(ticket));
-    } catch { setTimeout(listen, retry = Math.min(retry * 2, 60000)); return; }
-    stream.addEventListener('ready', () => { retry = 5000; receive(); notices(); });
-    stream.addEventListener('relay', receive);
+    } catch { scheduleListen(); return; }
+    stream.addEventListener('ready', () => { retry = 5000; announce('connection', { online: true }); receive(); notices(); });
+    // The live stream says only that something changed; the cursor sync pulls the durable history.
+    for (const name of ['message', 'message-update', 'message-delete', 'message-status', 'relay', 'read', 'unread']) stream.addEventListener(name, receive);
     stream.addEventListener('notification', notices);
     for (const name of ['friend', 'community', 'community-kick', 'community-delete', 'community-leave', 'channel', 'channel-deleted']) {
       stream.addEventListener(name, event => { local.refreshPeople(); announce(name, JSON.parse(event.data || '{}')); });
     }
-    stream.onerror = () => { stream.close(); stream = null; setTimeout(listen, retry = Math.min(retry * 2, 60000)); };
+    stream.onerror = () => { dropStream(); announce('connection', { online: false }); scheduleListen(); };
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('online', () => {
+      clearTimeout(retryTimer); retry = 5000; dropStream(); announce('connection', { online: true });
+      listen(); receive(); notices();
+    });
+    window.addEventListener('offline', () => { announce('connection', { online: false }); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && onlineNow()) receive(); });
   }
   const reminders = setInterval(() => local.tick().catch(() => {}), 30000);
   reminders.unref?.();
   // A backstop for anything the live connection missed.
-  const poll = setInterval(() => { if (!globalThis.document?.hidden) receive(); }, 20000);
+  const poll = setInterval(() => { if (!globalThis.document?.hidden && onlineNow()) receive(); }, 20000);
   poll.unref?.();
   return { ...local,
-    subscribe(fn) { listeners.add(fn); const stop = local.subscribe(fn); listen(); receive(); notices(); return () => { listeners.delete(fn); stop(); }; },
+    subscribe(fn) { listeners.add(fn); const stop = local.subscribe(fn); announce('connection', { online: onlineNow() }); listen(); receive(); notices(); return () => { listeners.delete(fn); stop(); }; },
     copyFromServer: saved => local.importOnce({ get: path => remote(path), download, saved }) };
 }

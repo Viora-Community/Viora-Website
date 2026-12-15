@@ -207,6 +207,28 @@ test('chat controls use clear icons', async () => {
   assert.match(html, /community\.js\?v=/);
 });
 
+test('offline message statuses, retry and background sync are wired into the UI', async () => {
+  const [js, localSrc, css] = await Promise.all([read('community.js'), read('assets/x/community-local.js'), read('assets/x/community.css')]);
+  for (const status of ['Sending', 'Sent', 'Delivered', 'Read', 'Failed', 'Retry']) assert.ok(js.includes(status), 'missing status ' + status);
+  assert.ok(js.includes('function deliveryHtml('), 'own messages render their delivery state');
+  assert.ok(js.includes('data-act="retry-message"'), 'a failed message has a Retry button');
+  assert.ok(js.includes('local.retryMessage('), 'Retry re-queues the same message');
+  assert.ok(js.includes("name === 'message-status'"), 'status updates repaint the message');
+  assert.ok(js.includes("name === 'connection'"), 'offline mode shows a hint');
+  assert.ok(js.includes('synced to your account'), 'the composer explains the server sync');
+  assert.ok(localSrc.includes("remote('/sync?since='"), 'the client pulls history by cursor');
+  assert.ok(localSrc.includes("remote('/delivery'"), 'the client confirms delivery');
+  assert.ok(localSrc.includes('syncMessages'), 'the cursor sync is exposed');
+  assert.ok(localSrc.includes('retryMessage'), 'retry is exposed');
+  assert.ok(localSrc.includes("addEventListener('online'"), 'reconnecting after internet loss flushes the queue');
+  assert.ok(localSrc.includes('needsAck'), 'received messages are acknowledged');
+  assert.ok(localSrc.includes('pendingReads'), 'offline read markers are sent on reconnect');
+  assert.match(css, /\.vc-delivery/);
+  assert.match(css, /\.vc-retry/);
+  assert.match(css, /\.vc-connection/);
+  assert.match(css, /@media\(max-width:560px\)/);
+});
+
 test('the community icon is an original local asset', async () => {
   const svg = await read('assets/community-icon.svg');
   assert.match(svg, /<svg/);

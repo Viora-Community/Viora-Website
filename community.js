@@ -1,6 +1,7 @@
-/* Viora Community. Chats are saved in this browser (assets/x/community-local.js, IndexedDB). The server keeps
-   friends and community membership, and holds a message only until the other person's browser has it.
-   localStorage holds the Viora session token plus local design fallbacks. */
+/* Viora Community. Chats are cached in this browser (assets/x/community-local.js, IndexedDB) for offline use.
+   Viora Auth keeps the authoritative message history in its own SQLite database and syncs every device by cursor;
+   Backblaze B2 still holds files, profiles and community metadata. localStorage holds only the Viora session
+   token plus local design fallbacks. */
 import { ic } from './assets/x/ic.js';
 import { render as md, esc } from './md.js?v=20261212-9';
 import { initVioraMention } from './assets/x/viora-mention.js?v=20261212-3';
@@ -8,7 +9,7 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261214-3';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261214-4';
 
 const API = 'https://viora-auth-website.onrender.com';
 const $ = s => document.querySelector(s);
@@ -26,7 +27,7 @@ const state = {
   messages: [], hasMore: false, communityDetails: null, memberList: [],
   typing: {}, aiLive: null, friendTab: 'all', friendResults: [], pendingAttachments: [], replyTo: null,
   draft: '', es: null, reconnectTimer: 0, refreshTimer: 0, loadingOlder: false, modalOnClose: null,
-  pendingInvite: '', activeEmojiMessage: '', loadingMessages: false, channelFilter: '', bugStatus: 'Open', aiStyleProgress: null
+  pendingInvite: '', activeEmojiMessage: '', loadingMessages: false, channelFilter: '', bugStatus: 'Open', aiStyleProgress: null, connected: true
 };
 let messageLoadSeq = 0;
 let aiStyleSeq = 0;
@@ -235,7 +236,7 @@ function composerHtml(ch, dm, design) {
       <button type="button" class="vc-icon" data-act="emoji-input" aria-label="Add an emoji" title="Add an emoji">${ic('smile')}</button>
       <button type="submit" class="vc-composer-send" id="composer-send" aria-label="Send message">${ic('send')}</button>
     </div>
-    <div class="vc-composer-note" id="composer-note"><span><b>@Viora</b> asks the AI · chats are saved in this browser</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span></div>
+    <div class="vc-composer-note" id="composer-note">${composerNoteHtml()}</div>
   </form></div>`;
 }
 
@@ -263,8 +264,16 @@ function renderComposerExtras() {
   if (input) { input.disabled = !can; input.placeholder = can ? input.placeholder : 'Only admins and moderators can post in this channel'; }
   const send = $('#composer-send'); if (send) send.disabled = !can || (!input?.value.trim() && !state.pendingAttachments.length);
   $$('[data-act="attach"], [data-act="emoji-input"]').forEach(b => { b.disabled = !can; });
-  if (note) note.innerHTML = can ? '<span><b>@Viora</b> asks the AI · chats are saved in this browser</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>' : `<span>${ic('lock')} Only admins and moderators can post in an announcement channel.</span>`;
+  if (note) note.innerHTML = can ? composerNoteHtml() : `<span>${ic('lock')} Only admins and moderators can post in an announcement channel.</span>`;
+  paintConnection();
   syncMention();
+}
+function composerNoteHtml() {
+  return `<span class="vc-connection" id="vc-connection"${state.connected === false ? '' : ' hidden'}>Offline · queued messages send when you reconnect</span><span><b>@Viora</b> asks the AI · chats are saved in this browser and synced to your account</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>`;
+}
+function paintConnection() {
+  const el = document.getElementById('vc-connection');
+  if (el) el.hidden = state.connected !== false;
 }
 
 function updateComposerState() { renderComposerExtras(); }
@@ -376,6 +385,18 @@ function bugStatus(content) {
 const isSolved = m => !!m?.reactions?.['✅']?.length;
 const voteCount = m => (m?.reactions?.['👍'] || []).length;
 
+/* Delivery state of your own message: Sending, Sent, Delivered, Read, or Failed with a Retry button. */
+function deliveryHtml(m) {
+  if (!m || m.deleted || m.ai || !m.status) return '';
+  const labels = { sending: 'Sending', sent: 'Sent', delivered: 'Delivered', read: 'Read' };
+  if (m.status === 'failed') {
+    return `<span class="vc-delivery failed" title="${esc(m.error || 'This message was not sent.')}">Failed<button type="button" class="vc-retry" data-act="retry-message" data-mid="${esc(m.id)}">Retry</button></span>`;
+  }
+  const label = labels[m.status];
+  if (!label) return '';
+  const titles = { sending: 'Waiting to reach the server', sent: 'Sent to the server', delivered: 'Delivered to the recipient', read: 'Read by everyone' };
+  return `<span class="vc-delivery ${esc(m.status)}" title="${titles[m.status]}" aria-label="${label}">${m.status === 'sending' ? '<i class="vc-delivery-dot" aria-hidden="true"></i>' : `${ic('check')}${m.status === 'read' ? ic('check') : ''}`}${label}</span>`;
+}
 function messageHtml(m, design = null) {
   if (!m) return '';
   const mine = m.author?.id === state.me?.id;
@@ -397,7 +418,7 @@ function messageHtml(m, design = null) {
   const av = m.ai ? `<span class="vc-msg-av vc-msg-ai"><img src="${VIORA_MARK}" alt=""></span>` : `<span class="vc-msg-av" style="${avatarSrc ? '' : 'background:' + colorOf(m.author?.name || '')}">${avatarSrc ? `<img src="${esc(avatarSrc)}" alt="" loading="lazy">` : esc(initials(m.author?.name))}</span>`;
   const statusChip = bug ? `<span class="vc-bug-status ${statusClass}">${esc(bug.status)}</span>` : '';
   const bugControl = bug && (mine || canModerate()) ? `<label class="vc-bug-control ${statusClass}"><select data-bug-select data-mid="${esc(m.id)}" aria-label="Change bug status">${['Open', 'Investigating', 'Fixed'].map(status => `<option value="${status}" ${bug.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select></label>` : statusChip;
-  const head = `<div class="vc-msg-head"><b>${esc(m.author?.name || 'Viora Flash')}</b>${m.ai ? `<span class="vc-chip purple" style="padding:0 6px;font-size:9.5px">${ic('bot')} AI</span>` : ''}${design?.preset === 'announcements' && !m.ai ? `<span class="vc-announcement-badge">${ic(DESIGN_PRESETS.announcements.icon)} Official</span>` : ''}${pinned ? `<span class="vc-pinned-chip">${ic('pin')} Pinned</span>` : ''}${m.private ? `<span class="vc-private" title="Only you can see this">${ic('lock')} private</span>` : ''}<time datetime="${esc(m.createdAt)}">${esc(fmtTime(m.createdAt))}</time>${m.editedAt ? `<span class="vc-count">(edited)</span>` : ''}</div>`;
+  const head = `<div class="vc-msg-head"><b>${esc(m.author?.name || 'Viora Flash')}</b>${m.ai ? `<span class="vc-chip purple" style="padding:0 6px;font-size:9.5px">${ic('bot')} AI</span>` : ''}${design?.preset === 'announcements' && !m.ai ? `<span class="vc-announcement-badge">${ic(DESIGN_PRESETS.announcements.icon)} Official</span>` : ''}${pinned ? `<span class="vc-pinned-chip">${ic('pin')} Pinned</span>` : ''}${m.private ? `<span class="vc-private" title="Only you can see this">${ic('lock')} private</span>` : ''}<time datetime="${esc(m.createdAt)}">${esc(fmtTime(m.createdAt))}</time>${m.editedAt ? `<span class="vc-count">(edited)</span>` : ''}${mine ? deliveryHtml(m) : ''}</div>`;
   const reply = m.replyTo ? `<div class="vc-reply"><b>${esc(m.replyTo.author)}</b><span>${esc(m.replyTo.content || 'A message')}</span></div>` : '';
   const ideaRow = design?.preset === 'requests' && !m.ai && !m.deleted ? `<div class="vc-idea-row"><button type="button" class="vc-idea-vote ${myVote ? 'mine' : ''}" data-act="vote-idea" data-mid="${esc(m.id)}" aria-pressed="${myVote}" title="${myVote ? 'Remove your vote' : 'Vote for this idea'}"><span aria-hidden="true">▲</span><b>${votes}</b><small>${votes === 1 ? 'vote' : 'votes'}</small></button><span class="vc-idea-label">${ic('sparkle')} Suggestion</span></div>` : '';
   const bugRow = bug ? `<div class="vc-bug-row">${bugControl}<span class="vc-bug-note">${bug.status === 'Fixed' ? 'This report is closed.' : bug.status === 'Investigating' ? 'The team is looking into this.' : 'Waiting for triage.'}</span></div>` : '';
@@ -554,6 +575,7 @@ function pushMessage(m) {
   if (!m || !m.id) return false;
   if (state.messages.some(x => x.id === m.id)) return false;
   state.messages.push(m);
+  state.messages.sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || (Number(a.seq) || 0) - (Number(b.seq) || 0));
   return true;
 }
 
@@ -701,7 +723,7 @@ function toggleMembers() {
   else app.classList.toggle('members-on');
 }
 /* ---------- live connection ---------- */
-const EVENTS = ['ready', 'message', 'message-update', 'message-delete', 'typing', 'presence', 'ai-status', 'notification', 'unread', 'read', 'friend', 'community', 'channel', 'channel-deleted', 'dm', 'community-kick', 'community-delete', 'community-leave'];
+const EVENTS = ['ready', 'message', 'message-update', 'message-delete', 'message-status', 'connection', 'typing', 'presence', 'ai-status', 'notification', 'unread', 'read', 'friend', 'community', 'channel', 'channel-deleted', 'dm', 'community-kick', 'community-delete', 'community-leave'];
 let unsubscribe = null;
 function connectStream() {
   unsubscribe ||= local.subscribe((name, data) => { if (EVENTS.includes(name)) handleEvent(name, data); });
@@ -752,6 +774,19 @@ function handleEvent(name, data) {
       const ch = currentChannel(); if (ch?.pinned?.id === data.messageId) { ch.pinned = null; refreshPinned(); }
       paintMessages();
     }
+    return;
+  }
+  if (name === 'message-status') {
+    if (inCurrentScope(data) && data.message) {
+      const i = state.messages.findIndex(x => x.id === data.message.id);
+      if (i >= 0) state.messages[i] = data.message;
+      paintMessages();
+    }
+    return;
+  }
+  if (name === 'connection') {
+    state.connected = data?.online !== false;
+    paintConnection();
     return;
   }
   if (name === 'typing') {
@@ -900,6 +935,11 @@ async function doAction(act, el, event) {
     case 'react': return toggleReaction(mid, el.dataset.emoji);
     case 'edit-message': return openEditMessage(mid);
     case 'delete-message': return deleteMessageAction(mid);
+    case 'retry-message': {
+      if (state.view.type === 'channel') return local.retryMessage('channel', state.view.channelId, mid);
+      if (state.view.type === 'dm') return local.retryMessage('dm', state.view.dmId, mid);
+      return;
+    }
     case 'regenerate': return regenerateMessage(mid);
     case 'task': return toggleTaskAction(mid, el.dataset.task);
     case 'vote': return voteAction(mid, el.dataset.option);
