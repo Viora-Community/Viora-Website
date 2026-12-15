@@ -59,7 +59,7 @@ test('the read-only Tigris bucket view calls its protected backend route', async
   assert.match(script, /Copy existing data to the fallback/);
   assert.ok(!script.includes('Copy existing data to the secondary'), 'seeding names the fallback, not one provider');
   assert.match(script, /Fix the failed check below/);
-  assert.match(html, /Saving to Tigris/);
+  assert.match(html, /Fallback saves/);
   for (const id of ['tigris-save-state', 'tigris-saves']) assert.ok(html.includes('id="' + id + '"'), 'missing Tigris save log ' + id);
   assert.match(script, /renderTigrisSaves/);
   assert.match(script, /recent=saves\?\.recent/);
