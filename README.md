@@ -13,6 +13,9 @@ Build command: empty. Publish directory: `.`
 `SITE_URL` must be this site's exact URL, with no trailing slash.
 
 ---
+## Sherlock username search (plugin)
+Viora can check which websites have a profile under a username. It is a plugin on the auth server (`plugins/catalog/sherlock.js` in `viora-auth`) that calls the separate **sherlock-website** service (`Viora-Community/Osint-`, `https://sherlock-website.onrender.com`). This site only lists it in `/plugins/` (shown as **Always on**, nothing to connect); the browser never contacts the Sherlock service. Setup (`SHERLOCK_URL`, `SHERLOCK_API_KEY`) is in the `viora-auth` README under Plugins.
+
 ## Admin control center
 
 The protected dashboard is available at `/admin/`. It displays account and server data only after the auth API verifies an administrator role. Set the comma-separated `ADMIN_EMAILS` bootstrap variable in the Viora auth service before use. See the [Viora auth server README](https://github.com/Mr-Hacker-2/Viora-auth#admin-control-center) for role and data limitations. The page intentionally marks metrics and controls unavailable when the current services do not provide them.

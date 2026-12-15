@@ -26,6 +26,7 @@ function h(tag, props, ...kids) {
 }
 const ICONS = {
   github: 'M6 3v12M18 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM18 9a9 9 0 01-9 9',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-4.5-4.5',
   drive: 'M12 3l8 14H4L12 3zM4 17l3 4h10l3-4M9 12h6',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   slack: 'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16',
@@ -83,7 +84,7 @@ const detailHref = p => p.id === 'github' ? '/plugins/github/' : '/plugins/detai
 const catName = id => state.catalog?.categories.find(c => c.id === id)?.name || id;
 function badges(p) {
   return [
-    p.connected ? h('span', { class: 'pl-badge ok' }, h('span', { class: 'pl-dot' }), 'Connected') : null,
+    p.connected ? h('span', { class: 'pl-badge ok' }, h('span', { class: 'pl-dot' }), p.alwaysOn ? 'Always on' : 'Connected') : null,
     p.availability === 'planned' ? h('span', { class: 'pl-badge' }, 'Coming soon') : null,
     p.availability !== 'planned' && !p.connected && p.configured === false ? h('span', { class: 'pl-badge warn' }, 'Setup needed') : null,
     p.featured ? h('span', { class: 'pl-badge feat' }, 'Featured') : null
@@ -108,6 +109,7 @@ async function disconnect(p, btn) {
 function actionButtons(p, { link = true } = {}) {
   const out = [];
   if (p.availability === 'planned') out.push(h('button', { class: 'pl-btn sm', type: 'button', disabled: true, text: 'Coming soon' }));
+  else if (p.alwaysOn) { /* nothing to connect or disconnect: the server keeps it on for everybody */ }
   else if (p.connected) out.push(h('button', { class: 'pl-btn sm danger', type: 'button', text: 'Disconnect', 'aria-label': 'Disconnect ' + p.name, onclick: e => disconnect(p, e.currentTarget) }));
   else out.push(h('button', { class: 'pl-btn sm primary', type: 'button', text: 'Connect', 'aria-label': 'Connect ' + p.name, disabled: p.configured === false || !state.catalog?.ready, title: p.configured === false ? 'An administrator has to finish setting this up first.' : undefined, onclick: e => connect(p, e.currentTarget) }));
   return out;
@@ -182,7 +184,7 @@ async function detail() {
   const statusPanel = p.availability === 'planned'
     ? h('div', { class: 'pl-note', text: `${p.name} is on the roadmap. The plugin system is ready for it, but there is nothing to connect yet.` })
     : [s.needsReconnect ? h('div', { class: 'pl-note bad', role: 'alert', text: `${p.name} needs to be reconnected (the saved authorization expired or was revoked).` }) : null,
-       p.connected ? h('dl', { class: 'pl-kv' }, h('dt', { text: 'Account' }), h('dd', { text: s.account?.login || 'Connected' }), h('dt', { text: 'Connected' }), h('dd', { text: s.connectedAt ? new Date(s.connectedAt).toLocaleString() : '' })) : h('p', { text: `Connect ${p.name} to let Viora use it in chat.` }),
+       p.alwaysOn ? h('p', { text: `${p.name} is always available in chat. There is nothing to connect.` }) : p.connected ? h('dl', { class: 'pl-kv' }, h('dt', { text: 'Account' }), h('dd', { text: s.account?.login || 'Connected' }), h('dt', { text: 'Connected' }), h('dd', { text: s.connectedAt ? new Date(s.connectedAt).toLocaleString() : '' })) : h('p', { text: `Connect ${p.name} to let Viora use it in chat.` }),
        s.detailsError ? h('div', { class: 'pl-note', text: s.detailsError.message }) : null];
   put(root, 
     h('a', { class: 'pl-cat', href: '/plugins/', text: '← All plugins' }),
@@ -197,7 +199,7 @@ async function detail() {
       h('section', { class: 'pl-panel', 'aria-labelledby': 'pl-act' }, h('h2', { id: 'pl-act', text: 'What Viora can do' }), h('p', { text: writes ? `${writes} action${writes === 1 ? '' : 's'} change${writes === 1 ? 's' : ''} something and always ask you to confirm first.` : 'Actions run only when you ask in chat.' }),
         h('ul', { class: 'pl-list' }, p.actions.map(a => h('li', null, h('b', null, a.title, ' ', h('span', { class: 'pl-badge ' + (a.risk === 'write' ? 'warn' : ''), text: a.risk === 'write' ? 'Asks first' : 'Read' })), h('span', { text: a.description })))))),
     p.connected && id === 'github' && !s.needsReconnect ? githubBrowser() : null,
-    p.connected ? h('div', { class: 'pl-note ok', text: `Try it in chat: “${id === 'github' ? 'Show my GitHub repositories' : 'Use ' + p.name}”.` }) : null);
+    p.connected ? h('div', { class: 'pl-note ok', text: `Try it in chat: “${id === 'github' ? 'Show my GitHub repositories' : id === 'sherlock' ? 'Find the username alice on social media' : 'Use ' + p.name}”.` }) : null);
 }
 
 /* ---------- GitHub: access and repository browser ---------- */
