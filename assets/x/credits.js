@@ -12,6 +12,7 @@
    The pure helpers are exported for unit tests (tests/credits.test.mjs). */
 
 export const LOW_FRACTION = 0.2;
+const TEMPORARY_NOTE = 'Your balance cannot be read right now, so you have temporary credits. What you use is taken off your balance later.';
 
 /** 'unlimited' | 'empty' | 'low' | 'ok' */
 export function ringState(v) {
@@ -199,11 +200,20 @@ export function initCredits({ api, token, mount, onSignedOut = () => {} } = {}) 
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const data = await r.json();
         setView(data, data.serverTime);
+        if (!data.emergency) view.emergency = false;
         window.VioraSaved?.save('credits', view);
-        $('.vc-error').hidden = true;
+        const note = $('.vc-error'); note.hidden = !data.emergency; note.textContent = data.emergency ? TEMPORARY_NOTE : '';
         if (!data.enabled && data.unlimited) wrap.dataset.disabled = 'true'; else delete wrap.dataset.disabled;
       } catch {
-        const err = $('.vc-error'); err.hidden = false; const saved = window.VioraSaved?.read('credits');
+        const err = $('.vc-error'); err.hidden = false;
+        if (!view) {
+          /* Nothing to show at all: show the temporary balance instead of "…". The server counts what is really spent. */
+          setView({ remaining: 50, total: 50, used: 0, unlimited: false, emergency: true });
+          window.VioraSaved?.save('credits', view);
+          err.textContent = TEMPORARY_NOTE;
+          return;
+        }
+        const saved = window.VioraSaved?.read('credits');
         err.textContent = 'Could not refresh your credits. ' + (saved ? 'Showing the balance saved ' + window.VioraSaved.when(saved) + '.' : 'Showing the last known balance.');
       } finally { inflight = null; }
     })();
