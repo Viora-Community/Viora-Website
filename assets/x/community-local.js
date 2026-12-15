@@ -302,7 +302,10 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       const m = item.message;
       if ((await messagesOf(type + ':' + id)).some(x => x.id === m.id)) return;
       const attachments = [];
-      for (const a of m.attachments || []) attachments.push({ id: a.data ? await saveFile(fromBase64(a.data, a.contentType)) : '', name: a.name, contentType: a.contentType, size: a.size });
+      for (const a of m.attachments || []) {
+        const fileId = a.data ? await saveFile(fromBase64(a.data, a.contentType)) : (a.id || a.key || '');
+        attachments.push({ id: fileId, name: a.name, contentType: a.contentType, size: a.size, ...(a.url ? { url: a.url } : {}) });
+      }
       const own = from.id === me.id;
       await addMessage(type, id, { id: m.id, scopeType: type, scopeId: id, seq: m.seq, author: m.ai ? AI : { id: from.id, name: from.name, avatar: from.avatar }, ...(m.ai ? { ai: true, promptBy: from.id } : {}),
         content: m.content, attachments, createdAt: m.createdAt || item.at, reactions: {}, replyTo: m.replyTo, threadId: m.threadId || '', tasks: m.tasks, poll: m.poll,
@@ -411,7 +414,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     const content = clean(body.content, 4000);
     const attachments = (body.attachments || []).slice(0, 5).map(a => ({ id: a.key || a.id, name: clean(a.name, 160) || 'Attachment', contentType: clean(a.contentType, 100), size: Number(a.size) || 0 }));
     if (type === 'channel' && channelOf(d, id).c.shared && channelOf(d, id).ch.canPost === false) throw fail(403, 'You cannot post in this channel.');
-    if (target(d, type, id)) {
+    const remoteTarget = target(d, type, id);
+    if (remoteTarget) {
       if (type === 'dm' && !d.social?.friends.some(f => f.id === peerOf(d, d.dms.find(x => x.id === id)))) throw fail(403, 'Add this person as a friend to send messages.');
       if (attachments.reduce((n, a) => n + a.size, 0) > MAX_SHARED_FILES) throw fail(413, 'Files sent to other people must be under 2 MB.');
     }
@@ -424,7 +428,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       ...(root ? { threadId: root.threadId || root.id } : {}) };
     const shown = await addMessage(type, id, message);
     await sendMessage(type, id, message);
-    if (/^\s*\/ai\b/i.test(content) || /@viora\b/i.test(content)) {
+    /* Shared chats let the server generate Viora's reply; only private browser-only chats use the local model. */
+    if (!remoteTarget && (/^\s*\/ai\b/i.test(content) || /@viora\b/i.test(content))) {
       const job = runAI(type, id, content, message.threadId || message.id).catch(error => console.warn('[community]', error)).finally(() => busy.delete(job));
       busy.add(job);
     }
@@ -718,6 +723,25 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       });
       if (existed) events.push(['message-delete', { messageId: del.messageId, ...scopeEvent(type, localScope) }]);
     }
+    /* Chats deleted while this device was offline must not stay readable from the cache. */
+    for (const gone of data.deletedScopes || []) {
+      if (gone.scopeType === 'channel') {
+        const current = await doc();
+        const ownerCommunity = (current.communities || []).find(c => (c.channels || []).some(ch => ch.id === gone.scopeId));
+        if (!ownerCommunity) continue;
+        await changeDoc(d => { d.communities = d.communities.map(c => ({ ...c, channels: (c.channels || []).filter(ch => ch.id !== gone.scopeId) })); });
+        await changeMessages('channel:' + gone.scopeId, list => { list.length = 0; });
+        events.push(['channel-deleted', { communityId: ownerCommunity.id, channelId: gone.scopeId }]);
+      } else if (gone.scopeType === 'community') {
+        const current = await doc();
+        const community = (current.communities || []).find(c => c.id === gone.scopeId);
+        if (!community) continue;
+        const channelIds = (community.channels || []).map(ch => ch.id);
+        await changeDoc(d => { d.communities = d.communities.filter(c => c.id !== gone.scopeId); });
+        for (const channelId of channelIds) await changeMessages('channel:' + channelId, list => { list.length = 0; });
+        events.push(['community-delete', { communityId: gone.scopeId }]);
+      }
+    }
     for (const st of data.statuses || []) {
       const type = st.scopeType === 'dm' ? 'dm' : 'channel';
       const localScope = resolve(type, st.scopeId);
@@ -772,8 +796,9 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
             if (missing.length) break; // keep the cursor so these messages are not skipped
           }
           const events = await applySync(data);
-          const next = Math.max(cursor, Number(data.cursor) || 0);
-          await changeDoc(doc => { doc.syncCursor = Math.max(Number(doc.syncCursor) || 0, next); });
+          /* A reset cursor means the server database was restored; take its cursor instead of keeping a dead one. */
+          const next = data.reset ? (Number(data.cursor) || 0) : Math.max(cursor, Number(data.cursor) || 0);
+          await changeDoc(doc => { doc.syncCursor = data.reset ? next : Math.max(Number(doc.syncCursor) || 0, next); });
           for (const [name, payload] of events) {
             if (name === 'notify-message') await notifyIncoming(payload.type, payload.localId, payload.message);
             else emit(name, payload);
