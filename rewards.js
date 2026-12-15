@@ -166,10 +166,17 @@ async function load({ quiet = false } = {}) {
   try {
     const v = await api('/api/rewards');
     notify('');
+    window.VioraSaved?.save('rewards', v);
     render(v);
     if (v.notice) { api('/api/rewards/ack', 'POST').catch(() => {}); }
     return v;
   } catch (e) {
+    const saved = window.VioraSaved?.read('rewards');
+    if (!view && saved?.data) {
+      render({ ...saved.data, canClaim: false, notice: null });
+      notify('Viora cannot be reached. These are your points as saved ' + window.VioraSaved.when(saved) + '.');
+      return;
+    }
     if (!quiet) { notify(e.message || 'Your rewards could not be loaded. Please try again.'); if (!view) $('#rw-points').textContent = '—'; $('#rw-points').classList.remove('rw-skel'); }
   }
 }
@@ -180,6 +187,7 @@ async function claim() {
   try {
     const out = await api('/api/rewards/claim', 'POST');
     claiming = false;
+    window.VioraSaved?.save('rewards', out.rewards);
     render(out.rewards, { celebrate: true });
     confetti();
     const until = fmtDate(out.plan && out.plan.premiumUntil);
@@ -200,6 +208,7 @@ $('#rw-claim').onclick = claim;
 $('#rw-invite-copy').onclick = copyInvite;
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load({ quiet: true }); });
 setInterval(() => { if (document.visibilityState === 'visible') load({ quiet: true }); }, 60000);
+window.addEventListener('online', () => load({ quiet: true }));
 
 if (!token) { $('#gate').hidden = false; }
 else { $('#app').hidden = false; load(); }
