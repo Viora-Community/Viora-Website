@@ -138,3 +138,10 @@
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition: none !important; }
   .mo-bar span { width: 100%; transform: none; opacity: .6; }
 }
+
+/* Matches the Labs hub: a tinted banner and clearly separated steps. */
+.hero.mo-hero { margin: 14px 0 20px; padding: 24px; border: 1px solid var(--accent-line); border-radius: 24px; background: radial-gradient(120% 160% at 100% 0, var(--accent-bg), transparent 60%), var(--ink-2); }
+.mo-input .mo-step + .mo-step { padding-top: 22px; border-top: 1px solid var(--line); }
+.mo-num { border-radius: 8px; }
+.mo-state { border: 1px dashed var(--line); border-radius: 22px; }
+@media (max-width: 600px) { .hero.mo-hero { padding: 18px; } }
