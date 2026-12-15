@@ -385,7 +385,7 @@ function bugStatus(content) {
 const isSolved = m => !!m?.reactions?.['✅']?.length;
 const voteCount = m => (m?.reactions?.['👍'] || []).length;
 
-/* Delivery state of your own message: Sending, Sent, Delivered, Read, or Failed with a Retry button. */
+/* Delivery state of your own message: a tiny check mark when Sent or Delivered, blue when Read, or Failed with a Retry button. */
 function deliveryHtml(m) {
   if (!m || m.deleted || m.ai || !m.status) return '';
   const labels = { sending: 'Sending', sent: 'Sent', delivered: 'Delivered', read: 'Read' };
@@ -394,8 +394,9 @@ function deliveryHtml(m) {
   }
   const label = labels[m.status];
   if (!label) return '';
-  const titles = { sending: 'Waiting to reach the server', sent: 'Sent to the server', delivered: 'Delivered to the recipient', read: 'Read by everyone' };
-  return `<span class="vc-delivery ${esc(m.status)}" title="${titles[m.status]}" aria-label="${label}">${m.status === 'sending' ? '<i class="vc-delivery-dot" aria-hidden="true"></i>' : `${ic('check')}${m.status === 'read' ? ic('check') : ''}`}${label}</span>`;
+  const titles = { sending: 'Waiting to reach the server', sent: 'Sent to the server', delivered: 'Delivered to the recipient', read: 'Viewed by everyone' };
+  const mark = m.status === 'sending' ? '<i class="vc-delivery-dot" aria-hidden="true"></i>' : `<i class="vc-delivery-mark" aria-hidden="true">${ic('check')}</i>`;
+  return `<span class="vc-delivery ${esc(m.status)}" title="${titles[m.status]}" aria-label="${label}" role="img">${mark}</span>`;
 }
 function messageHtml(m, design = null) {
   if (!m) return '';

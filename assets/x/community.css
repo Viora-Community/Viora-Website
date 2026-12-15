@@ -1221,9 +1221,12 @@ body{line-height:1.58;letter-spacing:.002em}
 [data-act="group-chat"], [data-act="add-dm-member"] { display: none !important; }
 
 /* Delivery status of your own messages and the offline hint. */
-.vc-delivery{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:650;letter-spacing:.01em;color:var(--vc-muted);white-space:nowrap}
-.vc-delivery svg{width:11px;height:11px;flex:none}
-.vc-delivery.read{color:var(--vc-accent)}
+.vc-delivery{display:inline-flex;align-items:center;justify-content:center;align-self:center;gap:3px;font-size:10px;font-weight:650;letter-spacing:.01em;color:var(--vc-muted);white-space:nowrap;line-height:1}
+.vc-delivery svg{width:12px;height:12px;flex:none}
+.vc-delivery-mark{display:grid;place-items:center;width:14px;height:14px;flex:none;border:1px solid currentColor;border-radius:50%;color:var(--vc-accent-2);opacity:.8}
+.vc-delivery-mark svg{width:9px;height:9px;stroke-width:2.8}
+.vc-delivery.read{color:var(--vc-info)}
+.vc-delivery.read .vc-delivery-mark{color:var(--vc-info);opacity:1}
 .vc-delivery.failed{color:#ff7b93;gap:6px}
 .vc-retry{border:1px solid color-mix(in srgb,#ff7b93 55%,transparent);background:transparent;color:inherit;font:inherit;font-size:10px;font-weight:750;border-radius:999px;padding:1px 8px;cursor:pointer;line-height:1.5}
 .vc-retry:hover,.vc-retry:focus-visible{background:color-mix(in srgb,#ff7b93 16%,transparent)}

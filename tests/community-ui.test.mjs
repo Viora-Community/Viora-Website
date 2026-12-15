@@ -211,6 +211,10 @@ test('offline message statuses, retry and background sync are wired into the UI'
   const [js, localSrc, css] = await Promise.all([read('community.js'), read('assets/x/community-local.js'), read('assets/x/community.css')]);
   for (const status of ['Sending', 'Sent', 'Delivered', 'Read', 'Failed', 'Retry']) assert.ok(js.includes(status), 'missing status ' + status);
   assert.ok(js.includes('function deliveryHtml('), 'own messages render their delivery state');
+  const delivery = js.slice(js.indexOf('function deliveryHtml('), js.indexOf('function messageHtml('));
+  assert.ok(delivery.includes('vc-delivery-mark') && delivery.includes("ic('check')"), 'sent messages show a tiny check mark');
+  assert.ok(!delivery.includes('${label}</span>'), 'the check mark replaces the text status label');
+  assert.match(css, /\.vc-delivery\.read \.vc-delivery-mark\{color:var\(--vc-info\)/, 'viewed messages turn the check mark blue');
   assert.ok(js.includes('data-act="retry-message"'), 'a failed message has a Retry button');
   assert.ok(js.includes('local.retryMessage('), 'Retry re-queues the same message');
   assert.ok(js.includes("name === 'message-status'"), 'status updates repaint the message');
