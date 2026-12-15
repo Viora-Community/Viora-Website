@@ -40,6 +40,7 @@ function start() {
   const toasts = document.createElement('div'); toasts.className = 'ib-toasts'; toasts.setAttribute('role', 'status');
   const body = panel.querySelector('.ib-body'), form = panel.querySelector('.ib-form'), box = form.querySelector('textarea');
   const live = panel.querySelector('.ib-live'), title = panel.querySelector('h2'), back = panel.querySelector('[data-ib="back"]');
+  document.body.append(panel, toasts);
 
   /* ---------- this browser's Community data ---------- */
   const api = (path, options) => local.request(path, options);
