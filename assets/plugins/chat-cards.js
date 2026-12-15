@@ -62,7 +62,17 @@
 .plc-gh .plc-repos li{background:color-mix(in srgb,#8b949e 6%,transparent)}
 .plc-gh .plc-repo b::before{content:"";display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-2px;background:currentColor;opacity:.7;-webkit-mask:var(--plc-repo-ico) center/contain no-repeat;mask:var(--plc-repo-ico) center/contain no-repeat}
 .plc-gh{--plc-repo-ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.5 2.5 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.5 2.5 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z'/%3E%3C/svg%3E")}
-@media (prefers-reduced-motion:reduce){.plc-gh .plc-btn{transition:none}}`;
+@media (prefers-reduced-motion:reduce){.plc-gh .plc-btn{transition:none}}
+.plc-bar{height:5px;margin:0 14px 6px;border-radius:99px;overflow:hidden;background:color-mix(in srgb,var(--plc-muted) 18%,transparent)}
+.plc-bar span{display:block;height:100%;border-radius:99px;background:var(--plc-accent);transition:width .4s}
+.plc-bar.wait span{width:30%;animation:plc-slide 1.4s ease-in-out infinite}
+@keyframes plc-slide{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.plc-dot{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:currentColor;animation:plc-blink 1.2s ease-in-out infinite}
+@keyframes plc-blink{50%{opacity:.25}}
+.plc .plc-hits{list-style:none;margin:6px 0;padding:0;max-height:280px;overflow:auto}
+.plc .plc-hits li{display:flex;gap:10px;justify-content:space-between;align-items:baseline;margin:0;padding:6px 0;border-bottom:1px solid var(--plc-line)}
+.plc .plc-hits li a{font-weight:600}.plc .plc-hits li small{min-width:0;overflow-wrap:anywhere;text-align:right}
+@media (prefers-reduced-motion:reduce){.plc-dot,.plc-bar.wait span{animation:none}.plc-bar span{transition:none}}`;
     document.head.append(css);
   }
 
@@ -96,7 +106,24 @@
     return (scalars ? `<dl class="plc-kv">${scalars}</dl>` : '') + html;
   }
 
-  function cardHtml(c, i) {
+  // Sherlock: the same card while the search runs and after it ends.
+  function sherlockHtml(c, live) {
+    const d = c.data || c.progress || {};
+    const running = c.status === 'running', failed = c.status === 'error';
+    const found = Array.isArray(d.found) ? d.found : [];
+    const total = Number(d.total) || 0, checked = Math.min(Number(d.checked) || 0, total);
+    const searching = running && live, partial = c.status === 'ok' && d.complete === false;
+    const badge = searching ? '<small class="plc-warn"><i class="plc-dot"></i>searching</small>' : running ? '<small class="plc-warn">stopped</small>' : failed ? '<small class="plc-bad">✕ failed</small>' : partial ? '<small class="plc-warn">partial</small>' : '<small class="plc-ok">✓ done</small>';
+    const stat = total ? `${checked} of ${total} sites checked · ${found.length} found` : searching ? 'Starting the search. The first one can take a minute while the service wakes up.' : '';
+    const bar = total ? `<div class="plc-bar" role="progressbar" aria-label="Sites checked" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${checked}"><span style="width:${Math.round(checked / total * 100)}%"></span></div>` : searching ? '<div class="plc-bar wait"><span></span></div>' : '';
+    const row = f => `<li>${link(f.url, f.site)}<small>${esc(clip(String(f.url || '').replace(/^https?:\/\/(www\.)?/i, ''), 60))}</small></li>`;
+    // While running, the newest matches are on top so they can be watched arriving.
+    const list = searching ? found.slice(-8).reverse() : found;
+    return `<div class="plc"><header><span>Sherlock${d.username ? ` · @${esc(d.username)}` : ''}</span>${badge}</header>${bar}<div class="plc-body">${stat ? `<p><small>${esc(stat)}</small></p>` : ''}${list.length ? `<ul class="plc-hits">${list.map(row).join('')}</ul>` : c.status === 'ok' ? '<p>No profiles found.</p>' : ''}${searching && found.length > list.length ? `<p><small>+ ${found.length - list.length} more</small></p>` : ''}${failed ? `<p class="plc-bad">${esc(c.error?.message || 'That failed.')}</p>` : ''}</div></div>`;
+  }
+
+  function cardHtml(c, i, live) {
+    if (c.plugin === 'sherlock' && (c.status === 'ok' && !c.dataOmitted || c.status === 'error' && c.progress || c.status === 'running')) return sherlockHtml(c, live);
     const gh = isGh(c), K = gh ? 'plc plc-gh' : 'plc';
     const head = gh ? `<span class="plc-ttl">${GH_MARK}<span>${esc(c.pluginName || 'GitHub')} · ${esc(c.title || c.action)}</span></span>` : `${esc(c.pluginName || c.plugin)} · ${esc(c.title || c.action)}`;
     const wrapHead = h => gh ? h : `<span>${h}</span>`;
@@ -113,8 +140,23 @@
   }
 
   window.VioraPlugins = {
+    /** Adds a call to a message. Progress and the result of one search update the same card. */
+    add(calls, call) {
+      this.stamp(call);
+      let at = -1;
+      calls.forEach((p, n) => {
+        if (p.plugin !== call.plugin) return;
+        const id = p.progress?.search_id || p.data?.search_id, next = call.progress?.search_id || call.data?.search_id;
+        if (p.status === 'running' || (p.data?.complete === false && (call.status === 'running' && call.action === 'get_search_results' || next && id === next))) at = n;
+      });
+      if (at < 0) { calls.push(call); return; }
+      const old = calls[at], known = old.progress || old.data;
+      if (call.status === 'running') call.progress = { ...known, ...call.progress };
+      else if (call.status === 'error') call.progress = known;
+      calls[at] = call;
+    },
     stamp(call) { call.at = Date.now(); if (call.data && JSON.stringify(call.data).length > 20000) { delete call.data; call.dataOmitted = true; } return call; },
-    cardsHtml: (calls, idx) => Array.isArray(calls) && calls.length ? `<div class="plc-wrap" data-plc="${idx}">${calls.map(cardHtml).join('')}</div>` : ''
+    cardsHtml: (calls, idx, live) => Array.isArray(calls) && calls.length ? `<div class="plc-wrap" data-plc="${idx}">${calls.map(c => cardHtml(c, idx, live)).join('')}</div>` : ''
   };
 
   document.addEventListener('click', async e => {
