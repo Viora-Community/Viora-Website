@@ -72,7 +72,7 @@
     </article>`).join('');
   }
 
-  function applyView(data) { state.view = data; use(data); render(); }
+  function applyView(data) { window.VioraSaved?.save('shop', data); state.view = data; use(data); render(); }
 
   function openDialog(item) {
     state.item = item;
@@ -147,6 +147,13 @@
       $('#cz-loading').hidden = true;
       if (error.status === 401) { showGate(); return; }
       $('#cz-content').hidden = false;
+      const saved = window.VioraSaved?.read('shop');
+      if (saved?.data) {
+        state.view = saved.data; use(saved.data); render();
+        toast('Viora cannot be reached. Showing the shop as saved ' + window.VioraSaved.when(saved) + '.', true);
+        clearTimeout(state.retry); state.retry = setTimeout(load, 60000);
+        return;
+      }
       $('#cz-shop').innerHTML = `<div class="cz-empty"><b>The shop could not load</b>${esc(error.message)}<br><button class="cz-btn" type="button" data-act="retry" style="margin-top:12px">Try again</button></div>`;
     }
   }
@@ -165,5 +172,6 @@
   $('#cz-dlg-cancel').addEventListener('click', closeDialog);
   $('#cz-dlg-buy').addEventListener('click', buy);
   $('#cz-dialog').addEventListener('click', event => { if (event.target === $('#cz-dialog')) closeDialog(); });
+  window.addEventListener('online', load);
   load();
 })();

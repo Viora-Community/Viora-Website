@@ -5,7 +5,8 @@
      reset time passes;
    - the X-Viora-Credits header that every paid AI response carries (new balance straight after the charge);
    - a refresh shortly after each answer finishes (a failed answer is refunded on the server).
-   Nothing is kept in browser storage. The countdown is computed from the server's resetAt and corrected for clock skew
+   The last answer is also kept in this browser (assets/x/saved-copy.js), only to show it while the server is
+   unreachable; it is never sent back. The countdown is computed from the server's resetAt and corrected for clock skew
    with the server's own time, so a refresh, a sign-out or another device all show the same moment.
 
    The pure helpers are exported for unit tests (tests/credits.test.mjs). */
@@ -198,10 +199,12 @@ export function initCredits({ api, token, mount, onSignedOut = () => {} } = {}) 
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const data = await r.json();
         setView(data, data.serverTime);
+        window.VioraSaved?.save('credits', view);
         $('.vc-error').hidden = true;
         if (!data.enabled && data.unlimited) wrap.dataset.disabled = 'true'; else delete wrap.dataset.disabled;
       } catch {
-        const err = $('.vc-error'); err.hidden = false; err.textContent = 'Could not refresh your credits. Showing the last known balance.';
+        const err = $('.vc-error'); err.hidden = false; const saved = window.VioraSaved?.read('credits');
+        err.textContent = 'Could not refresh your credits. ' + (saved ? 'Showing the balance saved ' + window.VioraSaved.when(saved) + '.' : 'Showing the last known balance.');
       } finally { inflight = null; }
     })();
     return inflight;
@@ -236,7 +239,7 @@ export function initCredits({ api, token, mount, onSignedOut = () => {} } = {}) 
       if (!watched) return res;
       try {
         const h = res.headers.get('X-Viora-Credits');
-        if (h) setView(mergeHeader(view, JSON.parse(h)));
+        if (h) { setView(mergeHeader(view, JSON.parse(h))); window.VioraSaved?.save('credits', view); }
         if (res.status === 402) {
           res.clone().json().then(d => {
             if (d?.credits) setView(d.credits, d.credits.serverTime);
@@ -262,6 +265,9 @@ export function initCredits({ api, token, mount, onSignedOut = () => {} } = {}) 
     }
   };
   window.VioraCredits = ctl;
+  window.addEventListener('online', () => refreshSoon(50));
+  const saved = window.VioraSaved?.read('credits');
+  if (saved?.data) view = { ...saved.data, resetAt: Date.parse(saved.data.resetAt) > Date.now() ? saved.data.resetAt : null };
   paint();
   refresh();
   return ctl;
