@@ -12,6 +12,7 @@ let state = { projects: [], tasks: [], activity: [] };
 let view = 'dashboard', mode = 'list', currentProject = '', currentList = '', editingTask = '', monthCursor = new Date(), calendarScale = 'month', sortColumn = 'dueDate', sortDirection = 'asc';
 let focusRemaining = 25 * 60, focusDuration = 25 * 60, focusInterval = 0, focusStartedAt = 0, focusTaskId = '', reminderInterval = 0;
 const selected = new Set();
+const aiHistory = [];
 let toastTimer, loadPromise = null, lastLoadedAt = 0, pendingActions = 0, refreshQueued = false, aiRequestActive = false;
 let actionQueue = Promise.resolve();
 function localDate(d = new Date()) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); }
@@ -180,7 +181,7 @@ function showView() {
   const titles = { dashboard:'Overview', activity:'Activity', 'my-tasks':'My tasks', today:'Today', upcoming:'Upcoming', calendar:'Calendar', important:'Important', completed:'Completed', archived:'Archived', focus:'Focus' };
   const title = titles[view] || project?.name || 'Project';
   $('#current-crumb').textContent = title + (currentList ? ' / ' + (project?.lists.find(x => x.id === currentList)?.name || '') : '');
-  if (view === 'dashboard') { $('#page-title').textContent = 'Good work starts with a plan.'; $('#page-subtitle').textContent = 'A clear view of what’s moving, what’s next, and where Viora can help.'; $('#head-eyebrow').textContent = 'YOUR PRODUCTIVITY, IN FOCUS'; }
+  if (view === 'dashboard') { const hour = new Date().getHours(); $('#page-title').textContent = hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.'; $('#page-subtitle').textContent = 'A clear view of what’s moving, what’s next, and where Viora can help.'; $('#head-eyebrow').textContent = 'YOUR PRODUCTIVITY, IN FOCUS'; }
   else if (view === 'activity') { $('#page-title').textContent = 'Workspace activity'; $('#page-subtitle').textContent = 'A private history of changes across your projects.'; $('#head-eyebrow').textContent = 'RECENT CHANGES'; }
   else if (smartView) { $('#page-title').textContent = title; $('#page-subtitle').textContent = ({today:'A clear list of tasks scheduled for today.',upcoming:'Tasks due over the next seven days.',calendar:'Move through your schedule and drag a task onto a day to reschedule it.',important:'The work you marked important.',completed:'Finished work across your projects.',archived:'Tasks you have put away.', 'my-tasks':'Every active task across your projects.'})[view]; $('#head-eyebrow').textContent = view === 'today' ? 'DAILY PLAN' : 'SMART LIST'; }
   else if (view === 'focus') { $('#page-title').textContent = 'Make space for focused work.'; $('#page-subtitle').textContent = 'Choose a task, set a session, and keep your attention on one thing.'; $('#head-eyebrow').textContent = 'FOCUS MODE'; }
@@ -360,6 +361,7 @@ function pollReminders() {
   }
   const next = $('#reminder-next'); if (next) next.textContent = describeNext(upcoming, now);
   $('#enable-reminders').hidden = canNotify;
+  $('.reminder-banner').hidden = canNotify && !upcoming.length;   // nothing to say and nothing to switch on
 }
 function renderCounts() {
   const day = today(), week = localDate(new Date(Date.now() + 7 * 864e5)), live = state.tasks.filter(t => !t.archived && !isDone(t));
@@ -520,7 +522,7 @@ async function sendAi(event, promptOverride) {
   input.value=''; pushAiMessage(command,'user');
   const waiting=pushAiMessage('Checking your workspace and preparing the right actions…','assistant'); waiting.classList.add('pending'); $('#ai-send').disabled=true;
   try {
-    let data=await request('/api/planner/assistant',{method:'POST',body:JSON.stringify({command,selectedTaskIds:[...selected],timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone})});
+    let data=await request('/api/planner/assistant',{method:'POST',body:JSON.stringify({command,history:aiHistory.slice(-6),selectedTaskIds:[...selected],timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone})});
     waiting.remove();
     if(data.confirmationRequired) {
       const summary=data.actions.map(action=>action.type==='delete_task'?'Delete “'+(taskById(action.taskId)?.title||'task')+'”':'Complete '+action.type.replaceAll('_',' ')).join('\n');
@@ -528,13 +530,37 @@ async function sendAi(event, promptOverride) {
       data=await request('/api/planner/assistant/confirm',{method:'POST',body:JSON.stringify({confirmationId:data.confirmationId})});
     }
     if(data.state) { state=normalizeState(data.state); lastLoadedAt=Date.now(); renderAll(); }
-    pushAiMessage(data.message || 'The request finished.','assistant');
+    const reply=data.message || 'The request finished.';
+    const row=pushAiMessage(reply,'assistant');
+    aiHistory.push({role:'user',text:command},{role:'assistant',text:reply});
+    aiHistory.splice(0,Math.max(0,aiHistory.length-6));
+    showAiTasks(row,data.tasks);
   } catch(error) {
     waiting.remove(); input.value=command;
     pushAiMessage('I could not complete that Planner request: '+error.message+' Your request is back in the input so you can retry.','assistant');
     if(error.code==='PLANNER_TIMEOUT')void loadState({force:true,quiet:true});
   }
   finally { aiRequestActive=false; $('#ai-send').disabled=false; }
+}
+/* Tasks Flash points at or changed, listed under its answer so they can be opened. */
+function showAiTasks(row, tasks) {
+  const known = (Array.isArray(tasks) ? tasks : []).filter(task => task && taskById(task.id)).slice(0, 8);
+  if (!known.length) return;
+  const list = document.createElement('div'); list.className = 'ai-tasks';
+  for (const { id } of known) {
+    const task = taskById(id), button = document.createElement('button'), title = document.createElement('strong'), due = document.createElement('small');
+    button.type = 'button'; button.addEventListener('click', () => openTask(id));
+    title.textContent = task.title; due.textContent = dateLabel(task.dueDate); if (isOverdue(task)) due.className = 'overdue';
+    button.append(title, due); list.append(button);
+  }
+  row.after(list); $('#ai-messages').scrollTop = $('#ai-messages').scrollHeight;
+}
+/* Ask from the overview: open the assistant and send, so the answer is visible where the chat lives. */
+function askFlash(text) {
+  const command = String(text || '').trim(); if (!command) { $('#flash-hero-input').focus(); return; }
+  setAi(true);
+  if (aiRequestActive) { toast('Flash is still working on your last request'); return; }
+  $('#flash-hero-input').value = ''; void sendAi(null, command);
 }
 /* The assistant is a column on wide screens (collapsible, remembered) and a slide-over on narrower ones. */
 const wideAi = () => window.matchMedia('(min-width:1180px)').matches;
@@ -606,6 +632,9 @@ function bindEvents() {
   $('#delete-task').addEventListener('click',async()=>{const task=taskById(editingTask);if(!task)return;if(!window.confirm('Delete “'+task.title+'” and its subtasks? This cannot be undone.'))return;try{await runActions([{type:'delete_task',taskId:task.id}],true);$('#task-dialog').close();editingTask='';toast('Task deleted')}catch(error){toast(error.message)}});
   $('#select-for-ai').addEventListener('change',()=>{if($('#select-for-ai').checked)selected.add(editingTask);else selected.delete(editingTask);renderSelection();renderModes()});
   $('#ai-form').addEventListener('submit',sendAi);
+  $('#ai-input').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();void sendAi()}});
+  $('#flash-hero').addEventListener('submit',event=>{event.preventDefault();askFlash($('#flash-hero-input').value)});
+  $$('[data-flash]').forEach(button=>button.addEventListener('click',()=>askFlash(button.dataset.flash)));
   $$('.ai-suggestions button').forEach(button=>button.addEventListener('click',()=>sendAi(null,button.dataset.prompt)));
   $('#open-ai').addEventListener('click',()=>setAi(!aiShown()));$('#close-ai').addEventListener('click',closeAi);
   $('#menu-button').addEventListener('click',()=>{$('#sidebar').classList.add('open');$('#planner-app').classList.add('drawer-open')});$('#close-sidebar').addEventListener('click',()=>{$('#sidebar').classList.remove('open');$('#planner-app').classList.remove('drawer-open')});

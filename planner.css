@@ -443,7 +443,7 @@ tr:hover .task-detail-link,.task-detail-link:focus-visible{opacity:1}
 @media(max-width:1179px){
   .app,.app.ai-collapsed{grid-template-columns:var(--side-w) minmax(0,1fr)}
   .ai-panel,.app.ai-collapsed .ai-panel{display:flex;position:fixed;top:0;right:0;bottom:0;width:min(410px,100vw);margin:0;border-radius:18px 0 0 18px;transform:translateX(105%);visibility:hidden;transition:transform .22s ease,visibility 0s .22s;z-index:30;box-shadow:var(--shadow-lg)}
-  .ai-panel.open{transform:none;visibility:visible;transition:transform .22s ease}
+  .ai-panel.open,.app.ai-collapsed .ai-panel.open{transform:none;visibility:visible;transition:transform .22s ease}
 }
 @media(max-width:1000px){
   .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -511,3 +511,56 @@ tr:hover .task-detail-link,.task-detail-link:focus-visible{opacity:1}
   .timeline-head{grid-template-columns:minmax(150px,150px) repeat(14,minmax(32px,1fr))}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* ---------- overview: Flash up front ---------- */
+.flash-hero{position:relative;isolation:isolate;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;margin:0 0 16px;padding:20px;border-radius:22px;color:#fff;overflow:hidden;background:radial-gradient(60% 120% at 100% 0%,#38bdf866,transparent 65%),radial-gradient(50% 100% at 0% 100%,#f472b655,transparent 65%),linear-gradient(125deg,#4c2fd6,#6d45f5 55%,#4f6df7);box-shadow:0 22px 44px -24px #5b3bf0cc}
+.flash-hero-orb{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;background:#ffffff26;box-shadow:inset 0 1px 0 #ffffff55}
+.flash-hero-orb .i{width:22px;height:22px}
+.flash-hero h2{margin:0;font:700 clamp(18px,2.2vw,23px)/1.2 var(--display);letter-spacing:-.025em}
+.flash-hero p{margin:2px 0 0;font-size:12.5px;color:#ffffffd9}
+.flash-hero-box{grid-column:1/-1;display:flex;gap:8px;margin-top:12px;padding:6px;border-radius:15px;background:#fff}
+.flash-hero-box input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#1d1b33;font:inherit;font-size:14px;padding:0 10px}
+.flash-hero-box input::placeholder{color:#77758f}
+.flash-hero-box:focus-within{box-shadow:0 0 0 4px #ffffff55}
+.flash-hero-chips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.flash-hero-chips button{min-height:32px;padding:0 13px;border:1px solid #ffffff4d;border-radius:99px;background:#ffffff1f;color:#fff;font:600 12px var(--sans,inherit);cursor:pointer}
+.flash-hero-chips button:hover{background:#ffffff38}
+.stat-card{transition:transform .18s ease,box-shadow .2s ease}
+.stat-card:hover{transform:translateY(-3px)}
+.ai-tasks{display:grid;gap:6px;flex:none;margin:-4px 0 4px 34px}
+.ai-tasks button{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:38px;padding:7px 11px;border:1px solid var(--line);border-radius:11px;background:var(--card);color:inherit;font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+.ai-tasks button:hover{border-color:var(--accent)}
+.ai-tasks strong{min-width:0;overflow-wrap:anywhere;font-weight:600}
+.ai-tasks small{flex:none;color:var(--muted)}
+.ai-tasks small.overdue{color:var(--bad)}
+.reminder-banner[hidden],.flash-hero[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.stat-card:hover{transform:none}}
+
+/* ---------- phones: less chrome, tasks as cards ---------- */
+@media(max-width:560px){
+  .page-head .subhead,.page-head .eyebrow{display:none}
+  .flash-hero{padding:16px;border-radius:18px}
+  .flash-hero p{display:none}
+  .flash-hero-box{flex-wrap:wrap}
+  .flash-hero-box input{flex-basis:100%;min-height:40px;font-size:16px}
+  .flash-hero-box .button{flex:1}
+  .reminder-banner{flex-direction:row;align-items:center}
+  .reminder-banner #reminder-permission{display:none}
+  .reminder-banner .button{align-self:center;flex:none}
+  .list-table{display:block;min-width:0;border:0;background:none;box-shadow:none}
+  .list-table thead{display:none}
+  .list-table tbody{display:grid;gap:8px}
+  .list-table tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--shadow)}
+  .list-table tbody td{display:block;height:auto;padding:0;border:0!important;border-radius:0!important;white-space:normal}
+  .list-table tbody td.row-select,.list-table tbody td:nth-child(3),.list-table tbody td:nth-child(6),.list-table tbody td:nth-child(8){display:none}
+  .list-table tbody td.task-title-cell{flex-basis:100%}
+}
+
+.reminder-banner{margin:16px 0 0}
+@media(max-width:560px){
+  .calendar.scale-month,.calendar.scale-week{grid-template-columns:repeat(7,minmax(0,1fr));min-width:0}
+  .calendar .cal-dow{padding:6px 0;letter-spacing:0;font-size:9.5px}
+  .calendar.scale-month .cal-day,.calendar.scale-week .cal-day{min-height:58px;padding:3px;overflow:hidden}
+  .calendar.scale-month .cal-task,.calendar.scale-week .cal-task{height:6px;margin-top:3px;padding:0;font-size:0;border-left-width:100vw}
+  .calendar .cal-task small,.calendar .calendar-empty{display:none}
+}
