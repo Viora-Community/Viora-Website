@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/icon-128.png">
 <link rel="stylesheet" href="assets/x/accent.css">
 <script src="assets/x/prefs.js"></script>
-<link rel="stylesheet" href="planner.css">
+<link rel="stylesheet" href="planner.css?v=20261216-1">
 <link rel="stylesheet" href="planner-runtime.css">
 <script type="module" src="planner.js"></script>
 </head>
@@ -77,8 +77,13 @@
       </section>
       <div id="notice" class="notice" role="status" hidden></div>
       <form class="quick-add" id="quick-add" autocomplete="off"><span class="qa-icon"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><input id="quick-input" maxlength="260" placeholder="Add a task. Try “Finish lab report friday !high #school”" aria-label="Quick add a task" aria-describedby="quick-hint"><small class="qa-hint" id="quick-hint" aria-live="polite"></small><button class="button primary small" type="submit">Add</button></form>
-      <div class="reminder-banner"><span><strong>Reminders on this device</strong><small id="reminder-next" role="status"></small><small id="reminder-permission">Notifications appear while Planner is open in this browser.</small></span><button class="button ghost" id="enable-reminders" type="button">Enable notifications</button></div>
       <section id="dashboard-view" class="view">
+        <form class="flash-hero" id="flash-hero" autocomplete="off">
+          <span class="flash-hero-orb" aria-hidden="true"><svg class="i"><use href="#i-sparkle"/></svg></span>
+          <div class="flash-hero-copy"><h2>Ask Viora Flash to plan it</h2><p>It can add tasks, build a project, move deadlines or tell you what to do first.</p></div>
+          <div class="flash-hero-box"><input id="flash-hero-input" maxlength="2000" placeholder="e.g. Plan my science fair project over two weeks" aria-label="Ask Viora Flash"><button class="button primary" type="submit">Ask Flash</button></div>
+          <div class="flash-hero-chips"><button type="button" data-flash="What should I focus on today?">Plan my day</button><button type="button" data-flash="Summarize overdue tasks and suggest next steps.">Catch me up</button><button type="button" data-flash="Show everything due this week.">Due this week</button></div>
+        </form>
         <div class="stats-grid">
           <article class="stat-card"><span>Due today</span><strong id="stat-today">—</strong><small>Tasks with a deadline today</small></article>
           <article class="stat-card"><span>Overdue</span><strong class="danger" id="stat-overdue">—</strong><small>Need a new plan or a quick finish</small></article>
@@ -106,13 +111,14 @@
       </section>
       <section id="activity-view" class="view" hidden><section class="panel"><div class="panel-head"><div><p class="eyebrow">WORKSPACE HISTORY</p><h2>Recent activity</h2></div></div><div id="activity-list" class="activity-list"></div></section></section>
       <section id="focus-view" class="view" hidden><section class="panel focus-panel"><div class="panel-head"><div><p class="eyebrow">SINGLE TASK MODE</p><h2>Focus session</h2><p class="muted">Choose one task and start a timer. Time is added when the session ends.</p></div></div><label class="focus-picker">Choose a task<select id="focus-task"></select></label><div id="focus-task-card" class="focus-task-card"></div><div class="focus-clock" id="focus-clock" aria-live="polite">25:00</div><div class="focus-controls"><select id="focus-length" aria-label="Focus session length"><option value="25">25 minute focus</option><option value="50">50 minute focus</option><option value="15">15 minute focus</option></select><button class="button primary" id="focus-start">Start focus</button><button class="button ghost" id="focus-reset">Reset</button></div><p id="focus-note" class="muted" role="status">Timer only runs while this Planner page is open.</p></section></section>
+      <div class="reminder-banner"><span><strong>Reminders on this device</strong><small id="reminder-next" role="status"></small><small id="reminder-permission">Notifications appear while Planner is open in this browser.</small></span><button class="button ghost" id="enable-reminders" type="button">Enable notifications</button></div>
     </div>
     <div class="bulk-bar" id="bulk-bar" role="toolbar" aria-label="Actions for selected tasks" hidden><strong id="bulk-count"></strong><span class="bulk-actions"><button class="button small" type="button" data-bulk="complete">Complete</button><button class="button small" type="button" data-bulk="important">Star</button><button class="button small" type="button" data-bulk="archive">Archive</button><button class="button small danger-button" type="button" data-bulk="delete">Delete</button><button class="button small ghost" type="button" data-bulk="clear">Clear</button></span></div>
   </main>
   <aside class="ai-panel" id="ai-panel">
     <div class="ai-head"><div class="ai-orb"><span></span></div><div><p class="eyebrow">VIORA FLASH</p><h2>Planner assistant</h2><small id="selected-count">Your workspace is ready</small></div><button id="close-ai" class="icon-button ai-close" aria-label="Close assistant"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div id="ai-messages" class="ai-messages"><div class="ai-message assistant"><span class="ai-avatar"><svg class="i" aria-hidden="true"><use href="#i-sparkle"/></svg></span><p>I can organize tasks, build project plans, find deadlines, and make updates in your workspace. Tell me what you need.</p></div></div>
-    <div class="ai-suggestions"><button data-prompt="What should I focus on today?">Plan my day</button><button data-prompt="Summarize overdue tasks and suggest next steps.">Review overdue</button></div>
+    <div class="ai-suggestions"><button data-prompt="What should I focus on today?">Plan my day</button><button data-prompt="Summarize overdue tasks and suggest next steps.">Review overdue</button><button data-prompt="Show everything due this week.">This week</button></div>
     <form id="ai-form" class="ai-compose"><textarea id="ai-input" rows="2" placeholder="Ask Viora to update your Planner…" aria-label="Message Viora Flash"></textarea><button class="send-button" id="ai-send" type="submit" aria-label="Send to Viora Flash"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg></button></form>
     <p class="ai-foot">Actions run on your account. Deletions always ask first.</p>
   </aside>
