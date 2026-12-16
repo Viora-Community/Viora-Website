@@ -133,7 +133,7 @@ function renderDesignedChannel(c, ch) {
     ${aiStyleProgressHtml(c)}
     <div id="pinned-slot">${pinnedHtml(ch, design)}</div>
     <div class="vc-chat-scroll" id="chat-scroll">
-      <div class="vc-load-old" id="load-old" hidden><button type="button" class="vc-btn sm ghost" data-act="load-old">Load older messages</button></div><div id="chat-msgs"></div><div class="vc-typing" id="typing-line"></div><div id="ai-live"></div>
+      <div class="vc-load-old" id="load-old" hidden><button type="button" class="vc-btn sm ghost" data-act="load-old">Load older messages</button></div>${channelIntroHtml(ch, design)}<div id="chat-msgs"></div><div class="vc-typing" id="typing-line"></div><div id="ai-live"></div>
     </div>
     ${composerHtml(ch, null, design)}
   </div>`;
@@ -147,6 +147,11 @@ function bindChatScroll() {
   if (input) { input.value = state.draft || ''; autoGrow(input); syncMention = initVioraMention(input, $('#composer-form')); }
   renderComposerExtras();
   paintMessages({ stick: true });
+}
+
+// The top of a channel's history, so a young channel opens on a welcome instead of blank space.
+function channelIntroHtml(ch, design) {
+  return `<div class="vc-chan-intro" id="chan-intro" hidden><span class="vc-chan-intro-mark" aria-hidden="true">${ic(design.icon)}</span><h2>Welcome to #${esc(ch.name)}</h2><p>${esc(ch.topic || design.tagline)}</p></div>`;
 }
 
 function channelHeadHtml(c, ch, design) {
@@ -315,6 +320,7 @@ function paintMessages({ stick = null } = {}) {
   if (!state.messages.length) {
     holder.innerHTML = state.loadingMessages && design ? loadingChannelHtml(design) : design ? emptyChannelHtml(design, ch) : `<div class="vc-empty" style="margin:28px auto;max-width:460px"><b>Say hello</b>Only the people in this conversation can see it.<div style="margin-top:10px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap"><span class="vc-pill">@Viora Remind me tomorrow…</span><span class="vc-pill">@Viora Make a checklist…</span></div></div>`;
     const older = $('#load-old'); if (older) older.hidden = true;
+    const intro = $('#chan-intro'); if (intro) intro.hidden = true;
     paintLive();
     return;
   }
@@ -334,6 +340,7 @@ function paintMessages({ stick = null } = {}) {
   if (!list.length && design) html = filteredEmptyHtml(design, ch);
   holder.innerHTML = html;
   const older = $('#load-old'); if (older) older.hidden = !state.hasMore;
+  const intro = $('#chan-intro'); if (intro) intro.hidden = state.hasMore || !list.length;
   paintLive();
   if (scroller && (stick === true || (stick === null && near))) scroller.scrollTop = scroller.scrollHeight;
 }
