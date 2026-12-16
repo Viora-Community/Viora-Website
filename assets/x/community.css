@@ -1239,3 +1239,15 @@ body{line-height:1.58;letter-spacing:.002em}
   .vc-delivery{font-size:9.5px}
   .vc-msg-head{gap:5px}
 }
+
+/* ---------- chat layout ---------- */
+/* a short conversation sits just above the message box; a long one scrolls as before */
+.vc-chat-scroll{display:flex;flex-direction:column}
+.vc-chat-scroll>*{flex:none}
+.vc-chat-scroll>#chat-msgs{margin-top:auto}
+/* one tidy line under the message box */
+.vc-composer-note{justify-content:flex-start;gap:12px;white-space:nowrap;overflow:hidden}
+.vc-composer-note>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.vc-composer-note .vc-note-keys{margin-left:auto;flex:none}
+@media(max-width:560px){.vc-composer-note .vc-note-keys{display:none}}
+
