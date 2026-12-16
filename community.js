@@ -9,7 +9,7 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261214-4';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261216-3';
 
 const API = 'https://viora-auth-website.onrender.com';
 const $ = s => document.querySelector(s);
@@ -235,6 +235,8 @@ function composerHtml(ch, dm, design) {
     <div class="vc-composer-row">
       <button type="button" class="vc-icon" data-act="attach" aria-label="Attach a file" title="Attach a file">${ic('paperclip')}</button>
       <input id="file-input" type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,text/markdown,application/zip,.md,.txt,.mp4,.webm">
+      <button type="button" class="vc-icon" data-act="new-poll" aria-label="Create a poll" title="Create a poll">${ic('layers')}</button>
+      <button type="button" class="vc-icon" data-act="new-checklist" aria-label="Create a checklist" title="Create a checklist">${ic('check')}</button>
       <textarea id="composer-input" rows="1" placeholder="${esc(placeholder)}" aria-label="Write a message"></textarea>
       <button type="button" class="vc-icon" data-act="emoji-input" aria-label="Add an emoji" title="Add an emoji">${ic('smile')}</button>
       <button type="submit" class="vc-composer-send" id="composer-send" aria-label="Send message">${ic('send')}</button>
@@ -266,7 +268,7 @@ function renderComposerExtras() {
   const can = !channel || channel.canPost !== false;
   if (input) { input.disabled = !can; input.placeholder = can ? input.placeholder : 'Only admins and moderators can post in this channel'; }
   const send = $('#composer-send'); if (send) send.disabled = !can || (!input?.value.trim() && !state.pendingAttachments.length);
-  $$('[data-act="attach"], [data-act="emoji-input"]').forEach(b => { b.disabled = !can; });
+  $$('[data-act="attach"], [data-act="emoji-input"], [data-act="new-poll"], [data-act="new-checklist"]').forEach(b => { b.disabled = !can; });
   if (note) note.innerHTML = can ? composerNoteHtml() : `<span>${ic('lock')} Only admins and moderators can post in an announcement channel.</span>`;
   paintConnection();
   syncMention();
@@ -477,6 +479,7 @@ function parseHash() {
   return { type: 'home' };
 }
 function setView(view) {
+  closePops();
   state.view = view;
   state.messages = []; state.hasMore = false; state.typing = {}; state.aiLive = null;
   state.replyTo = null; state.threadId = ''; state.openThreads.clear(); state.pendingAttachments = []; state.draft = ''; state.channel = null;
@@ -847,7 +850,8 @@ function handleEvent(name, data) {
   if (name === 'channel' && data.channel) {
     const c = communityById(data.communityId);
     const ch = c?.channels.find(x => x.id === data.channel.id);
-    if (ch) Object.assign(ch, data.channel);
+    // The event describes the sender's permissions, so copy only what is the same for everyone.
+    if (ch) for (const k of ['name', 'topic', 'type', 'design', 'pinned']) if (k in data.channel) ch[k] = data.channel[k];
     renderShell();
     if (currentChannel()?.id === data.channel.id) renderChat();
     else scheduleRefresh(600);
@@ -868,6 +872,92 @@ function startLive() {
   clearInterval(state.liveTimer);
   state.liveTimer = setInterval(() => { paintLive(); if (state.aiLive && state.aiLive.until < Date.now()) state.aiLive = null; }, 1000);
 }
+/* ---------- emoji, polls, checklists and the quick switcher ---------- */
+const EMOJI = '😀 😂 🤣 😊 😍 😎 🤔 😅 😭 😴 🥳 🤯 👍 👎 👏 🙌 🙏 💪 👀 💜 ❤️ 🔥 ✨ 🎉 🚀 💡 ✅ ❌ ⭐ 📌 🐛 🎮'.split(' ');
+function openEmojiPicker(button) {
+  const open = document.querySelector('.vc-emoji-picker');
+  if (open) return open.remove();
+  const rect = button.getBoundingClientRect();
+  const pop = document.createElement('div');
+  pop.className = 'vc-emoji-pop vc-emoji-picker';
+  pop.innerHTML = EMOJI.map(e => `<button type="button" data-act="emoji-pick" data-emoji="${e}" aria-label="Insert ${e}">${e}</button>`).join('');
+  pop.style.left = Math.max(8, Math.min(innerWidth - 312, rect.right - 300)) + 'px';
+  pop.style.bottom = (innerHeight - rect.top + 8) + 'px';
+  document.body.append(pop);
+  const close = event => { if (event.target.closest('.vc-emoji-picker, [data-act="emoji-input"]')) return; pop.remove(); document.removeEventListener('click', close); };
+  setTimeout(() => document.addEventListener('click', close), 0);
+}
+function insertText(text) {
+  const input = $('#composer-input');
+  if (!input || input.disabled) return;
+  const start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? start;
+  input.setRangeText(text, start, end, 'end');
+  state.draft = input.value; autoGrow(input); renderComposerExtras(); input.focus();
+}
+
+async function postExtra(body) {
+  if (!isChat()) return;
+  const path = state.view.type === 'channel' ? `/channels/${enc(state.view.channelId)}/messages` : `/dms/${enc(state.view.dmId)}/messages`;
+  const out = await api(path, { method: 'POST', body });
+  if (pushMessage(out.message)) paintMessages({ stick: true });
+}
+function openListModal({ title, subtitle, label, placeholder, listLabel, rows, min, submit, build }) {
+  const card = openModal({ title, subtitle, html: `<form id="list-form">
+    <div class="vc-field"><label for="list-title">${label}</label><input id="list-title" maxlength="160" placeholder="${placeholder}" required></div>
+    <div class="vc-field"><label for="list-items">${listLabel}</label><textarea id="list-items" rows="5" placeholder="${rows}" required></textarea><div class="vc-hint">One per line, up to 8.</div></div>
+    <div class="vc-modal-actions"><button type="button" class="vc-btn ghost" data-close-modal>Cancel</button><button type="submit" class="vc-btn primary">${submit}</button></div></form>` });
+  card.querySelector('#list-form').onsubmit = async event => {
+    event.preventDefault(); event.stopPropagation();
+    const heading = card.querySelector('#list-title').value.trim();
+    const items = card.querySelector('#list-items').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 8);
+    if (!heading || items.length < min) return toast(min > 1 ? 'Add a question and at least two options.' : 'Add a title and at least one item.', true);
+    const button = event.submitter; if (button) button.disabled = true;
+    try { await postExtra(build(heading, items)); closeModal(); }
+    catch (e) { toast(e.message, true); if (button) button.disabled = false; }
+  };
+}
+const openPollModal = () => openListModal({ title: 'New poll', subtitle: 'Everyone here can vote.', label: 'Question', placeholder: 'When should we meet?', listLabel: 'Options', rows: 'Friday&#10;Saturday', min: 2, submit: 'Post poll',
+  build: (question, options) => ({ content: question, poll: { question, options } }) });
+const openChecklistModal = () => openListModal({ title: 'New checklist', subtitle: 'Everyone here can tick items off.', label: 'Title', placeholder: 'Launch day', listLabel: 'Items', rows: 'Write the post&#10;Test the link', min: 1, submit: 'Post checklist',
+  build: (title, tasks) => ({ content: title, tasks }) });
+
+/* Ctrl/⌘ + K: jump to any channel, conversation or page. */
+function jumpTargets() {
+  return [
+    ...state.communities.flatMap(c => (c.channels || []).map(ch => ({ label: '#' + ch.name, hint: c.name, icon: designOf(ch, c).icon, unread: ch.unread || 0, go: () => openChannel(c.id, ch.id) }))),
+    ...state.dms.map(d => ({ label: d.name, hint: 'Direct message', icon: 'chat', unread: d.unread || 0, go: () => openDM(d.id) })),
+    { label: 'Home', hint: 'Page', icon: 'home', go: openHome },
+    { label: 'Friends', hint: 'Page', icon: 'users', go: () => openFriends('all') },
+    { label: 'Discover communities', hint: 'Page', icon: 'globe', go: openDiscover },
+    { label: 'Reminders', hint: 'Page', icon: 'clock', go: openReminders },
+    { label: 'Create a community', hint: 'Action', icon: 'plus', go: openCreateCommunity }
+  ].sort((a, b) => (b.unread || 0) - (a.unread || 0));
+}
+function openJump() {
+  if (!token) return;
+  const all = jumpTargets();
+  let shown = [], index = 0;
+  const card = openModal({ title: 'Jump to', subtitle: 'Type, then press Enter', html: `<div class="vc-field"><input id="jump-input" placeholder="Channel, person or page" autocomplete="off" aria-label="Jump to"></div><div class="vc-list vc-jump" id="jump-list"></div>` });
+  const input = card.querySelector('#jump-input'), list = card.querySelector('#jump-list');
+  const pick = i => { const item = shown[i]; if (!item) return; closeModal(); item.go(); };
+  const paint = () => {
+    const q = input.value.trim().toLowerCase().replace(/^#/, '');
+    shown = all.filter(t => (t.label + ' ' + t.hint).toLowerCase().includes(q)).slice(0, 9);
+    index = Math.min(index, Math.max(0, shown.length - 1));
+    list.innerHTML = shown.map((t, i) => `<button type="button" class="vc-result ${i === index ? 'on' : ''}" data-i="${i}"><span class="vc-ico-slot">${ic(t.icon)}</span><span style="min-width:0;flex:1"><b>${esc(t.label)}</b><small>${esc(t.hint)}</small></span>${t.unread ? `<span class="vc-badge">${t.unread > 9 ? '9+' : t.unread}</span>` : ''}</button>`).join('') || '<div class="vc-side-empty">Nothing matches.</div>';
+  };
+  input.oninput = () => { index = 0; paint(); };
+  input.onkeydown = event => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); index = (index + (event.key === 'ArrowDown' ? 1 : -1) + shown.length) % (shown.length || 1); paint(); }
+    if (event.key === 'Enter') { event.preventDefault(); pick(index); }
+  };
+  list.onclick = event => { const row = event.target.closest('[data-i]'); if (row) pick(Number(row.dataset.i)); };
+  paint();
+}
+document.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') { event.preventDefault(); openJump(); }
+});
+
 /* ---------- delegated actions ---------- */
 function openEmojiPop(button, messageId) {
   document.querySelector('.vc-emoji-pop')?.remove();
@@ -931,7 +1021,11 @@ async function doAction(act, el, event) {
     case 'snippet': { const input = $('#composer-input'); if (input) { const text = el.dataset.text || ''; input.value = /^@/.test(text) ? text : '@Viora ' + text; input.focus(); autoGrow(input); renderComposerExtras(); } return; }
     case 'reminder-help': { const c = state.communities.find(x => x.channels.length); if (c) { openCommunity(c.id); setTimeout(() => { const input = $('#composer-input'); if (input) { input.value = '@Viora Remind me tomorrow to '; input.focus(); autoGrow(input); renderComposerExtras(); } }, 350); } else toast('Create a community first, then ask Viora for a reminder.'); return; }
     case 'attach': { const input = $('#file-input'); if (input) input.click(); return; }
-    case 'emoji-input': { const input = $('#composer-input'); if (input) { const at = input.selectionStart || input.value.length; input.value = input.value.slice(0, at) + '💜' + input.value.slice(at); input.focus(); renderComposerExtras(); } return; }
+    case 'emoji-input': return openEmojiPicker(el);
+    case 'emoji-pick': return insertText(el.dataset.emoji);
+    case 'new-poll': return openPollModal();
+    case 'new-checklist': return openChecklistModal();
+    case 'jump-to': return openJump();
     case 'remove-attachment': state.pendingAttachments.splice(Number(el.dataset.index), 1); renderComposerExtras(); return;
     case 'cancel-reply': state.replyTo = null; state.threadId = ''; renderComposerExtras(); return;
     case 'thread-toggle': { if (!state.openThreads.delete(el.dataset.thread)) state.openThreads.add(el.dataset.thread); paintMessages({ stick: false }); return; }
@@ -1024,6 +1118,7 @@ document.addEventListener('change', event => {
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
+    if (document.querySelector('.vc-emoji-pop')) return closePops();
     if (!$('#lightbox')?.hidden) { $('#lightbox').hidden = true; return; }
     if (!$('#quick-results')?.hidden) { $('#quick-results').hidden = true; return; }
     if ($('#modal-root')?.children.length) { closeModal(); return; }
@@ -1943,6 +2038,7 @@ function toast(message, bad = false) {
 const api = (path, options) => local.request(path, options);
 
 /* ---------- generic modal ---------- */
+const closePops = () => document.querySelectorAll('.vc-emoji-pop').forEach(x => x.remove());
 function closeModal() {
   const root = $('#modal-root');
   const fn = state.modalOnClose;
@@ -1951,7 +2047,7 @@ function closeModal() {
   if (fn) fn(false);
 }
 function openModal({ title, subtitle = '', html = '', wide = false, onClose = null }) {
-  closeModal();
+  closeModal(); closePops();
   const quick = $('#quick-results'); if (quick) quick.hidden = true;
   clearTimeout(quickTimer);
   state.modalOnClose = onClose;
@@ -2139,6 +2235,7 @@ function renderSidebar() {
     <div class="vc-side-section">Communities<button type="button" data-act="create-community" aria-label="Create community">${ic('plus')}</button></div>
     ${state.communities.length ? state.communities.map(c => `<button type="button" class="vc-dm" data-act="open-community" data-id="${esc(c.id)}">${avatar({ name: c.name, avatar: c.iconUrl }, 'sm')}<span class="vc-dm-copy"><b>${esc(c.name)}</b><small>${c.memberCount} member${c.memberCount === 1 ? '' : 's'}</small></span></button>`).join('') : `<div class="vc-side-empty">Create a community or join one.</div>`}
     <div class="vc-mini">
+      <button type="button" data-act="jump-to">${ic('search')} Jump to…<kbd class="vc-kbd">Ctrl K</kbd></button>
       <button type="button" data-act="open-discover">${ic('globe')} Discover communities</button>
       <button type="button" data-act="open-friends">${ic('users')} Friends${state.requests.incoming.length ? `<span class="vc-badge" style="margin-left:auto">${state.requests.incoming.length}</span>` : ''}</button>
       <button type="button" data-act="open-reminders">${ic('clock')} Reminders${state.reminders.length ? `<span class="vc-chip purple" style="margin-left:auto">${state.reminders.length}</span>` : ''}</button>
@@ -2229,7 +2326,7 @@ function renderHome() {
       <div class="ws-col-main">
         <article class="vc-card ws-panel">
           <div class="vc-card-head"><h3>${ic('chat')} Recent conversations</h3><button type="button" class="vc-link" data-act="open-friends" data-tab="all">New message</button></div>
-          ${recent.length ? `<div class="ws-list">${recent.map(d => `<button type="button" class="ws-item" data-act="open-dm" data-id="${esc(d.id)}">${avatar({ name: d.name, avatar: d.avatar }, 'sm')}<span class="ws-item-copy"><b>${esc(d.name)}</b><small>${esc(d.last ? (d.last.ai ? 'Viora AI: ' : d.last.author ? d.last.author + ': ' : '') + d.last.content : 'No messages yet')}</small></span>${d.unread ? `<span class="vc-badge">${d.unread > 9 ? '9+' : d.unread}</span>` : `<time class="vc-count">${d.last ? esc(timeAgo(d.last.at)) : ''}</time>`}</button>`).join('')}</div>` : `<div class="ws-empty"><b>No conversations yet</b>Message a friend or start a group for your team.<button type="button" class="vc-btn sm primary" data-act="group-chat">${ic('users')} Start a group</button></div>`}
+          ${recent.length ? `<div class="ws-list">${recent.map(d => `<button type="button" class="ws-item" data-act="open-dm" data-id="${esc(d.id)}">${avatar({ name: d.name, avatar: d.avatar }, 'sm')}<span class="ws-item-copy"><b>${esc(d.name)}</b><small>${esc(d.last ? (d.last.ai ? 'Viora AI: ' : d.last.author ? d.last.author + ': ' : '') + d.last.content : 'No messages yet')}</small></span>${d.unread ? `<span class="vc-badge">${d.unread > 9 ? '9+' : d.unread}</span>` : `<time class="vc-count">${d.last ? esc(timeAgo(d.last.at)) : ''}</time>`}</button>`).join('')}</div>` : `<div class="ws-empty"><b>No conversations yet</b>Add a friend, then send them a message.<button type="button" class="vc-btn sm primary" data-act="open-friends" data-tab="add">${ic('users')} Find friends</button></div>`}
         </article>
         <article class="vc-card ws-panel">
           <div class="vc-card-head"><h3>${ic('layers')} Your communities</h3><button type="button" class="vc-link" data-act="create-community">New community</button></div>
