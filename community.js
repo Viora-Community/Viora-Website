@@ -164,11 +164,9 @@ function channelHeadHtml(c, ch, design) {
 
 function designBarHtml(design, ch) {
   const controls = designControls(design, ch);
-  return `<div class="vc-design-bar" id="design-bar">
-    <div class="vc-design-read"><span class="vc-design-read-icon" aria-hidden="true">${ic(design.icon)}</span><div><b>${esc(design.label)}</b><small>${esc(designReason(design, ch))}</small></div></div>
-    ${controls ? `<div class="vc-design-controls" role="group" aria-label="Channel view controls">${controls}</div>` : ''}
-    <div class="vc-design-hints" aria-hidden="true">${design.hints.map(hint => `<span>${esc(hint)}</span>`).join('')}</div>
-  </div>`;
+  // Only channels with real controls get a second bar; the others give that height back to the messages.
+  if (!controls) return '<div id="design-bar" hidden></div>';
+  return `<div class="vc-design-bar" id="design-bar"><div class="vc-design-controls" role="group" aria-label="Channel view controls">${controls}</div></div>`;
 }
 
 function designControls(design, ch) {
@@ -269,7 +267,7 @@ function renderComposerExtras() {
   syncMention();
 }
 function composerNoteHtml() {
-  return `<span class="vc-connection" id="vc-connection"${state.connected === false ? '' : ' hidden'}>Offline · queued messages send when you reconnect</span><span><b>@Viora</b> asks the AI · chats are saved in this browser and synced to your account</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>`;
+  return `<span class="vc-connection" id="vc-connection"${state.connected === false ? '' : ' hidden'}>Offline · will send when you reconnect</span><span class="vc-note-ai" title="Chats are saved in this browser and synced to your account"><b>@Viora</b> asks the AI</span><span class="vc-note-keys"><kbd>Enter</kbd> send · <kbd>Shift</kbd> + <kbd>Enter</kbd> new line</span>`;
 }
 function paintConnection() {
   const el = document.getElementById('vc-connection');
