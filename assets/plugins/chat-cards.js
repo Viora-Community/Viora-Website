@@ -63,16 +63,32 @@
 .plc-gh .plc-repo b::before{content:"";display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-2px;background:currentColor;opacity:.7;-webkit-mask:var(--plc-repo-ico) center/contain no-repeat;mask:var(--plc-repo-ico) center/contain no-repeat}
 .plc-gh{--plc-repo-ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.5 2.5 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.5 2.5 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.25.25 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z'/%3E%3C/svg%3E")}
 @media (prefers-reduced-motion:reduce){.plc-gh .plc-btn{transition:none}}
-.plc-bar{height:5px;margin:0 14px 6px;border-radius:99px;overflow:hidden;background:color-mix(in srgb,var(--plc-muted) 18%,transparent)}
-.plc-bar span{display:block;height:100%;border-radius:99px;background:var(--plc-accent);transition:width .4s}
-.plc-bar.wait span{width:30%;animation:plc-slide 1.4s ease-in-out infinite}
-@keyframes plc-slide{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
-.plc-dot{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:currentColor;animation:plc-blink 1.2s ease-in-out infinite}
-@keyframes plc-blink{50%{opacity:.25}}
-.plc .plc-hits{list-style:none;margin:6px 0;padding:0;max-height:280px;overflow:auto}
-.plc .plc-hits li{display:flex;gap:10px;justify-content:space-between;align-items:baseline;margin:0;padding:6px 0;border-bottom:1px solid var(--plc-line)}
-.plc .plc-hits li a{font-weight:600}.plc .plc-hits li small{min-width:0;overflow-wrap:anywhere;text-align:right}
-@media (prefers-reduced-motion:reduce){.plc-dot,.plc-bar.wait span{animation:none}.plc-bar span{transition:none}}`;
+.plc.shk{--violet:#5b45f0;--ink:#13142b;--slate:#575a75;--line:#e5e6f0;--grad:linear-gradient(120deg,#6a43f4,#3d63f5 70%,#2f7cf6);--accent-ink:#5b45f0;color-scheme:light;container-type:inline-size;background:#fff;color:var(--ink);border-color:var(--line);border-radius:20px;box-shadow:0 2px 4px rgba(30,27,75,.04),0 24px 48px -24px rgba(55,48,163,.28);font-family:Schibsted,system-ui,sans-serif;text-align:left}
+.shk>header{display:flex;align-items:center;gap:12px;padding:16px 18px 12px}
+.shk-title{flex:1;min-width:0;overflow-wrap:anywhere;font-size:17px;font-weight:720;letter-spacing:-.02em}
+.shk-lens{position:relative;display:grid;place-items:center;flex:none;width:34px;height:34px;color:var(--violet)}
+.shk-lens.on::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(transparent 15%,rgba(47,124,246,.25) 55%,#6a43f4);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px));animation:shk-spin 1.1s linear infinite}
+@keyframes shk-spin{to{transform:rotate(1turn)}}
+.shk .shk-pill{flex:none;padding:2px 9px;border-radius:20px;border:1px solid var(--line);background:#f6f7fb;color:var(--slate);font-size:12px;font-weight:600;white-space:nowrap}
+.shk .shk-busy,.shk .shk-ok{background:#eef0ff;color:#3f2bd0;border-color:#d8d6fd}.shk .shk-warn{background:#fff8ec;color:#8a5200;border-color:#f6dfb4}.shk .shk-bad{background:#fff0f1;color:#b4232f;border-color:#f5c9cd}
+.shk-body{padding:0 18px 18px}.shk p{margin:0}
+.shk-bar{height:4px;border-radius:4px;background:#ecedf6;overflow:hidden}.shk-bar i{display:block;height:100%;border-radius:4px;background:var(--grad);transition:width .6s}
+.shk-bar.wait i{width:30%;animation:shk-slide 1.4s ease-in-out infinite}
+@keyframes shk-slide{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.shk p.shk-stat{margin-top:8px;color:var(--slate);font-size:13px;font-variant-numeric:tabular-nums}
+.shk-field{display:grid;grid-template-columns:repeat(auto-fill,minmax(11px,1fr));justify-items:center;row-gap:5px;margin-top:14px}
+.shk-field i{width:5px;height:5px;border-radius:50%;background:#dcddea}.shk-field i.seen{background:#aeb1c8}.shk-field i.hit{background:var(--violet);transform:scale(1.7);box-shadow:0 0 0 3px rgba(91,69,240,.16)}
+.shk .shk-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:10px;max-height:320px;overflow:auto;list-style:none;margin:14px 0 0;padding:1px}
+.shk .shk-tiles li{display:flex;align-items:center;gap:12px;min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 1px 2px rgba(30,27,75,.04)}
+.shk .shk-tiles li:hover{border-color:#c9c2fa}
+.shk-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:#f6f7fb;color:var(--violet);font-style:normal;font-weight:700;font-size:15px}
+.shk-tiles span{min-width:0;display:grid}.shk-tiles b{font-size:14px;line-height:1.3;overflow-wrap:anywhere}.shk .shk-tiles a{color:var(--ink);text-decoration:none}.shk .shk-tiles a:hover{color:var(--violet)}
+.shk .shk-tiles small{color:var(--slate);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shk p.shk-empty{margin-top:12px;padding:20px;border:1px dashed #d5d6e8;border-radius:14px;color:var(--slate);text-align:center}
+.shk p.shk-error{margin-top:10px;color:#b4232f}
+@media (prefers-reduced-motion:reduce){.shk-lens.on::before,.shk-bar.wait i{animation:none}.shk-bar i{transition:none}}`;
+    const here = document.currentScript?.src;
+    if (here) css.textContent += [['latin', 'U+0000-00FF,U+2000-206F,U+20AC,U+2122'], ['latin-ext', 'U+0100-024F,U+1E00-1EFF']].map(([set, range]) => `@font-face{font-family:Schibsted;src:url("${new URL(`fonts/schibsted-grotesk-${set}-wght-normal.woff2`, here).href}") format("woff2");font-weight:400 900;font-display:swap;unicode-range:${range}}`).join('');
     document.head.append(css);
   }
 
@@ -106,20 +122,26 @@
     return (scalars ? `<dl class="plc-kv">${scalars}</dl>` : '') + html;
   }
 
-  // Sherlock: the same card while the search runs and after it ends.
+  // Sherlock: the same card while the search runs and after it ends, in the look of the Sherlock website.
   function sherlockHtml(c, live) {
     const d = c.data || c.progress || {};
     const running = c.status === 'running', failed = c.status === 'error';
     const found = Array.isArray(d.found) ? d.found : [];
     const total = Number(d.total) || 0, checked = Math.min(Number(d.checked) || 0, total);
     const searching = running && live, partial = c.status === 'ok' && d.complete === false;
-    const badge = searching ? '<small class="plc-warn"><i class="plc-dot"></i>searching</small>' : running ? '<small class="plc-warn">stopped</small>' : failed ? '<small class="plc-bad">✕ failed</small>' : partial ? '<small class="plc-warn">partial</small>' : '<small class="plc-ok">✓ done</small>';
+    const badge = searching ? '<small class="shk-pill shk-busy">searching</small>' : running ? '<small class="shk-pill shk-warn">stopped</small>' : failed ? '<small class="shk-pill shk-bad">✕ failed</small>' : partial ? '<small class="shk-pill shk-warn">partial</small>' : '<small class="shk-pill shk-ok">✓ done</small>';
     const stat = total ? `${checked} of ${total} sites checked · ${found.length} found` : searching ? 'Starting the search. The first one can take a minute while the service wakes up.' : '';
-    const bar = total ? `<div class="plc-bar" role="progressbar" aria-label="Sites checked" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${checked}"><span style="width:${Math.round(checked / total * 100)}%"></span></div>` : searching ? '<div class="plc-bar wait"><span></span></div>' : '';
-    const row = f => `<li>${link(f.url, f.site)}<small>${esc(clip(String(f.url || '').replace(/^https?:\/\/(www\.)?/i, ''), 60))}</small></li>`;
+    const bar = total ? `<div class="shk-bar" role="progressbar" aria-label="Sites checked" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${checked}"><i style="width:${Math.round(checked / total * 100)}%"></i></div>` : searching ? '<div class="shk-bar wait"><i></i></div>' : '';
+    // One dot per site, like the website. Only the totals are known here, so matches lead, then other checked sites.
+    const dots = total && running ? `<div class="shk-field" aria-hidden="true">${Array.from({ length: Math.min(total, 600) }, (_, n) => n < found.length ? '<i class="hit"></i>' : n < checked ? '<i class="seen"></i>' : '<i></i>').join('')}</div>` : '';
+    const tile = f => {
+      const url = String(f.url || '');
+      return `<li><i class="shk-icon" aria-hidden="true">${esc(String(f.site || '?').charAt(0).toUpperCase())}</i><span><b>${link(url, f.site)}</b><small>${esc(clip(url.replace(/^https?:\/\/(www\.)?/i, ''), 60))}</small></span></li>`;
+    };
     // While running, the newest matches are on top so they can be watched arriving.
-    const list = searching ? found.slice(-8).reverse() : found;
-    return `<div class="plc"><header><span>Sherlock${d.username ? ` · @${esc(d.username)}` : ''}</span>${badge}</header>${bar}<div class="plc-body">${stat ? `<p><small>${esc(stat)}</small></p>` : ''}${list.length ? `<ul class="plc-hits">${list.map(row).join('')}</ul>` : c.status === 'ok' ? '<p>No profiles found.</p>' : ''}${searching && found.length > list.length ? `<p><small>+ ${found.length - list.length} more</small></p>` : ''}${failed ? `<p class="plc-bad">${esc(c.error?.message || 'That failed.')}</p>` : ''}</div></div>`;
+    const list = searching ? found.slice(-6).reverse() : found;
+    const lens = `<span class="shk-lens${searching ? ' on' : ''}" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></span>`;
+    return `<div class="plc shk"><header>${lens}<span class="shk-title">Sherlock${d.username ? ` · @${esc(d.username)}` : ''}</span>${badge}</header><div class="shk-body">${bar}${stat ? `<p class="shk-stat">${esc(stat)}</p>` : ''}${dots}${list.length ? `<ul class="shk-tiles">${list.map(tile).join('')}</ul>` : c.status === 'ok' ? '<p class="shk-empty">No profiles found.</p>' : ''}${searching && found.length > list.length ? `<p class="shk-stat">+ ${found.length - list.length} more</p>` : ''}${failed ? `<p class="shk-error">${esc(c.error?.message || 'That failed.')}</p>` : ''}</div></div>`;
   }
 
   function cardHtml(c, i, live) {
