@@ -25,3 +25,18 @@ test('an always-on plugin (Sherlock) shows "Always on" and no Connect or Disconn
   assert.match(src, /p\.alwaysOn \? 'Always on' : 'Connected'/);
   assert.match(src, /\n  search: 'M/, 'the magnifier icon exists for the plugin card');
 });
+
+test('GitHub cards: a commit ends in a pull request button or an honest note, and a repo lookup shows matches', () => {
+  const store = new Map();
+  const ctx = { window: {}, document: { getElementById: () => ({}), createElement: () => ({ style: {}, append() {} }), head: { append() {} }, addEventListener() {}, currentScript: null }, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }, fetch: async () => ({}), location: {}, console };
+  ctx.window = ctx; vm.createContext(ctx);
+  new vm.Script(read('chat-cards.js'), { filename: 'chat-cards.js' }).runInContext(ctx);
+  const html = data => ctx.VioraPlugins.cardsHtml([{ plugin: 'github', pluginName: 'GitHub', action: 'commit_files', title: 'Commit code', status: 'ok', data }], 0, false);
+  const withPr = html({ branch: 'fix/x', commit: 'abc1234', files_changed: 2, url: 'https://github.com/a/b/commit/abc', pull_request_url: 'https://github.com/a/b/pull/9' });
+  assert.match(withPr, /href="https:\/\/github\.com\/a\/b\/pull\/9"[^>]*rel="noopener noreferrer"[^>]*>.*View pull request/s);
+  assert.match(withPr, /fix\/x/);
+  assert.match(html({ branch: 'fix/x', commit: 'abc1234', files_changed: 1, pull_request_error: 'GitHub rejected <b>it</b>' }), /commit was saved, but the pull request was not opened: GitHub rejected &lt;b&gt;it&lt;\/b&gt;/);
+  assert.doesNotMatch(html({ branch: 'x', commit: 'y', files_changed: 1, pull_request_url: 'javascript:alert(1)' }), /javascript:/);
+  const found = ctx.VioraPlugins.cardsHtml([{ plugin: 'github', pluginName: 'GitHub', action: 'find_repository', title: 'Find a repository', status: 'ok', data: { exact: true, total: 1, matches: [{ full_name: 'acme/site', private: false, url: 'https://github.com/acme/site' }] } }], 0, false);
+  assert.match(found, /acme\/site/); assert.match(found, /plc-repos/);
+});

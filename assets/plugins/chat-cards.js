@@ -56,6 +56,8 @@
 .plc-gh .plc-btn.d{background:transparent;border-color:#f85149;color:#ff7b72}
 .plc-gh .plc-btn .plc-ghmark{width:16px;height:16px;padding:0;margin-right:8px;vertical-align:-3px;background:none;box-shadow:none;color:currentColor;border-radius:0}
 .plc-gh .plc-btn{display:inline-flex;align-items:center}
+.plc a.plc-btn{display:inline-flex;align-items:center;text-decoration:none}.plc a.plc-btn.p{color:var(--on-accent,#fff)}.plc-gh a.plc-btn.p{color:#fff}
+.plc-pr{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 2px}.plc-pr .plc-btn{min-height:38px}
 .plc-gh .plc-safe{display:flex;align-items:center;gap:7px;padding:0 14px 12px;color:var(--plc-muted);font-size:12px}
 .plc-gh .plc-safe::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--plc-ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--plc-ok) 25%,transparent)}
 .plc-gh>summary>small,.plc-gh>header>small{border-radius:6px}
@@ -103,8 +105,21 @@
     return `<p><small>${esc(count)} ${count === 1 ? 'repository' : 'repositories'}${count > repos.length ? `, showing ${repos.length}` : ''}</small></p>${list(repos.slice(0, 6))}${rest.length ? `<details class="plc-more"><summary>Show ${rest.length} more</summary>${list(rest)}</details>` : ''}`;
   }
 
+  // A commit or a new pull request ends in one clear button to the pull request, or an honest note that none was opened.
+  const prButton = (url, text) => /^https:\/\//i.test(url || '') ? `<div class="plc-pr"><a class="plc-btn p" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${GH_MARK}${esc(text)}</a></div>` : '';
+  function commitHtml(d) {
+    const files = Number(d.files_changed) || 0;
+    const rows = `<dl class="plc-kv"><dt>Branch</dt><dd>${esc(d.branch)}</dd><dt>Commit</dt><dd>${link(d.url, d.commit)}</dd><dt>Files changed</dt><dd>${files}</dd></dl>`;
+    if (d.pull_request_url) return rows + prButton(d.pull_request_url, 'View pull request');
+    if (d.pull_request_error) return rows + `<p class="plc-warn">The commit was saved, but the pull request was not opened: ${esc(clip(d.pull_request_error, 240))}</p>`;
+    return rows + '<p><small>No pull request was opened for this commit.</small></p>';
+  }
+
   function dataHtml(data) {
     if (data === null || typeof data !== 'object') return `<p>${esc(clip(data, 300))}</p>`;
+    if (typeof data.branch === 'string' && typeof data.commit === 'string') return commitHtml(data);
+    if (Number.isInteger(data.number) && data.url && 'draft' in data && Object.keys(data).length === 4) return `<p><b>#${esc(data.number)}</b> ${esc(clip(data.title, 160))}${data.draft ? ' <small>draft</small>' : ''}</p>${prButton(data.url, 'View pull request')}`;
+    if (Array.isArray(data.matches) && data.matches.length && data.matches[0]?.full_name) return reposHtml({ repositories: data.matches, total: data.total });
     if (Array.isArray(data.repositories) && data.repositories.length) return reposHtml(data);
     let html = '', scalars = '';
     for (const [key, value] of Object.entries(data)) {
