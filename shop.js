@@ -7,9 +7,12 @@
   const fmt = n => Number(n || 0).toLocaleString('en-US');
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const POINT = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>';
-  const TABS = ['credits', 'themes', 'wallpapers', 'bubbles', 'fonts'];
+  const TABS = ['credits', 'characters', 'themes', 'wallpapers', 'bubbles', 'fonts'];
   const wanted = location.hash.slice(1);
-  const state = { view: null, tab: TABS.includes(wanted) ? wanted : 'credits', busy: false, item: null, requestId: '' };
+  const state = { view: null, tab: TABS.includes(wanted) ? wanted : 'credits', busy: false, item: null, requestId: '', draft: null };
+  /** What a character can wear, in the order the customizer shows it. The server sends the actual options. */
+  const GROUPS = [['hairStyle', 'Hair style'], ['hairColor', 'Hair colour'], ['eyeColor', 'Eyes'], ['outfit', 'Outfit'], ['accessory', 'Accessory'], ['expression', 'Expression'], ['aura', 'Aura']];
+  const SAME = (a, b) => GROUPS.every(([key]) => (a?.[key] ?? null) === (b?.[key] ?? null));
   let toastTimer = 0;
 
   function toast(message, bad = false) {
@@ -35,7 +38,11 @@
   const owned = item => (state.view.owned[item.kind] || []).includes(item.id);
   const inUse = item => state.view.equipped[item.kind] === item.id;
 
+  const lookOf = item => window.VioraAnime.lookOf(item, state.view.looks?.[item.id]);
+  const draw = (item, look) => window.VioraAnime ? window.VioraAnime.render(look || lookOf(item), state.view.options || {}, { label: item.name }) : '';
+
   function art(item, large = false) {
+    if (item.kind === 'characters') return `<div class="cz-hero-art cz-tilt${large ? ' large' : ''}">${draw(item)}</div>`;
     if (item.kind === 'credits') return `<div class="cz-amount">${fmt(item.credits)}<small>credits</small></div>`;
     if (item.kind === 'themes') {
       const v = item.vars || {};
@@ -52,8 +59,17 @@
   }
 
   function render() {
-    const { view, tab } = state;
+    const { view } = state;
     if (!view) return;
+    const hasCharacters = Array.isArray(view.catalog.characters) && view.catalog.characters.length > 0 && !!window.VioraAnime;
+    $('.cz-tabs [data-tab="characters"]').hidden = !hasCharacters;
+    if (state.tab === 'characters' && !hasCharacters) state.tab = 'credits';
+    const tab = state.tab;
+    const equippedCharacter = hasCharacters ? view.catalog.characters.find(item => item.id === view.equipped.characters) : null;
+    const heroChar = $('#cz-hero-char');
+    heroChar.hidden = !equippedCharacter;
+    heroChar.innerHTML = equippedCharacter ? `<span class="cz-hero-art">${draw(equippedCharacter)}</span><small>${esc(equippedCharacter.name)}</small>` : '';
+    heroChar.dataset.id = equippedCharacter ? equippedCharacter.id : '';
     $('#cz-points').textContent = fmt(view.points);
     $('#cz-reset').hidden = !Object.values(view.equipped).some(Boolean);
     $$('.cz-tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
@@ -68,6 +84,7 @@
         <div class="cz-card-head"><h3>${esc(item.name)}</h3><span class="cz-rarity rarity-${esc(item.rarity)}">${esc(item.rarity)}</span></div>
         <p>${esc(item.description)}</p>
         <div class="cz-card-foot"><span class="cz-price">${POINT}${fmt(item.price)}</span>${actionButton(item)}</div>
+        ${item.kind === 'characters' ? `<button class="cz-btn small ghost cz-wide" type="button" data-act="custom" data-id="${esc(item.id)}">${owned(item) ? 'Customize' : 'Try styles'}</button>` : ''}
       </div>
     </article>`).join('');
   }
@@ -94,6 +111,59 @@
     $('#cz-dialog').showModal();
   }
   const closeDialog = () => $('#cz-dialog').close();
+
+  /* ---------- character customizer ---------- */
+  function swatch(key, option) {
+    if (key === 'outfit') return `--sw:linear-gradient(135deg, ${esc(option.main)} 55%, ${esc(option.trim)} 56%)`;
+    return option.hex ? `--sw:${esc(option.hex)}` : '';
+  }
+
+  function renderCustomizer() {
+    const { item, look } = state.draft;
+    const isOwned = owned(item);
+    $('#cz-cust-stage').innerHTML = draw(item, look);
+    $('#cz-cust-opts').innerHTML = GROUPS.map(([key, title]) => {
+      const list = state.view.options?.[key] || [];
+      const swatches = list.some(option => option.hex || option.main);
+      return `<div class="cz-opt-group"><h4>${esc(title)}</h4><div class="cz-opt-row">${list.map(option => `<button type="button" class="cz-opt${swatches ? ' swatch' : ''}" style="${swatch(key, option)}" data-key="${esc(key)}" data-id="${esc(option.id)}" aria-pressed="${look[key] === option.id}" title="${esc(option.name)}" aria-label="${esc(title + ': ' + option.name)}">${swatches ? '' : esc(option.name)}</button>`).join('')}</div></div>`;
+    }).join('');
+    const save = $('#cz-cust-save'), note = $('#cz-cust-note');
+    if (isOwned) {
+      save.textContent = 'Save look';
+      save.disabled = SAME(look, lookOf(item));
+      note.className = 'cz-dialog-note';
+      note.textContent = 'Changing how a character looks is free.';
+    } else {
+      const short = state.view.points < item.price;
+      save.textContent = `Buy ${item.name} for ${fmt(item.price)}`;
+      save.disabled = false;
+      note.className = 'cz-dialog-note' + (short ? ' bad' : '');
+      note.textContent = short ? `Preview only. You need ${fmt(item.price - state.view.points)} more Viora Points to keep ${item.name}.` : `Preview only. Buy ${item.name} to keep this look.`;
+    }
+  }
+
+  function openCustomizer(item) {
+    state.draft = { item, look: { ...lookOf(item) } };
+    $('#cz-cust-name').textContent = item.name;
+    $('#cz-cust-rarity').textContent = item.rarity;
+    $('#cz-cust-rarity').className = 'cz-rarity rarity-' + item.rarity;
+    renderCustomizer();
+    $('#cz-cust').showModal();
+  }
+
+  async function saveLook() {
+    const { item, look } = state.draft || {};
+    if (!item || state.busy) return;
+    if (!owned(item)) { $('#cz-cust').close(); openDialog(item); return; }
+    state.busy = true;
+    $('#cz-cust-save').disabled = true;
+    try {
+      applyView(await api('/api/shop/customize', 'POST', { itemId: item.id, look }));
+      $('#cz-cust').close();
+      toast(`${item.name}'s look is saved.`);
+    } catch (error) { $('#cz-cust-note').className = 'cz-dialog-note bad'; $('#cz-cust-note').textContent = error.message; $('#cz-cust-save').disabled = false; }
+    finally { state.busy = false; }
+  }
 
   async function buy() {
     const item = state.item;
@@ -165,8 +235,29 @@
     if (button.dataset.act === 'retry') { load(); return; }
     const item = find(button.dataset.id);
     if (!item) return;
-    if (button.dataset.act === 'buy') openDialog(item); else equip(item, button.dataset.act === 'on');
+    if (button.dataset.act === 'custom') openCustomizer(item);
+    else if (button.dataset.act === 'buy') openDialog(item); else equip(item, button.dataset.act === 'on');
   });
+  $('#cz-hero-char').addEventListener('click', () => { const item = find($('#cz-hero-char').dataset.id); if (item) openCustomizer(item); });
+  $('#cz-cust-opts').addEventListener('click', event => {
+    const button = event.target.closest('.cz-opt');
+    if (!button || !state.draft) return;
+    state.draft.look[button.dataset.key] = button.dataset.id;
+    renderCustomizer();
+  });
+  $('#cz-cust-reset').addEventListener('click', () => { if (state.draft) { state.draft.look = { ...state.draft.item.look }; renderCustomizer(); } });
+  $('#cz-cust-save').addEventListener('click', saveLook);
+  $('#cz-cust-close').addEventListener('click', () => $('#cz-cust').close());
+  $('#cz-cust').addEventListener('click', event => { if (event.target === $('#cz-cust')) $('#cz-cust').close(); });
+  /* A gentle 3D turn that follows the pointer. */
+  document.addEventListener('pointermove', event => {
+    const stage = event.target.closest?.('.cz-tilt');
+    if (!stage) return;
+    const box = stage.getBoundingClientRect();
+    stage.style.setProperty('--ry', ((event.clientX - box.left) / box.width - 0.5) * 26 + 'deg');
+    stage.style.setProperty('--rx', (0.5 - (event.clientY - box.top) / box.height) * 14 + 'deg');
+  });
+  document.addEventListener('pointerout', event => { const stage = event.target.closest?.('.cz-tilt'); if (stage && !stage.contains(event.relatedTarget)) { stage.style.removeProperty('--ry'); stage.style.removeProperty('--rx'); } });
   $('#cz-reset').addEventListener('click', resetLook);
   $('#cz-dlg-close').addEventListener('click', closeDialog);
   $('#cz-dlg-cancel').addEventListener('click', closeDialog);
