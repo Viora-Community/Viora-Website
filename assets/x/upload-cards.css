@@ -45,3 +45,22 @@
   .attach-chips .up-card, .msg-att .up-card { width: 118px; }
   .up-art { height: 74px; }
 }
+
+/* Online video links: the Watch button on an attached video, the "let Viora watch" prompt in the message box, and the player. */
+.up-card > .page-chip-watch {
+  position: absolute; top: 6px; left: 6px; z-index: 2; min-height: 24px; margin: 0; padding: 0 9px;
+  border: 0; border-radius: 12px; background: rgba(10, 8, 18, .68); color: #fff; font: inherit; font-size: 12px; font-weight: 600; line-height: 24px; cursor: pointer;
+}
+.up-card > .page-chip-watch:hover { background: var(--accent); color: var(--on-accent); }
+.up-card > .page-chip-watch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lp-add {
+  margin-left: 4px; padding: 3px 10px; border: 1px solid var(--accent-line, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--paper); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.3; cursor: pointer;
+}
+.lp-add:hover { background: var(--accent); color: var(--on-accent); }
+.lp-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#vdlg { width: min(860px, 94vw); padding: 14px; }
+#vdlg .vd-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#vdlg .vd-head h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+#vdlg #vd-stage { aspect-ratio: 16 / 9; width: 100%; overflow: hidden; border-radius: 12px; background: #000; }
+#vdlg #vd-stage iframe, #vdlg #vd-stage video { display: block; width: 100%; height: 100%; border: 0; }
