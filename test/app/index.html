@@ -25,7 +25,7 @@
 <link rel="stylesheet" href="assets/x/viora-fx.css">
 <link rel="stylesheet" href="assets/x/sources.css">
 <link rel="stylesheet" href="assets/x/attach.css">
-<link rel="stylesheet" href="assets/x/upload-cards.css?v=20261213-1">
+<link rel="stylesheet" href="assets/x/upload-cards.css?v=20261219">
 <link rel="stylesheet" href="assets/x/netperf.css">
 <link rel="stylesheet" href="assets/x/weather.css?v=20261205-3d">
 <link rel="stylesheet" href="assets/x/credits.css?v=20261213-2">
@@ -712,6 +712,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
             <section id="attach-sheet" class="sheet sheet-up" hidden aria-label="Add to the conversation">
               <p class="sheet-divider">Attach</p>
               <button type="button" id="attach-upload" class="sheet-action"><span class="sheet-action-icon" data-ic="upload"></span><span class="sheet-copy"><span class="sheet-title">Upload a file</span><span class="sheet-sub">Images, video, PDF, Word, Excel, text</span></span></button>
+              <button type="button" id="attach-video" class="sheet-action"><span class="sheet-action-icon" data-ic="link"></span><span class="sheet-copy"><span class="sheet-title">Video link</span><span class="sheet-sub">YouTube, Vimeo or a direct .mp4 / .webm</span></span></button>
               <p class="sheet-divider">Search</p>
               <button type="button" id="attach-web" class="sheet-action"><span class="sheet-action-icon" data-ic="globe"></span><span class="sheet-copy"><span class="sheet-title">Search the web</span><span class="sheet-sub"></span></span></button>
             </section>
@@ -967,12 +968,16 @@ button:disabled{cursor:not-allowed;opacity:.55}
   </div>
 </dialog>
 <dialog id="dlg">
-  <h3>Attach a page</h3>
-  <p>Viora reads the page text and answers from it. Enter a web address, or paste HTML or text.</p>
-  <input type="url" id="d-url" placeholder="https://example.com/article" autocomplete="off">
+  <h3>Attach a page or video</h3>
+  <p>Viora reads the page text and answers from it. Enter a web address, or paste HTML or text. A YouTube, Vimeo or direct .mp4 / .webm link attaches the video.</p>
+  <input type="url" id="d-url" placeholder="https://example.com/article or a video link" autocomplete="off">
   <textarea id="d-txt" placeholder="…or paste the page's HTML or text here"></textarea>
   <div id="derr" role="alert"></div>
   <div class="dl"><label class="btn">Upload .html / .txt<input type="file" id="d-file" accept=".html,.htm,.txt,.md,.csv,.json,.xml,.yml,.yaml,.js,.ts,.py,.css,.java,.c,.cpp,.sql,.sh,.log" hidden></label><span style="flex:1"></span><button class="btn" id="d-x" type="button">Cancel</button><button class="btn p" id="d-ok" type="button">Read page</button></div>
+</dialog>
+<dialog id="vdlg" aria-labelledby="vd-title">
+  <div class="vd-head"><h3 id="vd-title">Video</h3><button class="btn" id="vd-x" type="button">Close</button></div>
+  <div id="vd-stage"></div>
 </dialog>
 <dialog id="locdlg" aria-labelledby="loc-h">
   <h3 id="loc-h">Use your location?</h3>
@@ -1004,6 +1009,7 @@ import { retrieveMemory, retrieveNotes, wrapUntrusted, extractPersonalMemories, 
 import { LIMITS, fmtSize, fmtTime, sniff, IMG_OK, VID_OK, videoSampleTimes, validateVisualPayload } from './assets/x/media.js';
 import * as NP from './assets/x/netperf.js';
 import { card as uploadCard } from './assets/x/upload-cards.js?v=20261213-1';
+import { parseVideoUrl, findVideoLink, embedUrl, canonicalUrl, fetchVideoMeta, fetchTranscript, fetchDirectVideo, directFileName, buildVideoText, PROVIDER_NAMES } from './assets/x/video-link.js?v=20261219';
 import * as LOC from './assets/x/location.js';
 import * as Weather from './assets/x/weather.js';
 import * as T from './assets/x/think.js';
@@ -1442,10 +1448,10 @@ function render() {
   if (busy && has) T.startTicker(() => { const m = chat()?.messages.at(-1); if (m && m.trace && busy) { const i = chat().messages.length - 1; thinkSync(i, m, true); } });
   else T.stopTicker();
   if (has) { const fresh = c.messages.filter(m => !painted.has(m)); if (fresh.length) requestAnimationFrame(() => requestAnimationFrame(() => fresh.forEach(m => painted.add(m)))); }
-  const chip = f => uploadCard({ name: f.name, kind: f.kind, thumb: IM[f.id] && IM[f.id][0],
-    icon: f.kind === 'web' && Src.parseUrl(f.source) ? Src.iconHtml({ url: f.source }, 32) : '',
-    meta: f.kind === 'video' ? (f.dur ? fmtTime(f.dur) : '') : f.kind === 'web' ? Src.hostOf(f.source) : f.size ? fmtSize(f.size) : '',
-    remove: `<button type="button" class="page-chip-remove" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button>` });
+  const chip = f => uploadCard({ name: f.name, kind: f.vl ? 'video' : f.kind, thumb: IM[f.id] && IM[f.id][0],
+    icon: f.kind === 'web' && !f.vl && Src.parseUrl(f.source) ? Src.iconHtml({ url: f.source }, 32) : '',
+    meta: f.kind === 'video' ? (f.dur ? fmtTime(f.dur) : '') : f.vl ? PROVIDER_NAMES[f.vl.provider] : f.kind === 'web' ? Src.hostOf(f.source) : f.size ? fmtSize(f.size) : '',
+    remove: (f.vl ? `<button type="button" class="page-chip-watch" data-vw="${f.id}" aria-label="Watch ${esc(f.name)}">Watch</button>` : '') + `<button type="button" class="page-chip-remove" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button>` });
   const pend = p => uploadCard({ name: p.name, kind: p.kind, thumb: p.err ? '' : p.thumb, state: p.err ? 'failed' : 'busy',
     meta: p.err ? 'Not analysed' : (p.msg || 'Reading…'), note: p.err || '',
     remove: `<button type="button" class="page-chip-remove" data-pd="${p.id}" aria-label="${p.err ? 'Dismiss' : 'Cancel'} ${esc(p.name)}">×</button>` });
@@ -2111,10 +2117,10 @@ async function generateConversationTitle(c) {
 }
 function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; $('#send').disabled = !busy && !t.value.trim(); updateLinkPreview(t.value); }
 function updateLinkPreview(text) {
-  const preview = $('#link-preview'), url = Src.firstLink(text);
+  const preview = $('#link-preview'), url = Src.firstLink(text), vid = findVideoLink(text);
   if (!url) { preview.hidden = true; preview.replaceChildren(); return; }
-  preview.innerHTML = `${Src.iconHtml({ url }, 16)}<span>${esc(Src.hostOf(url))}</span>`;
-  preview.setAttribute('aria-label', 'Website detected: ' + Src.hostOf(url));
+  preview.innerHTML = `${Src.iconHtml({ url }, 16)}<span>${esc(Src.hostOf(url))}</span>` + (vid ? '<button type="button" class="lp-add" data-vl-add>Let Viora watch this video</button>' : '');
+  preview.setAttribute('aria-label', (vid ? 'Video detected: ' : 'Website detected: ') + Src.hostOf(url));
   preview.hidden = false;
 }
 const newChat = () => { if (editingTurn) clearEditingTurn(true); cur = null; hide(); render(); $('#input').focus(); closeSb(); };
@@ -2156,7 +2162,7 @@ async function addAtt(a) {
   if (!saved) toast('"' + a.name + '" is ready for this session but could not be saved for reload. Reattach it if you refresh the page.');
   let c = existing; if (!c) { c = { id: String(Date.now()), title: a.name.slice(0, 44), assistant: asst, messages: [], page: null, pid: curP }; chats.unshift(c); cur = c.id; }
   const p = c.page || (c.page = { files: [] });
-  p.files.push({ id, name: a.name, kind: a.kind, source: a.source, n: text.length, ni: imgs.length, size: a.size, dur: a.dur, nativeVideo: !!a.video, nativeAudio: !!a.audio }); rebuild(c); save(); render();
+  p.files.push({ id, name: a.name, kind: a.kind, source: a.source, n: text.length, ni: imgs.length, size: a.size, dur: a.dur, nativeVideo: !!a.video, nativeAudio: !!a.audio, ...(a.vl ? { vl: a.vl } : {}) }); rebuild(c); save(); render();
 }
 function rebuild(c) { const p = c.page; if (!p || !p.files.length) { c.page = null; return; } p.title = p.files.length === 1 ? p.files[0].name : p.files.length + ' attachments'; p.source = p.files.length === 1 ? p.files[0].source : 'attachments'; p.text = ''; }
 /* long files: send the opening plus the passages that best match the question */
@@ -2360,7 +2366,38 @@ async function addFiles(fl) {
   }
 }
 $('#att').onclick = () => { $('#derr').textContent = ''; dlg.showModal(); };
+$('#attach-video').onclick = () => { hide(); $('#derr').textContent = ''; dlg.showModal(); $('#d-url').focus(); };
 $('#d-x').onclick = () => dlg.close();
+/* online videos: YouTube / Vimeo (player + what Viora can honestly know) and direct .mp4 / .webm links (frames, like an upload) */
+const vdlg = $('#vdlg');
+function openVideo(vl, title) {
+  const stage = $('#vd-stage'), src = embedUrl(vl);
+  stage.replaceChildren();
+  if (src) { const f = document.createElement('iframe'); f.src = src; f.title = title || 'Video'; f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.setAttribute('loading', 'lazy'); stage.append(f); }
+  else if (vl.provider === 'direct') { const v = document.createElement('video'); v.controls = true; v.preload = 'metadata'; v.src = vl.url; stage.append(v); }
+  else return;
+  $('#vd-title').textContent = title || 'Video';
+  vdlg.showModal();
+}
+vdlg.addEventListener('close', () => $('#vd-stage').replaceChildren());
+$('#vd-x').onclick = () => vdlg.close();
+async function attachVideo(v, btn) {
+  if ((chat()?.page?.files.length || 0) + pending.filter(x => !x.err).length >= LIMITS.maxFiles) throw new Error('You can attach up to ' + LIMITS.maxFiles + ' items per chat.');
+  const say = t => { if (btn) btn.textContent = t; else toast(t); };
+  if (v.provider === 'direct') {
+    say('Downloading video…');
+    const blob = await fetchDirectVideo(v.url, { limit: LIMITS.video, onProgress: p => say('Downloading ' + Math.round(p * 100) + '%') });
+    say('Reading video…');
+    await addFiles([new File([blob], directFileName(v.url), { type: blob.type || 'video/mp4' })]);
+    return;
+  }
+  say('Looking up video…');
+  const [meta, extra] = await Promise.all([fetchVideoMeta(v), fetchTranscript(v, { api: API, token: S.token })]);
+  const title = extra?.title || meta?.title || '';
+  const text = buildVideoText(v, meta, extra || {});
+  await addAtt({ name: (title || PROVIDER_NAMES[v.provider] + ' video').slice(0, 80), text, source: canonicalUrl(v), kind: 'web', vl: { provider: v.provider, id: v.id, hash: v.hash, start: v.start } });
+  if (!extra?.transcript) toast('Attached the video link. Viora can read its title but not its contents yet.');
+}
 let fname = '';
 $('#d-file').onchange = async e => { const f = e.target.files[0]; if (f) { fname = f.name; $('#d-txt').value = (await f.text()).slice(0, 1.5e6); } e.target.value = ''; };
 $('#d-ok').onclick = async () => {
@@ -2368,7 +2405,9 @@ $('#d-ok').onclick = async () => {
   err.textContent = ''; if (!url && !txt) { err.textContent = 'Enter a web address or paste some text.'; return; }
   ok.disabled = true; ok.textContent = 'Reading…';
   try {
-    if (txt) { const p = /<\w+[^>]*>/.test(txt) && /\.html?$|^$/.test(fname) ? plain(txt) : { title: fname || 'Pasted text', text: txt.slice(0, 24000) }; fname = ''; if (!p.text) throw new Error('That page has no readable text.'); await setPage(p, 'pasted'); }
+    const vid = !txt && parseVideoUrl(url);
+    if (vid) { await attachVideo(vid, ok); $('#d-url').value = ''; dlg.close(); }
+    else if (txt) { const p = /<\w+[^>]*>/.test(txt) && /\.html?$|^$/.test(fname) ? plain(txt) : { title: fname || 'Pasted text', text: txt.slice(0, 24000) }; fname = ''; if (!p.text) throw new Error('That page has no readable text.'); await setPage(p, 'pasted'); }
     else { const r = await fetch(API + '/api/read', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.token }, body: JSON.stringify({ url }) });
       const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Could not read that page.'); if (!d.text) throw new Error('That page has no readable text.'); await setPage(d, url); }
     $('#d-url').value = ''; $('#d-txt').value = ''; dlg.close();
@@ -2388,6 +2427,8 @@ addEventListener('dragover', e => { if (hasF(e)) e.preventDefault(); });
 addEventListener('drop', e => { if (hasF(e)) { e.preventDefault(); dn = 0; $('#dropov').hidden = true; addFiles(e.dataTransfer.files); } });
 $('#input').addEventListener('paste', e => { const fs = e.clipboardData?.files; if (fs && fs.length) { e.preventDefault(); addFiles(fs); } });
 document.addEventListener('click', e => {
+  const vw = e.target.closest('[data-vw]'); if (vw) { const f = chat()?.page?.files.find(x => x.id === vw.dataset.vw); if (f?.vl) openVideo(f.vl, f.name); return; }
+  const vadd = e.target.closest('[data-vl-add]'); if (vadd) { const v = findVideoLink($('#input').value); if (v) attachVideo(v).catch(err => toast(err.message || 'Could not attach that video.')); return; }
   const pd = e.target.closest('[data-pd]'); if (pd) { const p = pending.find(x => x.id === pd.dataset.pd); if (p) { p.cancel = true; const i = pending.indexOf(p); if (p.err) pending.splice(i, 1); render(); } return; }
   const b = e.target.closest('[data-rm]'), c = chat();
   if (b && c && c.page) { c.page.files = c.page.files.filter(f => f.id !== b.dataset.rm); delete FT[b.dataset.rm]; delete IM[b.dataset.rm]; delete VI[b.dataset.rm]; delete AU[b.dataset.rm]; rebuild(c); save(); render(); return; }

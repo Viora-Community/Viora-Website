@@ -42,6 +42,7 @@ Shared modules live in `assets/x/`. The ones that matter for chat:
 | `assets/x/memory.js` | Memory extraction (`extractPersonalMemories`, `extractExplicitMemories`), retrieval (`retrieveMemory`, `retrieveNotes`), `wrapUntrusted`. |
 | `assets/x/suggest.js` | Follow-up chips and the “looks cut off” test. Local rules only, no model call. |
 | `assets/x/media.js` | Attachment limits and validation (`LIMITS`: image 25 MB, video 300 MB, audio 4 MB, document 40 MB, 8 files, 12 images). |
+| `assets/x/video-link.js` | Online video links: recognises YouTube, Vimeo and direct `.mp4`/`.webm` URLs, builds the safe embed address, reads title/channel (oEmbed), asks the optional `POST /api/video` for a transcript, downloads direct files for frame analysis, and writes the honest text Viora receives. |
 | `assets/x/think.js`, `think-mode.js` | Client side of Think Mode and its UI. |
 | `assets/x/humanize-*.js` | Humanizer prompts, chunking, post-cleanup, “what changed” panel, writing analysis. |
 | `assets/x/markdown.js`, `md.js`, `sources.js` | Safe Markdown rendering; source cards, favicons and `[n]` citations. |
