@@ -40,3 +40,18 @@ test('GitHub cards: a commit ends in a pull request button or an honest note, an
   const found = ctx.VioraPlugins.cardsHtml([{ plugin: 'github', pluginName: 'GitHub', action: 'find_repository', title: 'Find a repository', status: 'ok', data: { exact: true, total: 1, matches: [{ full_name: 'acme/site', private: false, url: 'https://github.com/acme/site' }] } }], 0, false);
   assert.match(found, /acme\/site/); assert.match(found, /plc-repos/);
 });
+
+test('live progress lines show between the cards as plain escaped text and never merge with a card', () => {
+  const store = new Map();
+  const ctx = { window: {}, document: { getElementById: () => ({}), createElement: () => ({ style: {}, append() {} }), head: { append() {} }, addEventListener() {}, currentScript: null }, localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }, fetch: async () => ({}), location: {}, console };
+  ctx.window = ctx; vm.createContext(ctx);
+  new vm.Script(read('chat-cards.js'), { filename: 'chat-cards.js' }).runInContext(ctx);
+  const calls = [];
+  ctx.VioraPlugins.add(calls, { status: 'note', text: 'Reading the <b>workflow</b> files.' });
+  ctx.VioraPlugins.add(calls, { plugin: 'github', pluginName: 'GitHub', action: 'get_repository', title: 'View repository information', status: 'ok', data: { full_name: 'a/b' } });
+  ctx.VioraPlugins.add(calls, { status: 'note', text: '' });
+  assert.equal(calls.length, 2);
+  const html = ctx.VioraPlugins.cardsHtml(calls, 0, false);
+  assert.match(html, /<p class="plc-note">Reading the &lt;b&gt;workflow&lt;\/b&gt; files\.<\/p>/);
+  assert.ok(html.indexOf('plc-note') < html.indexOf('View repository information'), 'the line comes before its card');
+});
