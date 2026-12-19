@@ -134,14 +134,14 @@
     },
     {
       id: 'motion', assistant: '', href: '/labs/motion', name: 'Viora Motion',
-      short: 'Bring a still image to life: describe the motion and generate a short AI video.',
-      caps: ['Image to video', 'Flash prompt help', 'Download MP4'],
-      long: 'Viora Motion turns a PNG, JPG or WEBP image into a short video with an AI video model (NVIDIA Cosmos3 Nano, with a backup service when it is unavailable). Describe how the scene should move, let Viora Flash sharpen your prompt, then preview and download the result.',
-      does: 'Upload an image, describe the movement you want, and Viora Motion sends both to an AI video model. You watch real progress, preview the finished clip and download it as an MP4.',
-      list: ['Animate a PNG, JPG or WEBP image', 'Choose 2, 4 or 6 seconds at 480p or 720p', 'Improve or expand your prompt with Viora Flash', 'Get animation ideas and tips for better results', 'Preview in the browser and download the MP4'],
-      tasks: ['Slow push-in on a mountain lake with drifting mist', 'Make a portrait’s hair and scarf move in a light breeze', 'Turn a product photo into a gentle rotating hero shot', 'Let clouds roll over a city skyline at dusk'],
-      when: ['You have a still image that should feel alive', 'You want a short looping clip for a post, slide or story', 'You want Flash to write the motion prompt for you'],
-      note: 'Short clips with one clear motion work best. Generation takes a few minutes, daily limits apply, the exact clip length can vary by video service, and clips made with NVIDIA carry an invisible NVIDIA watermark.'
+      short: 'Describe a picture and generate it as an AI image.',
+      caps: ['Text to image', 'Flash prompt help', 'Download JPG'],
+      long: 'Viora Motion turns a text description into an image with NVIDIA’s FLUX.1 Schnell model. Describe the picture, let Viora Flash sharpen your prompt, then preview and download the result.',
+      does: 'Write what you want to see, pick a shape, and Viora Motion sends the prompt to an AI image model. You get the picture in a few seconds and can download it as a JPG.',
+      list: ['Generate an image from a text description', 'Choose square, landscape, portrait or photo shapes', 'Improve or expand your prompt with Viora Flash', 'Get image ideas and tips for better results', 'Preview in the browser and download the JPG'],
+      tasks: ['A red fox in fresh snow at dawn, soft golden light', 'A cozy reading nook with rain on the window, watercolor style', 'A product photo of a ceramic mug on a marble table', 'A futuristic city skyline at dusk, cinematic lighting'],
+      when: ['You need an illustration or concept picture quickly', 'You want a cover, poster or background image idea', 'You want Flash to write the image prompt for you'],
+      note: 'Name the subject, setting, light and style for the best results. Daily limits apply, and images are screened for safety.'
     }
   ];
 

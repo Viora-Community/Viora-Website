@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#f6f8fe">
 <meta name="robots" content="noindex">
 <title>Viora Motion · Viora Labs</title>
-<meta name="description" content="Turn a still image into a short AI video with Viora Motion.">
+<meta name="description" content="Turn a text description into an AI image with Viora Motion.">
 <link rel="icon" type="image/png" href="/assets/favicon-32.png">
 <script src="/assets/x/prefs.js"></script>
 <link rel="stylesheet" href="/assets/x/accent.css">
@@ -40,7 +40,7 @@
   <section class="hero mo-hero">
     <div class="hero-text">
       <span class="bk-badge" aria-hidden="true"><svg viewBox="0 0 32 32"><use href="#mo-icon"/></svg></span>
-      <div><h1>Viora Motion</h1><p class="muted">Bring a still image to life. Upload a picture, describe how it should move, and get a short video made by an AI video model.</p></div>
+      <div><h1>Viora Motion</h1><p class="muted">Describe the picture you have in mind and get an AI-generated image in seconds, made by NVIDIA’s FLUX.1 Schnell model.</p></div>
     </div>
     <p class="mo-usage" id="mo-usage" role="status" aria-live="polite" hidden></p>
   </section>
@@ -62,29 +62,8 @@
   <div class="mo-studio" id="mo-studio" hidden>
     <form class="mo-card mo-input" id="mo-form" novalidate>
       <div class="mo-step">
-        <div class="mo-step-head"><span class="mo-num">1</span><h2 id="mo-h-image">Choose an image</h2></div>
-        <div class="mo-drop" id="mo-drop" tabindex="0" role="button" aria-labelledby="mo-h-image mo-drop-hint" aria-describedby="mo-drop-hint">
-          <input id="mo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-          <div class="mo-drop-empty" id="mo-drop-empty">
-            <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><rect x="6" y="9" width="36" height="30" rx="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17" cy="20" r="3.4" fill="currentColor" opacity=".8"/><path d="M8 34l10-9 7 6 6-5 9 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <strong>Drop an image here, or tap to browse</strong>
-            <span id="mo-drop-hint">PNG, JPG or WEBP · up to <b id="mo-maxmb">4</b> MB</span>
-          </div>
-          <div class="mo-preview" id="mo-preview" hidden>
-            <img id="mo-img" alt="Preview of your uploaded image">
-            <div class="mo-preview-meta"><span id="mo-img-name"></span><span id="mo-img-info"></span></div>
-          </div>
-        </div>
-        <div class="mo-row" id="mo-img-actions" hidden>
-          <button class="mo-btn mo-small" id="mo-replace" type="button">Replace image</button>
-          <button class="mo-btn mo-small" id="mo-remove" type="button">Remove</button>
-        </div>
-        <p class="mo-note" id="mo-img-note" hidden></p>
-      </div>
-
-      <div class="mo-step">
-        <div class="mo-step-head"><span class="mo-num">2</span><h2><label for="mo-prompt">Describe the motion</label></h2></div>
-        <textarea id="mo-prompt" rows="4" maxlength="1000" placeholder="e.g. The camera slowly pushes in while soft clouds drift across the sky and the grass sways in the wind." aria-describedby="mo-count mo-flash-note"></textarea>
+        <div class="mo-step-head"><span class="mo-num">1</span><h2><label for="mo-prompt">Describe the picture</label></h2></div>
+        <textarea id="mo-prompt" rows="4" maxlength="1000" placeholder="e.g. A red fox standing in fresh snow at dawn, soft golden light, misty pine forest behind it, photographic." aria-describedby="mo-count mo-flash-note"></textarea>
         <div class="mo-prompt-foot"><span class="mo-count" id="mo-count">0 / 1000</span></div>
         <div class="mo-flash" role="group" aria-label="Viora Flash prompt helper">
           <span class="mo-flash-label"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="currentColor"/></svg> Viora Flash</span>
@@ -93,28 +72,18 @@
           <button class="mo-chip" type="button" data-flash="ideas">Give me ideas</button>
           <button class="mo-chip" type="button" data-flash="tips">Tips for better results</button>
         </div>
-        <p class="mo-note" id="mo-flash-note">Flash looks at a small preview of your image to tailor its suggestions. A separate AI video model makes the video itself.</p>
+        <p class="mo-note" id="mo-flash-note">Viora Flash helps with the wording. A separate AI image model makes the picture itself.</p>
         <div class="mo-flash-out" id="mo-flash-out" role="status" aria-live="polite" hidden></div>
       </div>
 
       <div class="mo-step">
-        <div class="mo-step-head"><span class="mo-num">3</span><h2 id="mo-h-opts">Settings</h2></div>
+        <div class="mo-step-head"><span class="mo-num">2</span><h2 id="mo-h-opts">Settings</h2></div>
         <div class="mo-opts" role="group" aria-labelledby="mo-h-opts">
-          <div class="mo-seg" role="radiogroup" aria-labelledby="mo-lg-length"><span class="mo-lg" id="mo-lg-length">Length</span><div class="mo-segrow">
-            <label><input type="radio" name="seconds" value="2"><span>2 s</span></label>
-            <label><input type="radio" name="seconds" value="4" checked><span>4 s</span></label>
-            <label><input type="radio" name="seconds" value="6"><span>6 s</span></label>
-          </div></div>
-          <div class="mo-seg" role="radiogroup" aria-labelledby="mo-lg-quality"><span class="mo-lg" id="mo-lg-quality">Quality</span><div class="mo-segrow">
-            <label><input type="radio" name="quality" value="480" checked><span>480p · faster</span></label>
-            <label><input type="radio" name="quality" value="720"><span>720p · slower</span></label>
-          </div></div>
           <label class="mo-select"><span>Shape</span>
             <select id="mo-aspect" name="aspect">
-              <option value="auto" selected>Match my image</option>
+              <option value="1_1" selected>Square 1:1</option>
               <option value="16_9">Landscape 16:9</option>
               <option value="9_16">Portrait 9:16</option>
-              <option value="1_1">Square 1:1</option>
               <option value="4_3">Photo 4:3</option>
               <option value="3_4">Photo 3:4</option>
             </select>
@@ -124,50 +93,39 @@
 
       <div class="mo-alert" id="mo-error" role="alert" hidden></div>
       <div class="mo-actions">
-        <button class="mo-btn mo-primary mo-big" id="mo-go" type="submit"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span id="mo-go-label">Generate video</span></button>
+        <button class="mo-btn mo-primary mo-big" id="mo-go" type="submit"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/></svg><span id="mo-go-label">Generate image</span></button>
         <button class="mo-btn" id="mo-clear" type="button">Clear</button>
       </div>
       <p class="mo-note" id="mo-cost" hidden></p>
     </form>
 
     <section class="mo-card mo-output" aria-labelledby="mo-h-out">
-      <h2 class="mo-out-title" id="mo-h-out">Your video</h2>
+      <h2 class="mo-out-title" id="mo-h-out">Your image</h2>
 
       <div class="mo-empty" id="mo-empty">
         <svg viewBox="0 0 160 100" width="160" height="100" aria-hidden="true"><use href="#mo-art"/></svg>
-        <p>Your video will appear here. Short clips with one clear motion work best.</p>
+        <p>Your image will appear here. Name the subject, the setting, the light and the style for the best results.</p>
       </div>
 
       <div class="mo-progress" id="mo-progress" hidden>
-        <div class="mo-film" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="mo-bar" aria-hidden="true"><span></span></div>
-        <ol class="mo-stages" id="mo-stages">
-          <li data-stage="sent"><span></span>Image and prompt sent</li>
-          <li data-stage="generating"><span></span><em id="mo-gen-text">Your video is being generated</em></li>
-          <li data-stage="finalizing"><span></span>Preparing your download</li>
-        </ol>
-        <p class="mo-time"><span id="mo-elapsed" aria-hidden="true">0:00</span> elapsed · usually a few minutes</p>
-        <p class="mo-note" id="mo-wait-note">The video service doesn’t report a percentage, so this bar only shows that work is in progress. You can keep this tab open; if you refresh, Viora picks the job back up.</p>
+        <p class="mo-time"><em id="mo-gen-text">Making your image</em> · <span id="mo-elapsed" aria-hidden="true">0:00</span> elapsed · usually a few seconds</p>
         <button class="mo-btn" id="mo-cancel" type="button">Cancel</button>
       </div>
 
       <div class="mo-result" id="mo-result" hidden>
-        <video id="mo-video" controls playsinline loop preload="metadata" aria-label="Your generated video"></video>
-        <p class="mo-alert mo-soft" id="mo-playhint" hidden>This browser couldn’t play the video preview (some video services use the VP9 codec). The download is fine: open it with VLC, Chrome or a recent Windows/Android player.</p>
+        <img id="mo-img-out" class="mo-picture" alt="Your generated image" style="max-width:100%;height:auto;border-radius:14px">
         <div class="mo-actions">
-          <a class="mo-btn mo-primary" id="mo-download" download="viora-motion.mp4" href="#"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download MP4</a>
+          <a class="mo-btn mo-primary" id="mo-download" download="viora-image.jpg" href="#"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download JPG</a>
           <button class="mo-btn" id="mo-again" type="button">Make another</button>
         </div>
         <p class="mo-note" id="mo-meta"></p>
-        <p class="mo-note" id="mo-fb" hidden></p>
-        <p class="mo-note" id="mo-wm" hidden></p>
-        <p class="mo-note">Viora keeps your video on its server for 30 minutes so you can download it, then deletes it.</p>
       </div>
     </section>
   </div>
 </main>
 
-<footer class="mo-footer"><span>© Viora Labs</span><span>Image-to-video by NVIDIA Cosmos3 Nano, or a backup video service when it is unavailable; the result says which one made your video. Your image and prompt are sent to the provider that makes your video and screened for safety.</span></footer>
+<footer class="mo-footer"><span>© Viora Labs</span><span>Images by NVIDIA FLUX.1 Schnell. Your prompt is sent to NVIDIA to make the picture and is screened for safety.</span></footer>
     </div>
   </div>
 </div>
@@ -180,6 +138,6 @@
   </defs>
 </svg>
 <script src="/assets/x/page-chrome.js"></script>
-<script src="/assets/labs/motion.js?v=20261206" defer></script>
+<script src="/assets/labs/motion.js?v=20261219" defer></script>
 </body>
 </html>
