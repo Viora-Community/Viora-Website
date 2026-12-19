@@ -133,11 +133,11 @@
       note: 'Double-check results you depend on. ' + SHARED_NOTE
     },
     {
-      id: 'motion', assistant: '', href: '/labs/motion', name: 'Viora Motion',
+      id: 'motion', assistant: '', href: '/labs/motion', name: 'Viora Image',
       short: 'Describe a picture and generate it as an AI image.',
       caps: ['Text to image', 'Flash prompt help', 'Download JPG'],
-      long: 'Viora Motion turns a text description into an image with NVIDIA’s FLUX.1 Schnell model. Describe the picture, let Viora Flash sharpen your prompt, then preview and download the result.',
-      does: 'Write what you want to see, pick a shape, and Viora Motion sends the prompt to an AI image model. You get the picture in a few seconds and can download it as a JPG.',
+      long: 'Viora Image turns a text description into an image with NVIDIA’s FLUX.1 Schnell model. Describe the picture, let Viora Flash sharpen your prompt, then preview and download the result.',
+      does: 'Write what you want to see, pick a shape, and Viora Image sends the prompt to an AI image model. You get the picture in a few seconds and can download it as a JPG.',
       list: ['Generate an image from a text description', 'Choose square, landscape, portrait or photo shapes', 'Improve or expand your prompt with Viora Flash', 'Get image ideas and tips for better results', 'Preview in the browser and download the JPG'],
       tasks: ['A red fox in fresh snow at dawn, soft golden light', 'A cozy reading nook with rain on the window, watercolor style', 'A product photo of a ceramic mug on a marble table', 'A futuristic city skyline at dusk, cinematic lighting'],
       when: ['You need an illustration or concept picture quickly', 'You want a cover, poster or background image idea', 'You want Flash to write the image prompt for you'],

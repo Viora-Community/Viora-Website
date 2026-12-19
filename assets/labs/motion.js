@@ -1,4 +1,4 @@
-/* Viora Motion page logic (image generation). No build step, no dependencies. The NVIDIA key stays on the Viora server; this file only talks to
+/* Viora Image page logic (image generation). No build step, no dependencies. The NVIDIA key stays on the Viora server; this file only talks to
    Viora's API with the visitor's own session token. */
 (() => {
 'use strict';
@@ -125,7 +125,7 @@ window.addEventListener('pagehide', () => { if (blobUrl) URL.revokeObjectURL(blo
 /* ---------- start ---------- */
 (async function boot() {
   const s = session();
-  if (!s) return gate('Sign in to use Viora Motion', 'Image generation uses your Viora account so usage limits stay fair for everyone.');
+  if (!s) return gate('Sign in to use Viora Image', 'Image generation uses your Viora account so usage limits stay fair for everyone.');
   state.token = s.token;
   if (s.email) { el.who.textContent = s.email; show(el.who, true); }
   el.loading.classList.add('mo-pulse');
@@ -133,7 +133,7 @@ window.addEventListener('pagehide', () => { if (blobUrl) URL.revokeObjectURL(blo
   try { st = await api('/api/motion/status', { timeout: 70000 }); }
   catch (e) { el.loading.classList.remove('mo-pulse'); if (e.auth) { try { localStorage.removeItem('viora_session'); } catch { /* ignore */ } return gate('Please sign in again', e.message); } el.loading.textContent = e.message; return; }
   show(el.loading, false);
-  if (!st.available) { el['off-text'].textContent = st.reason === 'disabled' ? 'Viora Motion has been switched off for now. Please check back soon.' : 'Viora Motion is still being set up. Please check back soon.'; return show(el.off, true); }
+  if (!st.available) { el['off-text'].textContent = st.reason === 'disabled' ? 'Viora Image has been switched off for now. Please check back soon.' : 'Viora Image is still being set up. Please check back soon.'; return show(el.off, true); }
   paintStatus(st); show(el.studio, true); syncCount();
 })();
 })();
