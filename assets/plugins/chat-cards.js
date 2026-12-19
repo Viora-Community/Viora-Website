@@ -57,6 +57,7 @@
 .plc-gh .plc-btn .plc-ghmark{width:16px;height:16px;padding:0;margin-right:8px;vertical-align:-3px;background:none;box-shadow:none;color:currentColor;border-radius:0}
 .plc-gh .plc-btn{display:inline-flex;align-items:center}
 .plc a.plc-btn{display:inline-flex;align-items:center;text-decoration:none}.plc a.plc-btn.p{color:var(--on-accent,#fff)}.plc-gh a.plc-btn.p{color:#fff}
+.plc-note{display:flex;gap:9px;align-items:baseline;margin:6px 2px;color:var(--muted,#a49bb8);font-size:13.5px;line-height:1.45;overflow-wrap:anywhere}.plc-note::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent,#7a58ff);transform:translateY(-1px)}
 .plc-pr{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 2px}.plc-pr .plc-btn{min-height:38px}
 .plc-gh .plc-safe{display:flex;align-items:center;gap:7px;padding:0 14px 12px;color:var(--plc-muted);font-size:12px}
 .plc-gh .plc-safe::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--plc-ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--plc-ok) 25%,transparent)}
@@ -160,6 +161,7 @@
   }
 
   function cardHtml(c, i, live) {
+    if (c.status === 'note') return `<p class="plc-note">${esc(clip(c.text, 200))}</p>`; // a live progress line from Viora, between the cards
     if (c.plugin === 'sherlock' && (c.status === 'ok' && !c.dataOmitted || c.status === 'error' && c.progress || c.status === 'running')) return sherlockHtml(c, live);
     const gh = isGh(c), K = gh ? 'plc plc-gh' : 'plc';
     const head = gh ? `<span class="plc-ttl">${GH_MARK}<span>${esc(c.pluginName || 'GitHub')} · ${esc(c.title || c.action)}</span></span>` : `${esc(c.pluginName || c.plugin)} · ${esc(c.title || c.action)}`;
@@ -179,6 +181,7 @@
   window.VioraPlugins = {
     /** Adds a call to a message. Progress and the result of one search update the same card. */
     add(calls, call) {
+      if (call.status === 'note') { if (call.text) calls.push({ status: 'note', text: String(call.text).slice(0, 200) }); return; }
       this.stamp(call);
       let at = -1;
       calls.forEach((p, n) => {
