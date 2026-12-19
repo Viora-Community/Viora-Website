@@ -136,12 +136,12 @@
       id: 'motion', assistant: '', href: '/labs/motion', name: 'Viora Motion',
       short: 'Bring a still image to life: describe the motion and generate a short AI video.',
       caps: ['Image to video', 'Flash prompt help', 'Download MP4'],
-      long: 'Viora Motion turns a PNG, JPG or WEBP image into a short video with NVIDIA’s Cosmos3 Nano model. Describe how the scene should move, let Viora Flash sharpen your prompt, then preview and download the result.',
+      long: 'Viora Motion turns a PNG, JPG or WEBP image into a short video with an AI video model (NVIDIA Cosmos3 Nano, with a backup service when it is unavailable). Describe how the scene should move, let Viora Flash sharpen your prompt, then preview and download the result.',
       does: 'Upload an image, describe the movement you want, and Viora Motion sends both to an AI video model. You watch real progress, preview the finished clip and download it as an MP4.',
       list: ['Animate a PNG, JPG or WEBP image', 'Choose 2, 4 or 6 seconds at 480p or 720p', 'Improve or expand your prompt with Viora Flash', 'Get animation ideas and tips for better results', 'Preview in the browser and download the MP4'],
       tasks: ['Slow push-in on a mountain lake with drifting mist', 'Make a portrait’s hair and scarf move in a light breeze', 'Turn a product photo into a gentle rotating hero shot', 'Let clouds roll over a city skyline at dusk'],
       when: ['You have a still image that should feel alive', 'You want a short looping clip for a post, slide or story', 'You want Flash to write the motion prompt for you'],
-      note: 'Short clips with one clear motion work best. Generation takes a few minutes, daily limits apply, and clips made with NVIDIA carry an invisible NVIDIA watermark.'
+      note: 'Short clips with one clear motion work best. Generation takes a few minutes, daily limits apply, the exact clip length can vary by video service, and clips made with NVIDIA carry an invisible NVIDIA watermark.'
     }
   ];
 
