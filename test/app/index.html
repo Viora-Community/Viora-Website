@@ -145,6 +145,9 @@ body.sb:after{content:"";position:fixed;inset:0;background:#11142666;z-index:100
 .suggestions{display:flex!important;flex-direction:column!important;align-items:center!important;gap:10px!important;padding:0 0 8px!important}
 .suggestion{max-width:min(100%,520px);padding:11px 18px!important;border:0!important;border-radius:999px!important;background:var(--ink-2)!important;box-shadow:var(--shadow)!important;color:var(--paper)!important;font-size:14px!important;line-height:1.35!important;text-align:left;transition:box-shadow 160ms ease,transform 160ms ease!important}
 .suggestion:hover{box-shadow:var(--shadow-lg)!important;transform:translateY(-1px)}
+.suggestion-tag{flex:none;margin-left:auto;padding:2px 8px;border-radius:999px;font:600 10.5px/1.4 var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.suggestion.is-trending .suggestion-icon{color:var(--accent)}
+
 .msg{margin-bottom:18px}
 .msg.user{margin-left:auto;max-width:88%;padding:10px 13px;border-radius:18px 18px 4px 18px;background:color-mix(in srgb,var(--accent) 14%,var(--ink-2));box-shadow:var(--shadow);width:fit-content;display:flex;flex-direction:column;gap:8px}
 .composer{position:relative;z-index:25;width:100%!important;max-width:880px!important;margin:0 auto!important;padding:6px clamp(12px,3vw,24px) max(14px,env(safe-area-inset-bottom))!important;border:0!important;background:none!important}
@@ -1010,7 +1013,7 @@ import { fallbackTitle, shouldGenerateTitle, renameConversation, finishTitleGene
 import { editableUserIndex, historyBeforeEditedTurn } from './assets/x/chat-edit.js';
 import { initVoice } from './assets/x/voice-mode.js';
 import { VOICE_STYLE } from './assets/x/voice-human.js';
-import { suggestFollowUps, looksCutOff, CONTINUE_PROMPT } from './assets/x/suggest.js';
+import { looksCutOff, CONTINUE_PROMPT, fetchFollowUps, loadStarters, STARTER_TTL_MS } from './assets/x/suggest.js';
 import { initSettings } from './assets/x/settings.js';
 import { initCredits } from './assets/x/credits.js?v=20261215-2';
 import { playCreditSmash, closeCreditSmash } from './assets/x/credit-smash.js?v=20261213-2';
@@ -1183,6 +1186,28 @@ function routeDetails(t, c) {
   return classify(t, { hasPage: files.length > 0, hasVisual: visualFiles(c).length > 0 });
 }
 function route(t, c) { return routeDetails(t, c).assistant; }
+/* New-chat starters. Viora writes them every five hours: what people are talking about online plus "help me" prompts. Only the
+   general assistants use them; Math & Code and the Humanizer keep prompts that fit what they do. */
+let starters = null;
+const starterPrompts = a => (starters?.prompts?.length && ['auto', 'flash', 'search'].includes(asst)) ? starters.prompts : a.s.map(text => ({ text }));
+async function refreshStarters(force = false) {
+  if (!S.token) return;
+  const next = await loadStarters({ api: API, token: S.token, storage: localStorage, force });
+  if (!next || JSON.stringify(next.prompts) === JSON.stringify(starters?.prompts)) return;
+  starters = next;
+  if (!chat()?.messages?.length && !busy) render(); /* only the empty-chat screen changes, so nothing the person is reading moves */
+}
+setInterval(() => { void refreshStarters(true); }, STARTER_TTL_MS);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshStarters(); });
+
+/* Follow-up questions: after a reply, Viora writes three that fit this conversation. Nothing is shown if the request fails. */
+async function requestFollowUps(c, m) {
+  if (!S.token || m.err || !m.content || m.content.length < 80 || asst === 'human') return;
+  const list = await fetchFollowUps({ api: API, token: S.token, messages: c.messages });
+  if (!list.length || c.messages.at(-1) !== m) return; /* the person already moved on */
+  c.messages.forEach(x => { if (x !== m) delete x.fu; });
+  m.fu = list; save(); if (cur === c.id) render();
+}
 function suggestionIcon(text) {
   if (/\b(?:video|frame|scene|visible)\b/i.test(text)) return ic('camera');
   if (/\b(?:python|code|javascript|api|palindrome|loop|big-o)\b/i.test(text)) return ic('terminal');
@@ -1339,7 +1364,7 @@ function msgHtml(m, i, last, enter, live, editable = false) {
   const sw = m.sw ? `<div class="switch-note" role="status">${esc(m.sw)}</div>` : '';
   const atEnd = last && !busy && !live && m.content && !m.planner;
   const cutOff = atEnd && (m.incomplete || looksCutOff(m.content));
-  const fuList = atEnd && !m.err && !cutOff ? suggestFollowUps(m.content, { assistant: m.eff || m.mode || 'flash', userText: (chat()?.messages[i - 1]?.content) || '', hasSources: safeSrcs.length > 0 }) : [];
+  const fuList = atEnd && !m.err && !cutOff && Array.isArray(m.fu) ? m.fu.slice(0, 3) : []; /* written by Viora for this conversation (see requestFollowUps) */
   const followUps = fuList.length ? `<div class="fu-row" role="group" aria-label="Suggested follow-ups">${fuList.map(t => `<button type="button" class="fu-chip" data-fu="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
   const contBtn = cutOff ? `<button class="msg-act msg-continue" type="button" data-continue title="Continue generating" aria-label="Continue generating">${ic('bolt')}<span>Continue</span></button>` : '';
   const searchIndicator = m.searching ? '<div class="web-searching" role="status">Searching the web…</div>' : '';
@@ -1380,7 +1405,7 @@ function render() {
   if (c && rendered.id !== c.id) c.messages.forEach(m => painted.add(m));
   rendered = { id: c ? c.id : null };
   const humanizer = asst === 'human'; th.hidden = humanizer; $('#humanizer-studio').hidden = !humanizer; $('#composer').hidden = humanizer; syncHumanizer();
-  const prompts = videos.length ? ['Summarize this video in order', 'Describe the main actions and scene changes', 'What is visible near the beginning and end?', 'Read any text visible in the frames'] : a.s;
+  const prompts = videos.length ? ['Summarize this video in order', 'Describe the main actions and scene changes', 'What is visible near the beginning and end?', 'Read any text visible in the frames'].map(text => ({ text })) : starterPrompts(a);
   const editHasAttachments = !!(c?.page?.files?.length || pending.some(p => !p.err));
   const editableIndex = c ? editableUserIndex(c.messages, { busy: !!busy, hasChatAttachments: editHasAttachments }) : -1;
   th.innerHTML = has ? c.messages.map((m, i) => msgHtml(m, i, i === c.messages.length - 1 && !busy, !painted.has(m), !!busy && i === c.messages.length - 1 && m.role === 'assistant', i === editableIndex)).join('') : `<section id="welcome" class="welcome welcome-v2">
@@ -1393,7 +1418,7 @@ function render() {
     <div class="welcome-capabilities" aria-label="Viora capabilities"><span>${ic('bolt')} Fast answers</span><span>${ic('globe')} Web research</span><span>${ic('folder')} File understanding</span></div>
   </div>
   <div class="welcome-prompt-head"><span>${videos.length ? 'START WITH YOUR VIDEO' : 'JUMP RIGHT IN'}</span><span class="welcome-prompt-hint">Choose a prompt or type your own</span></div>
-  <div class="suggestions">${prompts.map(s => `<button type="button" class="suggestion"><span class="suggestion-icon">${suggestionIcon(s)}</span><span class="suggestion-text">${esc(s)}</span><span class="suggestion-arrow">${ic('back')}</span></button>`).join('')}</div>
+  <div class="suggestions">${prompts.map(s => `<button type="button" class="suggestion${s.kind === 'trending' ? ' is-trending' : ''}"><span class="suggestion-icon">${s.kind === 'trending' ? ic('bolt') : suggestionIcon(s.text)}</span><span class="suggestion-text">${esc(s.text)}</span>${s.kind === 'trending' ? '<span class="suggestion-tag">Trending</span>' : ''}<span class="suggestion-arrow">${ic('back')}</span></button>`).join('')}</div>
   <p class="welcome-footnote">Viora can make mistakes. Check important details and cited sources.</p>
 </section>`;
   bindCodeCopy(th);
@@ -2031,6 +2056,7 @@ async function send(text) {
   else if (outcome === 'failed') void Notify.done({ title: 'Viora ran into a problem', body: 'Open Viora to see what happened and try again.', tag: 'viora-reply' });
   voiceEvent('viora:reply-done', { chatId: c.id, index: idx, ok: outcome === 'done' && !m.err && !!m.content, text: m.content || '' });
   if (shouldGenerateTitle(c)) void generateConversationTitle(c); // title uses the completed first exchange and never blocks it
+  if (outcome === 'done' && !m.err) void requestFollowUps(c, m);
 }
 async function generateConversationTitle(c) {
   const first = c.messages.find(x => x.role === 'user');
@@ -2864,6 +2890,7 @@ $('#a-copy').onclick = () => { navigator.clipboard?.writeText($('#a-code').value
 $('#a-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('#a-code').value])); a.download = 'viora-' + Date.now() + '.' + (EXT[artL] || 'txt'); a.click(); };
 
 paintTopAccount();
+void refreshStarters(); /* shows the saved set at once and fetches a new one when five hours have passed */
 fetch(API + '/api/verify', { headers: { Authorization: 'Bearer ' + S.token } }).then(r => { if (r.status === 401) { localStorage.removeItem('viora_session'); location.replace('login.html'); } }).catch(() => {});
 NP.keepWarm(API + '/api/verify'); // only wakes the server; it needs no token
 /* draft: what you were typing survives a reload */

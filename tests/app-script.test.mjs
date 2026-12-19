@@ -191,3 +191,12 @@ test('You & Memory has a profile, search, filters and safe item actions', async 
   assert.match(html, /id="m-new"[^>]*aria-label="Add a memory"/);
   assert.doesNotMatch(html, /<label class="mem-search"/);
 });
+
+test('replies get Viora-written follow-ups and the new-chat screen uses five-hour starters', async () => {
+  const html = await readFile(new URL('../app.html', import.meta.url), 'utf8');
+  assert.match(html, /requestFollowUps\(c, m\)/, 'a finished reply asks for follow-ups');
+  assert.match(html, /Array\.isArray\(m\.fu\)/, 'the chips come from the model-written list, not from generic rules');
+  assert.doesNotMatch(html, /suggestFollowUps\(/, 'the generic rule-based follow-ups are no longer shown');
+  assert.match(html, /setInterval\(\(\) => \{ void refreshStarters\(true\); \}, STARTER_TTL_MS\)/, 'the starters are refreshed every five hours');
+  assert.match(html, /suggestion-tag/, 'a trending starter is labelled');
+});

@@ -43,3 +43,49 @@ export function suggestFollowUps(reply, { assistant = 'flash', userText = '', ha
   else { add('Give me a concrete example'); add('Explain it more simply'); add('What should I do next?'); }
   return out.slice(0, MAX);
 }
+
+/* ---------- Viora-written follow-ups and new-chat starters (server: /api/followups and /api/starters) ---------- */
+
+export const STARTER_TTL_MS = 5 * 60 * 60 * 1000; // the server rebuilds starters every five hours; the browser asks no more often than that
+const STARTER_KEY = 'viora_starters_v1';
+const clean = (list, max, maxLen = 90) => (Array.isArray(list) ? list : [])
+  .filter(item => typeof item === 'string').map(item => item.replace(/\s+/g, ' ').trim())
+  .filter((item, i, all) => item.length >= 8 && item.length <= maxLen && all.indexOf(item) === i).slice(0, max);
+
+/** Questions about this conversation, written by Viora. Returns [] on any failure, so a chat never waits for or breaks on them. */
+export async function fetchFollowUps({ fetchImpl = fetch, api, token, messages, signal }) {
+  const convo = (Array.isArray(messages) ? messages : []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .slice(-6).map(m => ({ role: m.role, content: m.content.slice(0, 1500) }));
+  if (convo.at(-1)?.role !== 'assistant') return [];
+  try {
+    const response = await fetchImpl(api + '/api/followups', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ messages: convo }), signal: signal || AbortSignal.timeout(15000)
+    });
+    if (!response.ok) return [];
+    return clean((await response.json())?.followups, MAX);
+  } catch { return []; }
+}
+
+/**
+ * Starter prompts for an empty chat: what people are talking about now plus "help me" prompts. The set is kept in the browser for
+ * five hours, matching the server, and a stale or failed fetch falls back to the last saved set (or null, and the page shows its own).
+ */
+export async function loadStarters({ fetchImpl = fetch, api, token, storage = null, now = Date.now, force = false }) {
+  const read = () => { try { return JSON.parse(storage?.getItem(STARTER_KEY) || 'null'); } catch { return null; } };
+  const saved = read();
+  const usable = saved && Array.isArray(saved.data?.prompts) && saved.data.prompts.length ? saved : null;
+  if (!force && usable && now() - usable.savedAt < STARTER_TTL_MS && now() < (usable.data.refreshAt || 0)) return usable.data;
+  try {
+    const response = await fetchImpl(api + '/api/starters', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const body = await response.json();
+    const prompts = (Array.isArray(body?.prompts) ? body.prompts : [])
+      .map(p => ({ text: typeof p?.text === 'string' ? p.text.replace(/\s+/g, ' ').trim() : '', kind: p?.kind === 'trending' ? 'trending' : 'help' }))
+      .filter(p => p.text.length >= 8 && p.text.length <= 90).slice(0, 6);
+    if (!prompts.length) throw new Error('no prompts');
+    const data = { prompts, refreshAt: Number(body.refreshAt) || now() + STARTER_TTL_MS, source: body.source || 'live' };
+    try { storage?.setItem(STARTER_KEY, JSON.stringify({ savedAt: now(), data })); } catch { /* storage full or blocked */ }
+    return data;
+  } catch { return usable ? usable.data : null; }
+}
