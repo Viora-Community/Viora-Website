@@ -10,7 +10,7 @@ test('the sidebar More group opens the shop', async () => {
   assert.match(app, /assets\/shop-icon\.svg/);
 });
 
-test('no page loads or shows a character any more', async () => {
+test('no page loads the old 3D mascot, and only the shop shows the new SVG characters', async () => {
   for (const path of ['app.html', 'index.html', 'account.html', 'shop.html', 'test/app/index.html']) {
     assert.doesNotMatch(await read(path), /data-vchar=|character\.js|mascot3d/, path);
   }

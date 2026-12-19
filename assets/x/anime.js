@@ -127,7 +127,7 @@
       else parts += `<path class="av-p" ${d} d="M${x} ${y - 8}L${x + 5} ${y}L${x} ${y + 8}L${x - 5} ${y}Z" fill="${i % 2 ? '#e8fbff' : color}"/>`;
     });
     return `<circle cx="100" cy="126" r="94" fill="url(#${uid}-glow)"/><g class="av-aura av-${id}">${parts}</g>`
-      + `<defs><radialGradient id="${uid}-glow"><stop offset="55%" stop-color="${color}" stop-opacity=".0"/><stop offset="100%" stop-color="${color}" stop-opacity=".42"/></radialGradient></defs>`;
+      + `<defs><radialGradient id="${uid}-glow"><stop offset="35%" stop-color="${color}" stop-opacity="0"/><stop offset="75%" stop-color="${color}" stop-opacity=".34"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></radialGradient></defs>`;
   }
 
   /**

@@ -7,11 +7,11 @@
 <link rel="stylesheet" href="assets/x/prefs.css">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/v5.css">
-<link rel="stylesheet" href="assets/x/shop.css?v=20261213-2">
+<link rel="stylesheet" href="assets/x/shop.css?v=20261219-1">
 <link rel="stylesheet" href="assets/x/themes.css?v=20261213-2">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("viora_theme")||"light"}catch(e){}</script>
 <title>Shop — Viora</title>
-<meta name="description" content="Spend your Viora Points on credits, themes, wallpapers, bubble styles and fonts.">
+<meta name="description" content="Spend your Viora Points on credits, original anime-style characters, themes, wallpapers, bubble styles and fonts.">
 <meta name="robots" content="noindex">
 </head>
 <body data-page="shop" class="cz-page">
@@ -31,8 +31,9 @@
       <div class="cz-hero-copy">
         <p class="cz-kicker">Viora Points shop</p>
         <h1>Spend your <em>points</em></h1>
-        <p class="cz-sub">Buy extra credits, or change how Viora looks with themes, wallpapers, bubble styles and fonts.</p>
+        <p class="cz-sub">Buy extra credits, collect original anime-style characters and style them your way, or change how Viora looks with themes, wallpapers, bubble styles and fonts.</p>
       </div>
+      <button type="button" class="cz-hero-char cz-tilt" id="cz-hero-char" hidden aria-label="Customize your character"></button>
       <div class="cz-wallet">
         <span class="cz-wallet-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg></span>
         <div><small>Your Viora Points</small><b id="cz-points">—</b></div>
@@ -43,6 +44,7 @@
     <div class="cz-bar">
       <nav class="cz-tabs" role="tablist" aria-label="Shop sections">
         <button type="button" role="tab" data-tab="credits" aria-selected="true">Buy credits</button>
+        <button type="button" role="tab" data-tab="characters" aria-selected="false" hidden>Characters</button>
         <button type="button" role="tab" data-tab="themes" aria-selected="false">Themes</button>
         <button type="button" role="tab" data-tab="wallpapers" aria-selected="false">Wallpapers</button>
         <button type="button" role="tab" data-tab="bubbles" aria-selected="false">Bubbles</button>
@@ -75,10 +77,29 @@
   </div>
 </dialog>
 
+<dialog class="cz-dialog cz-cust" id="cz-cust" aria-labelledby="cz-cust-name">
+  <div class="cz-dialog-inner">
+    <div class="cz-dialog-head">
+      <div><span class="cz-rarity" id="cz-cust-rarity"></span><h2 id="cz-cust-name">Character</h2></div>
+      <button type="button" class="cz-close" id="cz-cust-close" aria-label="Close">×</button>
+    </div>
+    <div class="cz-cust-body">
+      <div class="cz-cust-stage cz-tilt" id="cz-cust-stage"></div>
+      <div class="cz-cust-opts" id="cz-cust-opts"></div>
+    </div>
+    <div class="cz-dialog-actions">
+      <button type="button" class="cz-btn ghost" id="cz-cust-reset">Original look</button>
+      <button type="button" class="cz-btn primary" id="cz-cust-save">Save look</button>
+    </div>
+    <p class="cz-dialog-note" id="cz-cust-note"></p>
+  </div>
+</dialog>
+
 <div class="cz-toast" id="cz-toast" role="status" aria-live="polite"></div>
 <script src="assets/app.js"></script>
 <script src="assets/x/shop-apply.js?v=20261213-2"></script>
 <script src="assets/x/saved-copy.js?v=1"></script>
-<script src="shop.js?v=20261215-1"></script>
+<script src="assets/x/anime.js?v=1"></script>
+<script src="shop.js?v=20261219-1"></script>
 </body>
 </html>
