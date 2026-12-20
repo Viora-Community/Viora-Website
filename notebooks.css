@@ -71,7 +71,7 @@ html,body{overflow-x:hidden}
 .tbl th{background:var(--accent-deep);color:var(--accent-ink);text-align:left;font-weight:600}
 .tbl th,.tbl td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}.tbl tr:last-child td{border-bottom:0}
 .tbl tbody tr:nth-child(even){background:var(--ink)}
-.edit-area{display:block;border:0;border-radius:0;background:var(--ink);min-height:70vh;padding:clamp(16px,3vw,32px);font:14px/1.7 var(--mono)}
+.edit-area{display:block;border:0;border-radius:0;background:var(--ink);min-height:70vh;padding:clamp(16px,3vw,32px) clamp(18px,5vw,56px);font:16px/1.8 var(--sans);tab-size:2}
 .edit-area:focus{box-shadow:none}
 .prompt-box{border-top:1px solid var(--line);padding:12px clamp(16px,5vw,56px)}.prompt-box summary{cursor:pointer;color:var(--muted)}
 
@@ -130,3 +130,13 @@ html,body{overflow-x:hidden}
   .src-panel{margin-top:18px;padding:0!important;font-size:10pt;break-inside:avoid-page}
   .tbl{overflow:visible}
 }
+
+/* formatting toolbar shown in Edit mode */
+.fmt-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:8px clamp(12px,3vw,32px);background:var(--ink-2);border-bottom:1px solid var(--line)}
+.fmt-bar[hidden]{display:none}
+.fmt-bar button{min-width:40px;min-height:40px;padding:4px 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--paper);cursor:pointer;font:500 .9rem var(--sans)}
+.fmt-bar button:hover,.fmt-bar button:focus-visible{background:var(--accent-deep);border-color:var(--accent-line)}
+.fmt-bar .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+@media print{.fmt-bar{display:none!important}}
+/* the save status changes text while typing; a fixed width keeps the toolbar buttons from moving under the pointer */
+#save-state{display:inline-block;min-width:12.5em;white-space:nowrap}

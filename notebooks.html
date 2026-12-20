@@ -77,6 +77,12 @@
               <header id="cover" class="cover"><p class="eyebrow" id="cover-kind"></p><textarea id="doc-title" class="doc-title" rows="1" aria-label="Document title" maxlength="120"></textarea><div id="cover-meta" class="cover-meta"></div></header>
               <nav id="outline" class="outline" aria-label="On this page" hidden><details open><summary>On this page</summary><ol id="outline-list"></ol></details></nav>
               <div id="reader" class="prose"></div>
+              <div id="fmt-bar" class="fmt-bar" role="toolbar" aria-label="Formatting" hidden>
+                <button type="button" data-fmt="h2" title="Heading" aria-label="Heading"><b>H2</b></button><button type="button" data-fmt="h3" title="Subheading" aria-label="Subheading"><b>H3</b></button><i class="sep"></i>
+                <button type="button" data-fmt="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button><button type="button" data-fmt="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button><button type="button" data-fmt="code" title="Code" aria-label="Code">&lt;/&gt;</button><i class="sep"></i>
+                <button type="button" data-fmt="ul" title="Bulleted list" aria-label="Bulleted list">• List</button><button type="button" data-fmt="ol" title="Numbered list" aria-label="Numbered list">1. List</button><i class="sep"></i>
+                <button type="button" data-fmt="link" title="Link (Ctrl+K)" aria-label="Link">Link</button><button type="button" data-fmt="table" title="Insert table" aria-label="Insert table">Table</button>
+              </div>
               <textarea id="editor-text" class="edit-area" aria-label="Document text (Markdown)" spellcheck="true" hidden></textarea>
               <details id="prompt-box" class="prompt-box" hidden><summary>Original prompt and approved plan (read-only)</summary><pre id="prompt-text"></pre><pre id="plan-text"></pre></details>
             </div>

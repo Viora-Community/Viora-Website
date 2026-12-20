@@ -189,7 +189,7 @@ function buildOutline() {
 function setMode(m) {
   state.mode = m; const edit = m === 'edit';
   $('#mode-read').setAttribute('aria-pressed', !edit); $('#mode-edit').setAttribute('aria-pressed', edit);
-  $('#reader').hidden = edit; $('#editor-text').hidden = !edit; $('#undo').hidden = $('#redo').hidden = !edit;
+  $('#reader').hidden = edit; $('#editor-text').hidden = !edit; $('#fmt-bar').hidden = !edit; $('#undo').hidden = $('#redo').hidden = !edit;
   if (!edit) $('#reader').innerHTML = render($('#editor-text').value) || '<p class="muted">This document is empty. Switch to Edit to start writing.</p>';
   buildOutline();
 }
@@ -254,6 +254,40 @@ $('#doc-del').onclick = async () => {
   if (!v) return;
   try { await api('/api/documents/' + d.id, { method: 'DELETE' }); state.dirty = false; state.doc = null; toast('Document deleted.', true); location.hash = `#/n/${state.book.id}`; await openBook(state.book.id, ''); } catch (e) { toast(e.message); }
 };
+
+/* ---------- formatting toolbar for the Edit view (plain Markdown underneath, so Read, export and copy stay the same) ---------- */
+function insertText(ta, text, start, end, selectFrom, selectTo) {
+  ta.focus(); ta.setSelectionRange(start, end);
+  /* execCommand keeps the browser's undo history; setRangeText is the fallback */
+  if (!(document.execCommand && document.execCommand('insertText', false, text))) { ta.setRangeText(text, start, end, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  ta.setSelectionRange(selectFrom ?? start + text.length, selectTo ?? selectFrom ?? start + text.length);
+}
+function wrapSel(ta, a, b, ph) {
+  const s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e) || ph;
+  if (ta.value.slice(s - a.length, s) === a && ta.value.slice(e, e + b.length) === b && s !== e) { insertText(ta, sel, s - a.length, e + b.length, s - a.length, s - a.length + sel.length); return; } /* second click removes it */
+  insertText(ta, a + sel + b, s, e, s + a.length, s + a.length + sel.length);
+}
+function linePrefix(ta, kind) {
+  const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, from = v.lastIndexOf('\n', s - 1) + 1; let to = v.indexOf('\n', e); if (to < 0) to = v.length;
+  const lines = v.slice(from, to).split('\n'), strip = l => l.replace(/^\s*(?:#{1,4}\s+|[-*]\s+|\d+\.\s+)/, '');
+  const re = { h2: /^## /, h3: /^### /, ul: /^[-*] /, ol: /^\d+\. / }[kind], all = lines.every(l => !l.trim() || re.test(l));
+  const out = lines.map((l, i) => !l.trim() ? l : all ? strip(l) : (kind === 'h2' ? '## ' : kind === 'h3' ? '### ' : kind === 'ul' ? '- ' : (i + 1) + '. ') + strip(l)).join('\n');
+  insertText(ta, out, from, to, from, from + out.length);
+}
+function format(kind) {
+  const ta = $('#editor-text'); if (ta.hidden) return;
+  if (kind === 'bold') wrapSel(ta, '**', '**', 'bold text');
+  else if (kind === 'italic') wrapSel(ta, '_', '_', 'italic text');
+  else if (kind === 'code') wrapSel(ta, '`', '`', 'code');
+  else if (kind === 'link') { const s = ta.selectionStart, e = ta.selectionEnd, t = ta.value.slice(s, e) || 'link text', url = 'https://'; insertText(ta, `[${t}](${url})`, s, e, s + t.length + 3, s + t.length + 3 + url.length); }
+  else if (kind === 'table') { const s = ta.selectionStart, pre = s && ta.value[s - 1] !== '\n' ? '\n\n' : ''; const t = pre + '| Column | Column |\n| --- | --- |\n| Cell | Cell |\n'; insertText(ta, t, s, ta.selectionEnd, s + pre.length + 2, s + pre.length + 8); }
+  else linePrefix(ta, kind);
+}
+$$('#fmt-bar [data-fmt]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => format(b.dataset.fmt); });
+$('#editor-text').addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  if (e.key.toLowerCase() === 'k') { e.preventDefault(); format('link'); } /* Ctrl+B and Ctrl+I are handled by slash.js */
+});
 
 /* ---------- duplicate, move, print, export everything, copy references, shortcuts ---------- */
 $('#doc-dup').onclick = async () => {
