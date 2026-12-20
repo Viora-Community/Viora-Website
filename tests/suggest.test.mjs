@@ -38,14 +38,52 @@ test('fetchFollowUps sends the conversation, returns Viora\'s questions, and nev
   assert.equal(sent.url, 'https://api.test/api/followups');
   assert.equal(sent.init.headers.Authorization, 'Bearer t');
   assert.deepEqual(JSON.parse(sent.init.body).messages.map(m => m.role), ['user', 'assistant']);
-  assert.deepEqual(await fetchFollowUps({ api: 'a', token: 't', messages: convo, fetchImpl: async () => jsonResponse({}, 500) }), []);
-  assert.deepEqual(await fetchFollowUps({ api: 'a', token: 't', messages: convo, fetchImpl: async () => { throw new Error('offline'); } }), []);
+  const quiet = { wait: async () => {}, warn: () => {} };
+  assert.deepEqual(await fetchFollowUps({ api: 'a', token: 't', messages: convo, fetchImpl: async () => jsonResponse({}, 500), ...quiet }), []);
+  assert.deepEqual(await fetchFollowUps({ api: 'a', token: 't', messages: convo, fetchImpl: async () => { throw new Error('offline'); }, ...quiet }), []);
   let called = false;
   assert.deepEqual(await fetchFollowUps({ api: 'a', token: 't', messages: [convo[1], convo[0]], fetchImpl: async () => { called = true; return jsonResponse({ followups: ['never shown here'] }); } }), []);
   assert.equal(called, false, 'no request unless the last message is Viora\'s reply');
 });
 
-test('loadStarters keeps a set for five hours, refetches after that, and falls back to the saved set when offline', async () => {
+test('fetchFollowUps tries again once after a slow, failed or empty answer, and says why when it gives up', async () => {
+  const good = { followups: ['Which five schools should I shortlist?', 'How do I ask for a fee waiver?', 'When are early deadlines due?'] };
+  const run = (script, extra = {}) => {
+    const log = { calls: 0, waits: [], warns: [] };
+    const fetchImpl = async () => { const step = script[Math.min(log.calls++, script.length - 1)]; if (step instanceof Error) throw step; return step; };
+    return fetchFollowUps({ api: 'a', token: 't', messages: convo, fetchImpl, wait: async ms => { log.waits.push(ms); }, warn: m => log.warns.push(m), ...extra }).then(out => ({ out, ...log }));
+  };
+  const timeout = Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+
+  let r = await run([timeout, jsonResponse(good)]);
+  assert.equal(r.out.length, 3); assert.equal(r.calls, 2); assert.deepEqual(r.waits, [1500]); assert.deepEqual(r.warns, [], 'no warning when the retry works');
+  r = await run([jsonResponse({}, 503), jsonResponse(good)]);
+  assert.equal(r.out.length, 3); assert.equal(r.calls, 2, 'a 5xx is retried');
+  r = await run([jsonResponse({ followups: [] }), jsonResponse(good)]);
+  assert.equal(r.out.length, 3); assert.equal(r.calls, 2, 'an empty answer is retried');
+
+  r = await run([timeout]);
+  assert.deepEqual(r.out, []); assert.equal(r.calls, 2, 'only one retry');
+  assert.match(r.warns[0], /timed out/);
+  r = await run([jsonResponse({ followups: [] })]);
+  assert.match(r.warns[0], /no usable questions/);
+  r = await run([new Error('offline')]);
+  assert.match(r.warns[0], /request failed \(offline\)/);
+
+  for (const status of [400, 401, 403, 429]) {
+    r = await run([jsonResponse({}, status), jsonResponse(good)]);
+    assert.deepEqual(r.out, [], status + ' is the server saying no'); assert.equal(r.calls, 1, status + ' is not retried');
+    assert.match(r.warns[0], new RegExp('answered ' + status));
+  }
+  r = await run([jsonResponse({}, 408), jsonResponse(good)]);
+  assert.equal(r.out.length, 3, '408 is a timeout and is retried');
+
+  const controller = new AbortController(); controller.abort();
+  r = await run([jsonResponse(good)], { signal: controller.signal });
+  assert.deepEqual(r.out, []); assert.equal(r.calls, 0); assert.deepEqual(r.warns, [], 'a cancelled request makes no call and no noise');
+});
+
+test('loadStarters keeps a set for two hours, refetches after that, and falls back to the saved set when offline', async () => {
   let clock = 1_000_000, calls = 0, fail = false;
   const storage = memory();
   const body = n => ({ prompts: [{ text: 'Why is the launch everywhere today?', kind: 'trending' }, { text: 'Help me enter college', kind: 'help' }, { text: 'x', kind: 'help' }, { text: `Set number ${n} prompt`, kind: 'weird' }], refreshAt: clock + STARTER_TTL_MS, source: 'live' });
@@ -55,9 +93,9 @@ test('loadStarters keeps a set for five hours, refetches after that, and falls b
   assert.deepEqual(first.prompts.map(p => p.kind), ['trending', 'help', 'help'], 'a too-short prompt is dropped and an unknown kind becomes help');
   assert.equal(calls, 1);
   clock += STARTER_TTL_MS - 1000;
-  assert.deepEqual(await load(), first); assert.equal(calls, 1, 'no request inside five hours');
+  assert.deepEqual(await load(), first); assert.equal(calls, 1, 'no request inside two hours');
   clock += 2000; fail = true;
-  assert.deepEqual(await load(), first, 'offline after five hours: the saved set is still shown');
+  assert.deepEqual(await load(), first, 'offline after two hours: the saved set is still shown');
   fail = false;
   const next = await load();
   assert.equal(calls, 3); assert.match(next.prompts[2].text, /Set number 3/);

@@ -46,30 +46,56 @@ export function suggestFollowUps(reply, { assistant = 'flash', userText = '', ha
 
 /* ---------- Viora-written follow-ups and new-chat starters (server: /api/followups and /api/starters) ---------- */
 
-export const STARTER_TTL_MS = 5 * 60 * 60 * 1000; // the server rebuilds starters every five hours; the browser asks no more often than that
+export const STARTER_TTL_MS = 2 * 60 * 60 * 1000; // the server rebuilds starters every two hours; the browser asks no more often than that
 const STARTER_KEY = 'viora_starters_v1';
 const clean = (list, max, maxLen = 90) => (Array.isArray(list) ? list : [])
   .filter(item => typeof item === 'string').map(item => item.replace(/\s+/g, ' ').trim())
   .filter((item, i, all) => item.length >= 8 && item.length <= maxLen && all.indexOf(item) === i).slice(0, max);
 
-/** Questions about this conversation, written by Viora. Returns [] on any failure, so a chat never waits for or breaks on them. */
-export async function fetchFollowUps({ fetchImpl = fetch, api, token, messages, signal }) {
+export const FOLLOWUP_TIMEOUT_MS = 30000; // the server writes them with a model that can be slow or briefly unavailable; 15 s gave up too soon
+const FOLLOWUP_RETRY_PAUSE_MS = 1500;
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Questions about this conversation, written by Viora. Returns [] when it cannot get any, so a chat never breaks on them.
+ * A try that times out, fails on the network, gets a 5xx or comes back empty (the model sometimes returns nothing usable) is
+ * repeated once after a short pause. Anything the server refuses on purpose (sign-in, rate limit, bad request) is not repeated.
+ * The reason a try failed is logged to the console so a missing row can be explained.
+ */
+export async function fetchFollowUps({ fetchImpl = fetch, api, token, messages, signal, retries = 1, wait = pause, warn = (...a) => console.warn(...a) }) {
   const convo = (Array.isArray(messages) ? messages : []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
     .slice(-6).map(m => ({ role: m.role, content: m.content.slice(0, 1500) }));
   if (convo.at(-1)?.role !== 'assistant') return [];
-  try {
-    const response = await fetchImpl(api + '/api/followups', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ messages: convo }), signal: signal || AbortSignal.timeout(15000)
-    });
-    if (!response.ok) return [];
-    return clean((await response.json())?.followups, MAX);
-  } catch { return []; }
+  const body = JSON.stringify({ messages: convo });
+  let why = '';
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    if (signal?.aborted) return [];
+    try {
+      const response = await fetchImpl(api + '/api/followups', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body, signal: signal || AbortSignal.timeout(FOLLOWUP_TIMEOUT_MS)
+      });
+      if (response.ok) {
+        const list = clean((await response.json())?.followups, MAX);
+        if (list.length) return list;
+        why = 'the server returned no usable questions';
+      } else {
+        why = 'the server answered ' + response.status;
+        if (response.status >= 400 && response.status < 500 && response.status !== 408) break;
+      }
+    } catch (error) {
+      if (signal?.aborted) return [];
+      why = error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'the request timed out' : 'the request failed (' + (error?.message || 'network') + ')';
+    }
+    if (attempt < retries) await wait(FOLLOWUP_RETRY_PAUSE_MS);
+  }
+  try { warn('[viora] follow-up questions not shown: ' + why); } catch { /* logging is best effort */ }
+  return [];
 }
 
 /**
  * Starter prompts for an empty chat: what people are talking about now plus "help me" prompts. The set is kept in the browser for
- * five hours, matching the server, and a stale or failed fetch falls back to the last saved set (or null, and the page shows its own).
+ * two hours, matching the server, and a stale or failed fetch falls back to the last saved set (or null, and the page shows its own).
  */
 export async function loadStarters({ fetchImpl = fetch, api, token, storage = null, now = Date.now, force = false }) {
   const read = () => { try { return JSON.parse(storage?.getItem(STARTER_KEY) || 'null'); } catch { return null; } };

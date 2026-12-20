@@ -59,3 +59,12 @@ test('different conversation ids keep their titles through storage serialization
   const restored = JSON.parse(JSON.stringify(chats));
   assert.deepEqual(restored.map(c => [c.id, c.title]), [['chat-a', 'Building a Raspberry Pi Camera'], ['chat-b', 'Algebra Homework']]);
 });
+
+import { readFileSync } from 'node:fs';
+test('the AI rewrites the sidebar title as soon as the topic starts, not after the whole answer', () => {
+  const html = readFileSync(new URL('../app.html', import.meta.url), 'utf8');
+  const start = html.indexOf('m.timing.firstTokenMs == null');
+  assert.ok(start > 0);
+  assert.match(html.slice(start, start + 600), /shouldGenerateTitle\(c\)\) void generateConversationTitle\(c\)/, 'started on the first streamed word');
+  assert.match(html, /if \(shouldGenerateTitle\(c\)\) void generateConversationTitle\(c\); \/\/ title uses/, 'still tried when the answer ends, for replies that do not stream');
+});

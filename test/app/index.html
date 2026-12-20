@@ -25,7 +25,7 @@
 <link rel="stylesheet" href="assets/x/viora-fx.css">
 <link rel="stylesheet" href="assets/x/sources.css">
 <link rel="stylesheet" href="assets/x/attach.css">
-<link rel="stylesheet" href="assets/x/upload-cards.css?v=20261213-1">
+<link rel="stylesheet" href="assets/x/upload-cards.css?v=20261219">
 <link rel="stylesheet" href="assets/x/image-gallery.css?v=20261220">
 <link rel="stylesheet" href="assets/x/netperf.css">
 <link rel="stylesheet" href="assets/x/weather.css?v=20261205-3d">
@@ -601,6 +601,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 @media(max-width:760px){.acct-name{display:none}.acct-trigger{height:34px;padding:3px}.acct-pop{width:min(300px,calc(100vw - 20px))}}
 @media(prefers-reduced-motion:reduce){.acct-trigger,.acct-pop,.acct-caret{transition:none!important}}
 </style>
+<link rel="stylesheet" href="assets/x/pro-search.css">
 </head>
 <body>
 <div id="shell">
@@ -713,6 +714,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
             <section id="attach-sheet" class="sheet sheet-up" hidden aria-label="Add to the conversation">
               <p class="sheet-divider">Attach</p>
               <button type="button" id="attach-upload" class="sheet-action"><span class="sheet-action-icon" data-ic="upload"></span><span class="sheet-copy"><span class="sheet-title">Upload a file</span><span class="sheet-sub">Images, video, PDF, Word, Excel, text</span></span></button>
+              <button type="button" id="attach-video" class="sheet-action"><span class="sheet-action-icon" data-ic="link"></span><span class="sheet-copy"><span class="sheet-title">Video link</span><span class="sheet-sub">YouTube, Vimeo or a direct .mp4 / .webm</span></span></button>
               <p class="sheet-divider">Search</p>
               <button type="button" id="attach-web" class="sheet-action"><span class="sheet-action-icon" data-ic="globe"></span><span class="sheet-copy"><span class="sheet-title">Search the web</span><span class="sheet-sub"></span></span></button>
             </section>
@@ -968,12 +970,16 @@ button:disabled{cursor:not-allowed;opacity:.55}
   </div>
 </dialog>
 <dialog id="dlg">
-  <h3>Attach a page</h3>
-  <p>Viora reads the page text and answers from it. Enter a web address, or paste HTML or text.</p>
-  <input type="url" id="d-url" placeholder="https://example.com/article" autocomplete="off">
+  <h3>Attach a page or video</h3>
+  <p>Viora reads the page text and answers from it. Enter a web address, or paste HTML or text. A YouTube, Vimeo or direct .mp4 / .webm link attaches the video.</p>
+  <input type="url" id="d-url" placeholder="https://example.com/article or a video link" autocomplete="off">
   <textarea id="d-txt" placeholder="…or paste the page's HTML or text here"></textarea>
   <div id="derr" role="alert"></div>
   <div class="dl"><label class="btn">Upload .html / .txt<input type="file" id="d-file" accept=".html,.htm,.txt,.md,.csv,.json,.xml,.yml,.yaml,.js,.ts,.py,.css,.java,.c,.cpp,.sql,.sh,.log" hidden></label><span style="flex:1"></span><button class="btn" id="d-x" type="button">Cancel</button><button class="btn p" id="d-ok" type="button">Read page</button></div>
+</dialog>
+<dialog id="vdlg" aria-labelledby="vd-title">
+  <div class="vd-head"><h3 id="vd-title">Video</h3><button class="btn" id="vd-x" type="button">Close</button></div>
+  <div id="vd-stage"></div>
 </dialog>
 <dialog id="locdlg" aria-labelledby="loc-h">
   <h3 id="loc-h">Use your location?</h3>
@@ -1006,6 +1012,7 @@ import { LIMITS, fmtSize, fmtTime, sniff, IMG_OK, VID_OK, videoSampleTimes, vali
 import * as NP from './assets/x/netperf.js';
 import { card as uploadCard } from './assets/x/upload-cards.js?v=20261213-1';
 import { normalizeEvent as normalizePics, galleryHtml, wireGallery } from './assets/x/image-gallery.js?v=20261220';
+import { parseVideoUrl, findVideoLink, embedUrl, canonicalUrl, fetchVideoMeta, fetchTranscript, fetchDirectVideo, directFileName, buildVideoText, PROVIDER_NAMES } from './assets/x/video-link.js?v=20261219';
 import * as LOC from './assets/x/location.js';
 import * as Weather from './assets/x/weather.js';
 import * as T from './assets/x/think.js';
@@ -1057,7 +1064,7 @@ const weatherUnitKey = 'viora_weather_unit_' + S.email;
 const weatherLocale = new Intl.Locale(navigator.language || 'en').region;
 let weatherUnit = ls.get(weatherUnitKey, ['US', 'LR', 'MM'].includes(weatherLocale) ? 'F' : 'C') === 'F' ? 'F' : 'C';
 const pending = [];
-let tone = normLevel(ls.get('viora_tone', null)), chats = ls.get(key, []), cur = null, asst = ls.get('viora_assistant', 'auto'), web = ls.get('viora_web', true), researchDepth = ls.get('viora_research_depth', 'quick') === 'deep' ? 'deep' : 'quick', busy = null, filter = '', editingTurn = null;
+let tone = normLevel(ls.get('viora_tone', null)), chats = ls.get(key, []), cur = null, asst = ls.get('viora_assistant', 'auto'), web = ls.get('viora_web', true), researchDepth = ls.get('viora_research_depth', 'deep') === 'deep' ? 'deep' : 'quick', busy = null, filter = '', editingTurn = null;
 if (!A[asst]) asst = 'auto';
 chats.forEach(c => { if (c.page && !c.page.files) c.page.files = [{ id: 'o', name: c.page.title || c.page.source || 'Page', text: c.page.text || '', source: c.page.source }]; });
 /* A reply that was still running when the page closed can never finish. Say so once, instead of showing an
@@ -1188,13 +1195,19 @@ function routeDetails(t, c) {
   return classify(t, { hasPage: files.length > 0, hasVisual: visualFiles(c).length > 0 });
 }
 function route(t, c) { return routeDetails(t, c).assistant; }
-/* New-chat starters. Viora writes them every five hours: what people are talking about online plus "help me" prompts. Only the
+/* New-chat starters. Viora writes them every two hours: what people are talking about online plus "help me" prompts. Only the
    general assistants use them; Math & Code and the Humanizer keep prompts that fit what they do. */
 let starters = null;
 const starterPrompts = a => (starters?.prompts?.length && ['auto', 'flash', 'search'].includes(asst)) ? starters.prompts : a.s.map(text => ({ text }));
+let starterRetry = 0;
 async function refreshStarters(force = false) {
   if (!S.token) return;
   const next = await loadStarters({ api: API, token: S.token, storage: localStorage, force });
+  /* The server is still building today's set (or could not reach the news yet): look again in a few minutes instead of waiting two hours. */
+  if (!next || next.source === 'fallback' || next.refreshAt <= Date.now()) {
+    clearTimeout(starterRetry);
+    starterRetry = setTimeout(() => { void refreshStarters(true); }, 3 * 60 * 1000);
+  }
   if (!next || JSON.stringify(next.prompts) === JSON.stringify(starters?.prompts)) return;
   starters = next;
   if (!chat()?.messages?.length && !busy) render(); /* only the empty-chat screen changes, so nothing the person is reading moves */
@@ -1408,6 +1421,7 @@ function render() {
   rendered = { id: c ? c.id : null };
   const humanizer = asst === 'human'; th.hidden = humanizer; $('#humanizer-studio').hidden = !humanizer; $('#composer').hidden = humanizer; syncHumanizer();
   const prompts = videos.length ? ['Summarize this video in order', 'Describe the main actions and scene changes', 'What is visible near the beginning and end?', 'Read any text visible in the frames'].map(text => ({ text })) : starterPrompts(a);
+  prompts.splice(3); /* the start-of-chat screen shows only 3 suggestions */
   const editHasAttachments = !!(c?.page?.files?.length || pending.some(p => !p.err));
   const editableIndex = c ? editableUserIndex(c.messages, { busy: !!busy, hasChatAttachments: editHasAttachments }) : -1;
   th.innerHTML = has ? c.messages.map((m, i) => msgHtml(m, i, i === c.messages.length - 1 && !busy, !painted.has(m), !!busy && i === c.messages.length - 1 && m.role === 'assistant', i === editableIndex)).join('') : `<section id="welcome" class="welcome welcome-v2">
@@ -1444,10 +1458,10 @@ function render() {
   if (busy && has) T.startTicker(() => { const m = chat()?.messages.at(-1); if (m && m.trace && busy) { const i = chat().messages.length - 1; thinkSync(i, m, true); } });
   else T.stopTicker();
   if (has) { const fresh = c.messages.filter(m => !painted.has(m)); if (fresh.length) requestAnimationFrame(() => requestAnimationFrame(() => fresh.forEach(m => painted.add(m)))); }
-  const chip = f => uploadCard({ name: f.name, kind: f.kind, thumb: IM[f.id] && IM[f.id][0],
-    icon: f.kind === 'web' && Src.parseUrl(f.source) ? Src.iconHtml({ url: f.source }, 32) : '',
-    meta: f.kind === 'video' ? (f.dur ? fmtTime(f.dur) : '') : f.kind === 'web' ? Src.hostOf(f.source) : f.size ? fmtSize(f.size) : '',
-    remove: `<button type="button" class="page-chip-remove" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button>` });
+  const chip = f => uploadCard({ name: f.name, kind: f.vl ? 'video' : f.kind, thumb: IM[f.id] && IM[f.id][0],
+    icon: f.kind === 'web' && !f.vl && Src.parseUrl(f.source) ? Src.iconHtml({ url: f.source }, 32) : '',
+    meta: f.kind === 'video' ? (f.dur ? fmtTime(f.dur) : '') : f.vl ? PROVIDER_NAMES[f.vl.provider] : f.kind === 'web' ? Src.hostOf(f.source) : f.size ? fmtSize(f.size) : '',
+    remove: (f.vl ? `<button type="button" class="page-chip-watch" data-vw="${f.id}" aria-label="Watch ${esc(f.name)}">Watch</button>` : '') + `<button type="button" class="page-chip-remove" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">×</button>` });
   const pend = p => uploadCard({ name: p.name, kind: p.kind, thumb: p.err ? '' : p.thumb, state: p.err ? 'failed' : 'busy',
     meta: p.err ? 'Not analysed' : (p.msg || 'Reading…'), note: p.err || '',
     remove: `<button type="button" class="page-chip-remove" data-pd="${p.id}" aria-label="${p.err ? 'Dismiss' : 'Cancel'} ${esc(p.name)}">×</button>` });
@@ -1790,6 +1804,8 @@ async function send(text) {
   if (writingIntent) context.instructions = [context.instructions, WRITING_GUIDANCE].filter(Boolean).join('\n\n');
   else if (!humanizerOnly) context.instructions = [context.instructions, COPY_GUIDANCE].filter(Boolean).join('\n\n');
   if (!humanizerOnly) context.instructions = withSmartRule(context.instructions);
+  /* The model has no clock: give it today's date so "how long until", "this year" and recency judgements are right. Put first, since the server cuts the tail of long instructions. */
+  if (!humanizerOnly) context.instructions = 'Today is ' + new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ' (' + TZ + ').\n\n' + context.instructions;
   m.searching = false; m.stage = canResearch ? 'Understanding whether web research is needed…' : 'Preparing your files and context…';
   { /* what Viora is working with, said plainly: routing and the context that was actually attached */
     const parts = [asst === 'auto' ? 'Routed to ' + A[eff].n : 'Using ' + A[eff].n];
@@ -1906,7 +1922,8 @@ async function send(text) {
     // Keep streaming updates responsive without repainting the full reply on every frame.
     const schedulePaint = () => {
       if (raf || paintTimer) return;
-      const delay = Math.max(0, 60 - (performance.now() - lastPaintAt));
+      /* Long answers cost more to re-render as Markdown, so they repaint a little less often (60 ms up to ~220 ms). */
+      const delay = Math.max(0, 60 + Math.min(160, Math.floor((m.content || '').length / 40)) - (performance.now() - lastPaintAt));
       if (delay) {
         paintTimer = setTimeout(() => { paintTimer = 0; schedulePaint(); }, delay);
         return;
@@ -1972,6 +1989,7 @@ async function send(text) {
           m.timing = { ...m.timing, ...j.viora_metrics }; render();
         }
         else { const t = j.choices?.[0]?.delta?.content; if (t) { if (m.timing.firstTokenMs == null) m.timing.firstTokenMs = Math.round(performance.now() - timingStart);
+          if (shouldGenerateTitle(c)) void generateConversationTitle(c); /* the topic has started: Viora rewrites the sidebar title now, not after the whole answer */
           if (!m.content) { const cur = T.current(tr); if (cur && cur.k === 'search') T.end(tr, 'search', 'The reply started without a source list'); if (!cur || cur.k !== 'write') T.begin(tr, 'write', wrote++ ? 'Refining my response' : 'Writing your answer'); }
           m.content += t; voiceEvent('viora:reply-delta', { chatId: c.id, index: idx, text: m.content }); } }
       } catch {}
@@ -2078,7 +2096,7 @@ async function generateConversationTitle(c) {
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.token },
       body: JSON.stringify({
         assistant: 'flash', web: false, max_tokens: 48, temperature: 0.2,
-        context: { instructions: 'Create a specific, natural title for this conversation from the first user message and Viora’s first answer. Infer the concrete topic from the full exchange. Use 3–7 words, title case, and concrete topic words. Avoid generic labels such as “New Chat”, “Chat About Something”, “General Question”, or “Greetings”. Return only the title, without quotes or explanation.' },
+        context: { instructions: 'Create a specific, natural title for this conversation from the first user message (and Viora’s first answer when one is given). Infer the concrete topic of what the person wants. Use 3–7 words, title case, and concrete topic words. Avoid generic labels such as “New Chat”, “Chat About Something”, “General Question”, or “Greetings”. Return only the title, without quotes or explanation.' },
         messages: titleMessages
       }),
       signal: AbortSignal.timeout(20000)
@@ -2114,10 +2132,10 @@ async function generateConversationTitle(c) {
 }
 function grow() { const t = $('#input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; $('#send').disabled = !busy && !t.value.trim(); updateLinkPreview(t.value); }
 function updateLinkPreview(text) {
-  const preview = $('#link-preview'), url = Src.firstLink(text);
+  const preview = $('#link-preview'), url = Src.firstLink(text), vid = findVideoLink(text);
   if (!url) { preview.hidden = true; preview.replaceChildren(); return; }
-  preview.innerHTML = `${Src.iconHtml({ url }, 16)}<span>${esc(Src.hostOf(url))}</span>`;
-  preview.setAttribute('aria-label', 'Website detected: ' + Src.hostOf(url));
+  preview.innerHTML = `${Src.iconHtml({ url }, 16)}<span>${esc(Src.hostOf(url))}</span>` + (vid ? '<button type="button" class="lp-add" data-vl-add>Let Viora watch this video</button>' : '');
+  preview.setAttribute('aria-label', (vid ? 'Video detected: ' : 'Website detected: ') + Src.hostOf(url));
   preview.hidden = false;
 }
 const newChat = () => { if (editingTurn) clearEditingTurn(true); cur = null; hide(); render(); $('#input').focus(); closeSb(); };
@@ -2159,7 +2177,7 @@ async function addAtt(a) {
   if (!saved) toast('"' + a.name + '" is ready for this session but could not be saved for reload. Reattach it if you refresh the page.');
   let c = existing; if (!c) { c = { id: String(Date.now()), title: a.name.slice(0, 44), assistant: asst, messages: [], page: null, pid: curP }; chats.unshift(c); cur = c.id; }
   const p = c.page || (c.page = { files: [] });
-  p.files.push({ id, name: a.name, kind: a.kind, source: a.source, n: text.length, ni: imgs.length, size: a.size, dur: a.dur, nativeVideo: !!a.video, nativeAudio: !!a.audio }); rebuild(c); save(); render();
+  p.files.push({ id, name: a.name, kind: a.kind, source: a.source, n: text.length, ni: imgs.length, size: a.size, dur: a.dur, nativeVideo: !!a.video, nativeAudio: !!a.audio, ...(a.vl ? { vl: a.vl } : {}) }); rebuild(c); save(); render();
 }
 function rebuild(c) { const p = c.page; if (!p || !p.files.length) { c.page = null; return; } p.title = p.files.length === 1 ? p.files[0].name : p.files.length + ' attachments'; p.source = p.files.length === 1 ? p.files[0].source : 'attachments'; p.text = ''; }
 /* long files: send the opening plus the passages that best match the question */
@@ -2363,7 +2381,38 @@ async function addFiles(fl) {
   }
 }
 $('#att').onclick = () => { $('#derr').textContent = ''; dlg.showModal(); };
+$('#attach-video').onclick = () => { hide(); $('#derr').textContent = ''; dlg.showModal(); $('#d-url').focus(); };
 $('#d-x').onclick = () => dlg.close();
+/* online videos: YouTube / Vimeo (player + what Viora can honestly know) and direct .mp4 / .webm links (frames, like an upload) */
+const vdlg = $('#vdlg');
+function openVideo(vl, title) {
+  const stage = $('#vd-stage'), src = embedUrl(vl);
+  stage.replaceChildren();
+  if (src) { const f = document.createElement('iframe'); f.src = src; f.title = title || 'Video'; f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.setAttribute('loading', 'lazy'); stage.append(f); }
+  else if (vl.provider === 'direct') { const v = document.createElement('video'); v.controls = true; v.preload = 'metadata'; v.src = vl.url; stage.append(v); }
+  else return;
+  $('#vd-title').textContent = title || 'Video';
+  vdlg.showModal();
+}
+vdlg.addEventListener('close', () => $('#vd-stage').replaceChildren());
+$('#vd-x').onclick = () => vdlg.close();
+async function attachVideo(v, btn) {
+  if ((chat()?.page?.files.length || 0) + pending.filter(x => !x.err).length >= LIMITS.maxFiles) throw new Error('You can attach up to ' + LIMITS.maxFiles + ' items per chat.');
+  const say = t => { if (btn) btn.textContent = t; else toast(t); };
+  if (v.provider === 'direct') {
+    say('Downloading video…');
+    const blob = await fetchDirectVideo(v.url, { limit: LIMITS.video, onProgress: p => say('Downloading ' + Math.round(p * 100) + '%') });
+    say('Reading video…');
+    await addFiles([new File([blob], directFileName(v.url), { type: blob.type || 'video/mp4' })]);
+    return;
+  }
+  say('Looking up video…');
+  const [meta, extra] = await Promise.all([fetchVideoMeta(v), fetchTranscript(v, { api: API, token: S.token })]);
+  const title = extra?.title || meta?.title || '';
+  const text = buildVideoText(v, meta, extra || {});
+  await addAtt({ name: (title || PROVIDER_NAMES[v.provider] + ' video').slice(0, 80), text, source: canonicalUrl(v), kind: 'web', vl: { provider: v.provider, id: v.id, hash: v.hash, start: v.start } });
+  if (!extra?.transcript) toast('Attached the video link. Viora can read its title but not its contents yet.');
+}
 let fname = '';
 $('#d-file').onchange = async e => { const f = e.target.files[0]; if (f) { fname = f.name; $('#d-txt').value = (await f.text()).slice(0, 1.5e6); } e.target.value = ''; };
 $('#d-ok').onclick = async () => {
@@ -2371,7 +2420,9 @@ $('#d-ok').onclick = async () => {
   err.textContent = ''; if (!url && !txt) { err.textContent = 'Enter a web address or paste some text.'; return; }
   ok.disabled = true; ok.textContent = 'Reading…';
   try {
-    if (txt) { const p = /<\w+[^>]*>/.test(txt) && /\.html?$|^$/.test(fname) ? plain(txt) : { title: fname || 'Pasted text', text: txt.slice(0, 24000) }; fname = ''; if (!p.text) throw new Error('That page has no readable text.'); await setPage(p, 'pasted'); }
+    const vid = !txt && parseVideoUrl(url);
+    if (vid) { await attachVideo(vid, ok); $('#d-url').value = ''; dlg.close(); }
+    else if (txt) { const p = /<\w+[^>]*>/.test(txt) && /\.html?$|^$/.test(fname) ? plain(txt) : { title: fname || 'Pasted text', text: txt.slice(0, 24000) }; fname = ''; if (!p.text) throw new Error('That page has no readable text.'); await setPage(p, 'pasted'); }
     else { const r = await fetch(API + '/api/read', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.token }, body: JSON.stringify({ url }) });
       const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Could not read that page.'); if (!d.text) throw new Error('That page has no readable text.'); await setPage(d, url); }
     $('#d-url').value = ''; $('#d-txt').value = ''; dlg.close();
@@ -2396,6 +2447,8 @@ wireGallery({
   onFail: (index, id) => { const m = chat()?.messages[index]; if (m?.pics && !(m.imgFailed ||= []).includes(id)) { m.imgFailed.push(id); render(); } }
 });
 document.addEventListener('click', e => {
+  const vw = e.target.closest('[data-vw]'); if (vw) { const f = chat()?.page?.files.find(x => x.id === vw.dataset.vw); if (f?.vl) openVideo(f.vl, f.name); return; }
+  const vadd = e.target.closest('[data-vl-add]'); if (vadd) { const v = findVideoLink($('#input').value); if (v) attachVideo(v).catch(err => toast(err.message || 'Could not attach that video.')); return; }
   const pd = e.target.closest('[data-pd]'); if (pd) { const p = pending.find(x => x.id === pd.dataset.pd); if (p) { p.cancel = true; const i = pending.indexOf(p); if (p.err) pending.splice(i, 1); render(); } return; }
   const b = e.target.closest('[data-rm]'), c = chat();
   if (b && c && c.page) { c.page.files = c.page.files.filter(f => f.id !== b.dataset.rm); delete FT[b.dataset.rm]; delete IM[b.dataset.rm]; delete VI[b.dataset.rm]; delete AU[b.dataset.rm]; rebuild(c); save(); render(); return; }
@@ -2898,7 +2951,7 @@ $('#a-copy').onclick = () => { navigator.clipboard?.writeText($('#a-code').value
 $('#a-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('#a-code').value])); a.download = 'viora-' + Date.now() + '.' + (EXT[artL] || 'txt'); a.click(); };
 
 paintTopAccount();
-void refreshStarters(); /* shows the saved set at once and fetches a new one when five hours have passed */
+void refreshStarters(); /* shows the saved set at once and fetches a new one when two hours have passed */
 fetch(API + '/api/verify', { headers: { Authorization: 'Bearer ' + S.token } }).then(r => { if (r.status === 401) { localStorage.removeItem('viora_session'); location.replace('login.html'); } }).catch(() => {});
 NP.keepWarm(API + '/api/verify'); // only wakes the server; it needs no token
 /* draft: what you were typing survives a reload */
