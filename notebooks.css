@@ -104,3 +104,29 @@ html,body{overflow-x:hidden}
 .ai-bar .dots i:nth-child(2){animation-delay:.15s}.ai-bar .dots i:nth-child(3){animation-delay:.3s}
 @keyframes aidot{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.ai-bar .dots i{animation:none}}
+
+/* outline ("On this page"), word count, sort */
+.outline{padding:14px clamp(18px,5vw,56px) 0;max-width:calc(78ch + 2 * clamp(18px,5vw,56px));margin:0 auto}
+.outline details{border:1px solid var(--line);border-radius:16px;padding:8px 14px;background:var(--ink)}
+.outline summary{cursor:pointer;font-weight:600;color:var(--muted);min-height:32px;display:flex;align-items:center}
+.outline ol{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:2px;counter-reset:o}
+.outline li.l3{padding-left:18px}
+.outline a{display:block;padding:6px 8px;border-radius:10px;color:var(--accent-ink);text-decoration:none;font-size:.92rem}
+.outline a:hover,.outline a:focus-visible{background:var(--accent-deep)}
+.prose h2,.prose h3{scroll-margin-top:16px}
+#doc-sort{min-height:40px}
+#src-copy{margin-top:12px;width:100%}
+
+/* print / save as PDF: just the document and its sources */
+@media print{
+  .nav,.mobile-bar,.ws-head,.doc-nav,.doc-bar,.outline,.toast,.scrim,#toggle-docs,.ai-bar,.slash-menu,#src-copy,.srcs .btn,.prompt-box,.menu,.ws-actions{display:none!important}
+  html,body{background:#fff!important;color:#000!important}
+  .layout,.content{display:block!important;margin:0!important;padding:0!important}
+  .ws-grid{display:block!important}
+  .paper,.src-panel{box-shadow:none!important;border:0!important;background:#fff!important;position:static!important;max-height:none!important;overflow:visible!important}
+  .cover{background:none!important;padding:0 0 12px!important}
+  .prose{max-width:none;padding:0;font-size:11pt;line-height:1.6;color:#000}
+  .prose a{color:#000}
+  .src-panel{margin-top:18px;padding:0!important;font-size:10pt;break-inside:avoid-page}
+  .tbl{overflow:visible}
+}

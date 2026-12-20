@@ -27,7 +27,7 @@ function ago(iso) {
 function ask({ title, text = '', fields = [], ok = 'OK', danger = false }) {
   const dlg = $('#dlg');
   $('#dlg-title').textContent = title; $('#dlg-text').textContent = text;
-  $('#dlg-fields').innerHTML = fields.map(f => `<label for="f-${f.name}">${esc(f.label)}</label>${f.long ? `<textarea id="f-${f.name}" maxlength="${f.max || 400}" rows="3">${esc(f.value || '')}</textarea>` : `<input id="f-${f.name}" maxlength="${f.max || 120}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''}>`}`).join('');
+  $('#dlg-fields').innerHTML = fields.map(f => `<label for="f-${f.name}">${esc(f.label)}</label>${f.long ? `<textarea id="f-${f.name}" maxlength="${f.max || 400}" rows="3">${esc(f.value || '')}</textarea>` : f.options ? `<select id="f-${f.name}">${f.options.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}</select>` : `<input id="f-${f.name}" maxlength="${f.max || 120}" value="${esc(f.value || '')}" ${f.required ? 'required' : ''}>`}`).join('');
   const b = $('#dlg-ok'); b.textContent = ok; b.classList.toggle('danger-fill', danger); b.classList.toggle('primary', !danger);
   return new Promise(resolve => {
     const done = v => { dlg.close(); cleanup(); resolve(v); };
@@ -137,9 +137,13 @@ function showEmpty(b) {
   el.innerHTML = b.documentCount ? `<span class="bk-badge">${coverIcon}</span><h2>Choose a document</h2><p class="muted">Pick one from the list, or create a new one.</p>` : `<span class="bk-badge">${coverIcon}</span><h2>This notebook is empty</h2><p class="muted">Create a document, or run Deep Research and save the report here.</p><div><button class="btn primary" id="empty-doc">＋ New document</button> <a class="btn" href="research.html">Start Deep Research</a></div>`;
   $('#empty-doc')?.addEventListener('click', newDoc);
 }
+const sortKey = () => { try { return localStorage.getItem('viora_nb_sort') || 'recent'; } catch { return 'recent'; } };
+const sortedDocs = () => { const k = sortKey(), list = [...state.docs]; if (k === 'title') list.sort((a, b) => String(a.title).localeCompare(String(b.title), undefined, { sensitivity: 'base' })); else if (k === 'fav') list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)); return list; };
+$('#doc-sort').value = sortKey();
+$('#doc-sort').onchange = e => { try { localStorage.setItem('viora_nb_sort', e.target.value); } catch {} drawDocList(); };
 function drawDocList() {
   const l = $('#doc-list');
-  l.innerHTML = state.docs.length ? state.docs.map(d => `<li><button data-d="${esc(d.id)}" ${state.doc?.id === d.id ? 'aria-current="true"' : ''}><b>${d.pinned ? '★ ' : ''}${esc(d.title)}</b><small>${d.kind === 'research' ? 'Research report' : 'Note'} · ${esc(ago(d.updatedAt))}</small></button></li>`).join('') : '<li class="muted small" style="padding:8px">No documents found.</li>';
+  l.innerHTML = state.docs.length ? sortedDocs().map(d => `<li><button data-d="${esc(d.id)}" ${state.doc?.id === d.id ? 'aria-current="true"' : ''}><b>${d.pinned ? '★ ' : ''}${esc(d.title)}</b><small>${d.kind === 'research' ? 'Research report' : 'Note'} · ${esc(ago(d.updatedAt))}</small></button></li>`).join('') : '<li class="muted small" style="padding:8px">No documents found.</li>';
   $$('#doc-list [data-d]').forEach(b => b.onclick = () => { $('#doc-nav').classList.remove('open'); $('#toggle-docs').setAttribute('aria-expanded', 'false'); location.hash = `#/n/${state.book.id}/d/${b.dataset.d}`; });
 }
 let dst; $('#doc-search').oninput = () => { clearTimeout(dst); dst = setTimeout(() => state.book && openBook(state.book.id, state.doc?.id || ''), 300); };
@@ -154,8 +158,8 @@ async function openDoc(id, seq) {
   $('#doc-title').value = d.title; fit(); $('#cover-kind').textContent = research ? 'Research report' : 'Document';
   $('#status').textContent = research ? (d.userEdited ? 'Completed · edited' : 'Research complete') : 'Draft'; $('#status').className = 'chip ' + (research ? 'ok' : 'draft');
   const n = (d.sources || []).filter(s => s.analyzed && !s.removed).length;
-  $('#cover-meta').innerHTML = `<span>In ${esc(d.bookTitle)}</span><span>Created ${esc(new Date(d.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' }))}</span><span>Last edited ${esc(ago(d.updatedAt))}</span>${research ? `<span>${n} ${n === 1 ? "source" : "sources"} analyzed</span>` : ''}`;
-  $('#editor-text').value = d.content; setMode(research ? 'read' : (d.content.trim().replace(/^#.*$/m, '').trim() ? 'read' : 'edit'));
+  $('#cover-meta').innerHTML = `<span>In ${esc(d.bookTitle)}</span><span>Created ${esc(new Date(d.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium' }))}</span><span>Last edited ${esc(ago(d.updatedAt))}</span>${research ? `<span>${n} ${n === 1 ? "source" : "sources"} analyzed</span>` : ''}<span id="wc"></span>`;
+  $('#editor-text').value = d.content; updateStats(); setMode(research ? 'read' : (d.content.trim().replace(/^#.*$/m, '').trim() ? 'read' : 'edit'));
   $('#doc-pin').setAttribute('aria-pressed', !!d.pinned); $('#doc-pin').textContent = (d.pinned ? '★' : '☆') + ' Favorite';
   $('#doc-continue').hidden = !research;
   $('#prompt-box').hidden = !research; $('#prompt-text').textContent = 'Research prompt\n' + [d.prompt?.topic, d.prompt?.instructions].filter(Boolean).join('\n\n'); $('#plan-text').textContent = 'Approved plan\n' + (d.plan || '');
@@ -170,11 +174,24 @@ function drawSources() {
     ${(s.usedIn || []).length ? `<p class="muted">Used in: ${esc(s.usedIn.join(', '))}</p>` : ''}${s.limitation ? `<p class="muted">${esc(s.limitation)}</p>` : ''}<button class="btn ghost" data-rm="${esc(s.id)}">Exclude from future research</button></div>`).join('');
   $$('#src-list [data-rm]').forEach(b => b.onclick = async () => { try { const r = await api(`/api/documents/${d.id}/sources/${b.dataset.rm}`, { method: 'DELETE' }); d.sources.find(s => s.id === b.dataset.rm).removed = true; drawSources(); toast(r.note, true); } catch (e) { toast(e.message); } });
 }
+function updateStats() {
+  const el = $('#wc'); if (!el) return;
+  const words = ($('#editor-text').value.replace(/[#*_`>|\[\]()-]+/g, ' ').match(/\S+/g) || []).length;
+  el.textContent = words.toLocaleString() + (words === 1 ? ' word' : ' words') + (words >= 200 ? ' · ' + Math.max(1, Math.round(words / 220)) + ' min read' : '');
+}
+function buildOutline() {
+  const heads = $$('#reader h2, #reader h3'), box = $('#outline');
+  heads.forEach((h, i) => { h.id = 'sec-' + i; });
+  box.hidden = $('#reader').hidden || heads.length < 3;
+  $('#outline-list').innerHTML = heads.map(h => `<li class="${h.tagName === 'H3' ? 'l3' : ''}"><a href="#sec-${h.id.slice(4)}" data-sec="${esc(h.id)}">${esc(h.textContent)}</a></li>`).join('');
+  $$('#outline-list [data-sec]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById(a.dataset.sec)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
+}
 function setMode(m) {
   state.mode = m; const edit = m === 'edit';
   $('#mode-read').setAttribute('aria-pressed', !edit); $('#mode-edit').setAttribute('aria-pressed', edit);
   $('#reader').hidden = edit; $('#editor-text').hidden = !edit; $('#undo').hidden = $('#redo').hidden = !edit;
   if (!edit) $('#reader').innerHTML = render($('#editor-text').value) || '<p class="muted">This document is empty. Switch to Edit to start writing.</p>';
+  buildOutline();
 }
 $('#mode-read').onclick = () => setMode('read'); $('#mode-edit').onclick = () => { setMode('edit'); $('#editor-text').focus(); };
 $('#undo').onclick = () => { $('#editor-text').focus(); document.execCommand('undo'); }; $('#redo').onclick = () => { $('#editor-text').focus(); document.execCommand('redo'); };
@@ -182,7 +199,7 @@ $('#undo').onclick = () => { $('#editor-text').focus(); document.execCommand('un
 /* auto-save: debounced, with visible status and conflict detection */
 function setSave(t) { const el = $('#save-state'); if (el.textContent !== t) el.textContent = t; }
 const fields = () => ({ content: $('#editor-text').value, title: $('#doc-title').value.trim() || state.doc.title });
-function queue() { state.dirty = true; setSave('Unsaved changes…'); clearTimeout(state.saveTimer); state.saveTimer = setTimeout(flush, 700); }
+function queue() { updateStats(); state.dirty = true; setSave('Unsaved changes…'); clearTimeout(state.saveTimer); state.saveTimer = setTimeout(flush, 700); }
 /* One save at a time (a second PUT with a stale updatedAt would look like a conflict). Edits made while saving are saved right after. */
 async function flush() {
   clearTimeout(state.saveTimer); if (!state.doc || !state.dirty) return;
@@ -237,6 +254,45 @@ $('#doc-del').onclick = async () => {
   if (!v) return;
   try { await api('/api/documents/' + d.id, { method: 'DELETE' }); state.dirty = false; state.doc = null; toast('Document deleted.', true); location.hash = `#/n/${state.book.id}`; await openBook(state.book.id, ''); } catch (e) { toast(e.message); }
 };
+
+/* ---------- duplicate, move, print, export everything, copy references, shortcuts ---------- */
+$('#doc-dup').onclick = async () => {
+  await flush(); const d = state.doc; if (!d) return;
+  try {
+    const c = await api(`/api/notebooks/${state.book.id}/documents`, { method: 'POST', body: { title: ('Copy of ' + d.title).slice(0, 120) } });
+    await api('/api/documents/' + c.id, { method: 'PUT', body: { content: $('#editor-text').value } });
+    toast('Duplicated. Sources are not copied to the new document.', true); location.hash = `#/n/${state.book.id}/d/${c.id}`;
+  } catch (e) { toast(e.message); }
+};
+$('#doc-move').onclick = async () => {
+  await flush(); const d = state.doc; if (!d) return;
+  let list; try { list = (await api('/api/notebooks')).notebooks.filter(b => b.id !== state.book.id); } catch (e) { return toast(e.message); }
+  if (!list.length) return toast('Create another notebook first, then you can move documents into it.');
+  const v = await ask({ title: 'Move document', text: `Choose where “${d.title}” should go.`, fields: [{ name: 'to', label: 'Notebook', options: list.map(b => ({ value: b.id, label: b.title })) }], ok: 'Move' });
+  if (!v?.to) return;
+  try { await api('/api/documents/' + d.id, { method: 'PUT', body: { bookId: v.to } }); state.doc = null; toast('Moved to ' + (list.find(b => b.id === v.to)?.title || 'notebook') + '.', true); location.hash = `#/n/${v.to}/d/${d.id}`; } catch (e) { toast(e.message); }
+};
+$('#doc-print').onclick = async () => { await flush(); setMode('read'); setTimeout(() => print(), 50); };
+$('#book-export').onclick = async () => {
+  await flush(); const b = state.book; if (!b) return;
+  try {
+    const full = await api('/api/notebooks/' + b.id), parts = [`# ${b.title}\n\n${b.description ? '> ' + b.description + '\n\n' : ''}Exported ${new Date().toLocaleDateString(undefined, { dateStyle: 'long' })} · ${full.documents.length} document(s)`];
+    for (let i = 0; i < full.documents.length; i++) { toast(`Collecting documents… ${i + 1}/${full.documents.length}`); const d = await api('/api/documents/' + full.documents[i].id); parts.push(String(d.content || '').trim() || '# ' + d.title); }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([parts.join('\n\n---\n\n') + '\n'], { type: 'text/markdown' })); a.download = (b.title.replace(/[^\w .-]+/g, '') || 'notebook') + '.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('Notebook exported.', true);
+  } catch (e) { toast(e.message); }
+};
+$('#src-copy').onclick = async () => {
+  const list = (state.doc?.sources || []).filter(s => !s.removed && s.analyzed);
+  const text = (list.length ? list : (state.doc?.sources || []).filter(s => !s.removed)).map((s, i) => `${s.label || 'S' + (i + 1)}. ${s.title}${s.publisher ? ' — ' + s.publisher : ''}${s.publishedAt ? ' (' + s.publishedAt + ')' : ''}. ${s.url}`).join('\n');
+  try { await navigator.clipboard.writeText(text); toast('References copied.', true); } catch { toast('Copy failed. Select the sources and copy them manually.'); }
+};
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || $('#workspace').hidden || $('#doc').hidden || $('#dlg').open) return;
+  const k = e.key.toLowerCase();
+  if (k === 's') { e.preventDefault(); flush().then(() => state.doc && !state.dirty && toast('Saved.', true)); }
+  else if (k === 'e') { e.preventDefault(); if (state.mode === 'edit') setMode('read'); else { setMode('edit'); $('#editor-text').focus(); } }
+});
 
 /* ---------- shell: icons, mobile navigation, boot ---------- */
 $$('[data-book]').forEach(e => e.insertAdjacentHTML('afterbegin', coverIcon));

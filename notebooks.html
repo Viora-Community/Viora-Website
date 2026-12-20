@@ -51,11 +51,12 @@
           <input id="book-title" aria-label="Notebook title" maxlength="120">
           <input id="book-desc" aria-label="Notebook description" maxlength="400" placeholder="Add a description">
         </div>
-        <div class="ws-actions"><button id="book-pin" class="btn ghost" aria-pressed="false">☆ Favorite</button><button id="book-del" class="btn danger">Delete notebook</button></div>
+        <div class="ws-actions"><button id="book-export" class="btn ghost" title="Download every document in this notebook as one Markdown file">Export all .md</button><button id="book-pin" class="btn ghost" aria-pressed="false">☆ Favorite</button><button id="book-del" class="btn danger">Delete notebook</button></div>
       </header>
       <div class="ws-grid">
         <aside id="doc-nav" class="doc-nav" aria-label="Documents">
           <button id="new-doc" class="btn primary block">＋ New document</button>
+          <select id="doc-sort" aria-label="Sort documents"><option value="recent">Recently edited</option><option value="title">Title A–Z</option><option value="fav">Favorites first</option></select>
           <input id="doc-search" type="search" placeholder="Search this notebook" aria-label="Search within this notebook" autocomplete="off">
           <ul id="doc-list" class="doc-list"></ul>
         </aside>
@@ -69,18 +70,19 @@
               <div class="seg" role="group" aria-label="View mode"><button id="mode-read" aria-pressed="true">Read</button><button id="mode-edit" aria-pressed="false">Edit</button></div>
               <button id="ask-viora" class="btn ghost" title="Write with Viora (type / or press Ctrl+/)">✦ Ask Viora</button><button id="undo" class="btn ghost" hidden>Undo</button><button id="redo" class="btn ghost" hidden>Redo</button>
               <button id="doc-pin" class="btn ghost" aria-pressed="false">☆ Favorite</button>
-              <button id="doc-copy" class="btn ghost">Copy</button><button id="doc-export" class="btn ghost">Export .md</button>
+              <button id="doc-copy" class="btn ghost">Copy</button><button id="doc-export" class="btn ghost">Export .md</button><button id="doc-print" class="btn ghost" title="Print or save as PDF">Print / PDF</button><button id="doc-dup" class="btn ghost">Duplicate</button><button id="doc-move" class="btn ghost">Move</button>
               <button id="doc-continue" class="btn ghost" hidden>Continue research</button><button id="doc-del" class="btn danger">Delete</button>
             </div>
             <div class="paper">
               <header id="cover" class="cover"><p class="eyebrow" id="cover-kind"></p><textarea id="doc-title" class="doc-title" rows="1" aria-label="Document title" maxlength="120"></textarea><div id="cover-meta" class="cover-meta"></div></header>
+              <nav id="outline" class="outline" aria-label="On this page" hidden><details open><summary>On this page</summary><ol id="outline-list"></ol></details></nav>
               <div id="reader" class="prose"></div>
               <textarea id="editor-text" class="edit-area" aria-label="Document text (Markdown)" spellcheck="true" hidden></textarea>
               <details id="prompt-box" class="prompt-box" hidden><summary>Original prompt and approved plan (read-only)</summary><pre id="prompt-text"></pre><pre id="plan-text"></pre></details>
             </div>
           </article>
         </section>
-        <aside id="src-panel" class="src-panel" hidden><details id="src-details" open><summary>Sources <span id="src-count" class="chip"></span></summary><div id="src-list" class="srcs"></div></details></aside>
+        <aside id="src-panel" class="src-panel" hidden><details id="src-details" open><summary>Sources <span id="src-count" class="chip"></span></summary><div id="src-list" class="srcs"></div><button id="src-copy" class="btn ghost" type="button">Copy references</button></details></aside>
       </div>
     </main>
   </div>
