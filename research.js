@@ -60,7 +60,13 @@ const busy = on => { for (const id of ['#start-now', '#make-plan', '#gen-instr',
 async function ensureBrief(say) {
   try { say('Writing the instructions…'); await draftInstructions(false); } catch {}
 }
-async function makePlan() { return (await api('/api/research/plan', { method: 'POST', body: brief() })).plan; }
+/* A busy or slow AI provider (HTTP 502) is retried once before the person sees an error. */
+async function makePlan() {
+  for (let attempt = 0; ; attempt++) {
+    try { return (await api('/api/research/plan', { method: 'POST', body: brief() })).plan; }
+    catch (e) { if (e.status !== 502 || attempt) throw e; $('#plan-status').textContent = 'The AI is slow right now, trying again…'; }
+  }
+}
 async function startJob(plan) {
   const urls = $('#manual-urls').value.split('\n').map(s => s.trim()).filter(Boolean);
   job = await api('/api/research/jobs', { method: 'POST', body: { ...brief(), plan, manualUrls: urls, bookId: $('#book').value || undefined, requestId: crypto.randomUUID() } });
