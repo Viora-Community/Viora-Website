@@ -36,6 +36,7 @@ export function classify(text, { hasPage = false, hasVisual = false } = {}) {
 /** Use web search only for explicit research mode or prompts classified as needing fresh evidence. */
 export function shouldSearch(text, { assistant = 'auto', enabled = true, hasPage = false, hasVisual = false } = {}) {
   if (!enabled || assistant === 'human') return false;
+  if (assistant === 'search') return true; // Pro Search was chosen on purpose: it always searches
   return classify(text, { hasPage, hasVisual }).assistant === 'search';
 }
 

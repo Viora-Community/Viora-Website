@@ -30,8 +30,8 @@ test('web search is reserved for research signals or explicit research mode', ()
   assert.equal(shouldSearch('Why does this Python loop never end?', { assistant: 'math' }), false);
   assert.equal(shouldSearch('What happened in tech news today?', { assistant: 'auto' }), true);
   assert.equal(shouldSearch('Find recent studies on sleep', { assistant: 'flash' }), true);
-  assert.equal(shouldSearch('Explain photosynthesis', { assistant: 'search' }), false);
-  assert.equal(shouldSearch('Who wrote Fancy Bear Goes Phishing?', { assistant: 'search' }), false);
+  assert.equal(shouldSearch('Explain photosynthesis', { assistant: 'search' }), true);
+  assert.equal(shouldSearch('Who wrote Fancy Bear Goes Phishing?', { assistant: 'search' }), true);
   assert.equal(shouldSearch('Search the internet for the contents of Fancy Bear Goes Phishing', { assistant: 'flash' }), true);
   assert.equal(shouldSearch('What is the latest figure in this report?', { assistant: 'flash', hasPage: true }), false);
   assert.equal(shouldSearch('Search outside this report for current figures', { assistant: 'flash', hasPage: true }), true);
@@ -91,7 +91,8 @@ test('stable knowledge, history, code and maths stay off the web', () => {
   for (const q of ['Explain how the Roman Republic fell', 'What is the capital of France?', 'Explain what a closure is in JavaScript', 'Write a poem about autumn', 'What is the Pythagorean theorem?'])
     assert.equal(shouldSearch(q, { assistant: 'auto' }), false, q);
   assert.equal(classify('Explain how cryptography works in simple terms').assistant, 'flash');
-  assert.equal(shouldSearch('Explain how the Roman Republic fell', { assistant: 'search' }), false);
+  assert.equal(shouldSearch('Explain how the Roman Republic fell', { assistant: 'search' }), true);
+  assert.equal(shouldSearch('Explain how the Roman Republic fell', { assistant: 'search', enabled: false }), false);
 });
 
 test('current-event questions and explicit research requests search while stable essays do not', () => {
