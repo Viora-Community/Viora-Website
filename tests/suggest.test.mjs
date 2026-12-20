@@ -83,7 +83,7 @@ test('fetchFollowUps tries again once after a slow, failed or empty answer, and 
   assert.deepEqual(r.out, []); assert.equal(r.calls, 0); assert.deepEqual(r.warns, [], 'a cancelled request makes no call and no noise');
 });
 
-test('loadStarters keeps a set for five hours, refetches after that, and falls back to the saved set when offline', async () => {
+test('loadStarters keeps a set for two hours, refetches after that, and falls back to the saved set when offline', async () => {
   let clock = 1_000_000, calls = 0, fail = false;
   const storage = memory();
   const body = n => ({ prompts: [{ text: 'Why is the launch everywhere today?', kind: 'trending' }, { text: 'Help me enter college', kind: 'help' }, { text: 'x', kind: 'help' }, { text: `Set number ${n} prompt`, kind: 'weird' }], refreshAt: clock + STARTER_TTL_MS, source: 'live' });
@@ -93,9 +93,9 @@ test('loadStarters keeps a set for five hours, refetches after that, and falls b
   assert.deepEqual(first.prompts.map(p => p.kind), ['trending', 'help', 'help'], 'a too-short prompt is dropped and an unknown kind becomes help');
   assert.equal(calls, 1);
   clock += STARTER_TTL_MS - 1000;
-  assert.deepEqual(await load(), first); assert.equal(calls, 1, 'no request inside five hours');
+  assert.deepEqual(await load(), first); assert.equal(calls, 1, 'no request inside two hours');
   clock += 2000; fail = true;
-  assert.deepEqual(await load(), first, 'offline after five hours: the saved set is still shown');
+  assert.deepEqual(await load(), first, 'offline after two hours: the saved set is still shown');
   fail = false;
   const next = await load();
   assert.equal(calls, 3); assert.match(next.prompts[2].text, /Set number 3/);

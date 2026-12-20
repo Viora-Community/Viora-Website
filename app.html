@@ -1189,7 +1189,7 @@ function routeDetails(t, c) {
   return classify(t, { hasPage: files.length > 0, hasVisual: visualFiles(c).length > 0 });
 }
 function route(t, c) { return routeDetails(t, c).assistant; }
-/* New-chat starters. Viora writes them every five hours: what people are talking about online plus "help me" prompts. Only the
+/* New-chat starters. Viora writes them every two hours: what people are talking about online plus "help me" prompts. Only the
    general assistants use them; Math & Code and the Humanizer keep prompts that fit what they do. */
 let starters = null;
 const starterPrompts = a => (starters?.prompts?.length && ['auto', 'flash', 'search'].includes(asst)) ? starters.prompts : a.s.map(text => ({ text }));
@@ -1197,7 +1197,7 @@ let starterRetry = 0;
 async function refreshStarters(force = false) {
   if (!S.token) return;
   const next = await loadStarters({ api: API, token: S.token, storage: localStorage, force });
-  /* The server is still building today's set (or could not reach the news yet): look again in a few minutes instead of waiting five hours. */
+  /* The server is still building today's set (or could not reach the news yet): look again in a few minutes instead of waiting two hours. */
   if (!next || next.source === 'fallback' || next.refreshAt <= Date.now()) {
     clearTimeout(starterRetry);
     starterRetry = setTimeout(() => { void refreshStarters(true); }, 3 * 60 * 1000);
@@ -2934,7 +2934,7 @@ $('#a-copy').onclick = () => { navigator.clipboard?.writeText($('#a-code').value
 $('#a-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('#a-code').value])); a.download = 'viora-' + Date.now() + '.' + (EXT[artL] || 'txt'); a.click(); };
 
 paintTopAccount();
-void refreshStarters(); /* shows the saved set at once and fetches a new one when five hours have passed */
+void refreshStarters(); /* shows the saved set at once and fetches a new one when two hours have passed */
 fetch(API + '/api/verify', { headers: { Authorization: 'Bearer ' + S.token } }).then(r => { if (r.status === 401) { localStorage.removeItem('viora_session'); location.replace('login.html'); } }).catch(() => {});
 NP.keepWarm(API + '/api/verify'); // only wakes the server; it needs no token
 /* draft: what you were typing survives a reload */
