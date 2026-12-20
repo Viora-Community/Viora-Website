@@ -46,7 +46,7 @@ export function suggestFollowUps(reply, { assistant = 'flash', userText = '', ha
 
 /* ---------- Viora-written follow-ups and new-chat starters (server: /api/followups and /api/starters) ---------- */
 
-export const STARTER_TTL_MS = 5 * 60 * 60 * 1000; // the server rebuilds starters every five hours; the browser asks no more often than that
+export const STARTER_TTL_MS = 2 * 60 * 60 * 1000; // the server rebuilds starters every two hours; the browser asks no more often than that
 const STARTER_KEY = 'viora_starters_v1';
 const clean = (list, max, maxLen = 90) => (Array.isArray(list) ? list : [])
   .filter(item => typeof item === 'string').map(item => item.replace(/\s+/g, ' ').trim())
@@ -95,7 +95,7 @@ export async function fetchFollowUps({ fetchImpl = fetch, api, token, messages, 
 
 /**
  * Starter prompts for an empty chat: what people are talking about now plus "help me" prompts. The set is kept in the browser for
- * five hours, matching the server, and a stale or failed fetch falls back to the last saved set (or null, and the page shows its own).
+ * two hours, matching the server, and a stale or failed fetch falls back to the last saved set (or null, and the page shows its own).
  */
 export async function loadStarters({ fetchImpl = fetch, api, token, storage = null, now = Date.now, force = false }) {
   const read = () => { try { return JSON.parse(storage?.getItem(STARTER_KEY) || 'null'); } catch { return null; } };
