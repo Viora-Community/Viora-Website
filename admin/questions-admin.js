@@ -48,7 +48,7 @@
       el('div', { class: 'card-body' },
         el('p', { text: cur ? `Written ${when(cur.generatedAt)} · next set in ${left(remaining)}` : 'No set has been written since the server started.' }),
         cur ? el('p', { class: 'subtle', text: SOURCE[cur.source] || cur.source }) : null,
-        data.lastBuild && !data.lastBuild.ok ? el('p', { class: 'subtle', text: `Last attempt (${when(data.lastBuild.at)}) did not get fresh topics${data.lastBuild.error ? ': ' + data.lastBuild.error : ''}. The previous topics stay in use and Viora tries again soon.` }) : null,
+        data.lastBuild && !data.lastBuild.ok ? el('p', { class: 'subtle', text: `Last attempt (${when(data.lastBuild.at)}) did not get fresh topics. ${data.lastBuild.reason || data.lastBuild.error || ''} ${cur?.source === 'live' ? 'The previous topics stay in use' : 'People see the built-in help prompts until a build works'}, and Viora tries again in a few minutes.`.replace(/\s+/g, ' ') }) : null,
         (() => {
           const b = el('button', { class: 'btn primary', type: 'button', id: 'questions-write-now', text: busy || data.building ? 'Viora is writing…' : 'Write new questions now' });
           if (busy || data.building) b.disabled = true;
@@ -85,7 +85,7 @@
     busy = true; message = ''; render();
     try {
       data = await api('/api/admin/starters/refresh', { method: 'POST', body: '{}' });
-      message = data.ok ? 'Viora wrote a new set from today’s headlines.' : 'Viora could not reach fresh headlines, so the previous topics stay in use.';
+      message = data.ok ? 'Viora wrote a new set from today’s headlines.' : 'Viora could not write a new set. The reason is shown under “Right now”.';
     } catch (e) {
       if (e.body?.current !== undefined) data = e.body;
       message = e.message;
