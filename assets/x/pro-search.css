@@ -1,0 +1,110 @@
+/* Pro Search: how research looks while it runs and once it has sources.
+   Styling only. It builds on the classes from sources.js and writing.css and uses the app's own colour variables,
+   so light, dark and accent colours all follow the theme. */
+
+/* ---- Research depth picker ---- */
+.research-mode{
+  gap:10px;padding:8px 12px;margin:0 0 8px;border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line));
+  border-radius:14px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 9%,transparent),transparent 70%);
+}
+.research-mode label{font-weight:650;color:var(--paper);letter-spacing:.01em}
+.research-mode label::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--accent);vertical-align:1px;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.research-mode select{
+  padding:6px 30px 6px 12px;border-color:color-mix(in srgb,var(--accent) 40%,var(--line));font-weight:600;cursor:pointer;
+  transition:border-color .15s,box-shadow .15s;
+}
+.research-mode select:hover,.research-mode select:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent);outline:0}
+.research-mode small{flex:1 1 180px;min-width:0}
+
+/* ---- "Searching the web" indicator ---- */
+#thread .web-searching{
+  position:relative;overflow:hidden;border-radius:12px;
+  background:color-mix(in srgb,var(--accent) 7%,var(--ink-2,transparent));
+  border:1px solid color-mix(in srgb,var(--accent) 24%,var(--line));
+}
+#thread .web-searching::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--accent) 16%,transparent) 50%,transparent 70%);
+  transform:translateX(-100%);animation:ps-sheen 1.9s ease-in-out infinite;
+}
+@keyframes ps-sheen{to{transform:translateX(100%)}}
+
+/* ---- Sources header ---- */
+#thread .src-block{margin-top:14px}
+#thread .src-block>summary.sources-head{
+  display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:8px 12px;
+  border:1px solid color-mix(in srgb,var(--accent) 20%,var(--line));border-radius:12px;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 8%,transparent),transparent 75%);
+  color:var(--paper);font-size:12.5px;font-weight:650;letter-spacing:.01em;
+  transition:border-color .15s,background .15s;
+}
+#thread .src-block>summary.sources-head:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+#thread .src-block>summary.sources-head::after{
+  content:"";margin-left:auto;width:7px;height:7px;flex:none;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);
+  transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s;
+}
+#thread .src-block[open]>summary.sources-head::after{transform:rotate(225deg) translate(-2px,-2px)}
+#thread .src-stack .vfav{border-radius:6px;box-shadow:0 0 0 2px var(--ink-2,var(--raised));transition:transform .15s}
+#thread .src-block>summary:hover .src-stack .vfav{transform:translateY(-2px)}
+
+/* ---- Source cards ---- */
+#thread .src-grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+#thread .src-entry{
+  position:relative;border-radius:14px;border-color:color-mix(in srgb,var(--line) 85%,transparent);
+  box-shadow:0 1px 2px color-mix(in srgb,#171323 6%,transparent);
+  transition:border-color .18s,box-shadow .18s,transform .18s;
+  animation:ps-rise .38s cubic-bezier(.2,.7,.2,1) both;
+}
+#thread .src-entry::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:3px;border-radius:14px 14px 0 0;
+  background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 30%,transparent));opacity:.0;transition:opacity .18s;
+}
+#thread .src-entry:hover,#thread .src-entry:focus-within{
+  border-color:color-mix(in srgb,var(--accent) 55%,var(--line));transform:translateY(-2px);
+  box-shadow:0 10px 26px color-mix(in srgb,var(--accent) 14%,transparent);
+}
+#thread .src-entry:hover::before,#thread .src-entry:focus-within::before{opacity:1}
+#thread .src-entry:nth-child(2){animation-delay:.04s}
+#thread .src-entry:nth-child(3){animation-delay:.08s}
+#thread .src-entry:nth-child(4){animation-delay:.12s}
+#thread .src-entry:nth-child(5){animation-delay:.16s}
+#thread .src-entry:nth-child(n+6){animation-delay:.2s}
+@keyframes ps-rise{from{opacity:0;transform:translateY(8px)}}
+
+#thread .src-entry>a.src-card{gap:6px;padding:13px 14px 12px}
+#thread .src-entry>a.src-card:hover,#thread .src-entry>a.src-card:focus-visible{border-color:transparent;outline:0}
+#thread .src-top{gap:8px}
+#thread .src-top .vfav{border-radius:6px;box-shadow:0 0 0 1px color-mix(in srgb,var(--line) 80%,transparent)}
+#thread .src-site{font-size:12.5px}
+#thread .src-n{
+  min-width:22px;height:22px;border-radius:7px;font-weight:700;font-size:11.5px;
+  background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);
+}
+#thread .src-title{font-size:14.5px;font-weight:620;line-height:1.35;letter-spacing:-.005em}
+#thread .src-snip{-webkit-line-clamp:3;line-height:1.45}
+#thread .src-retrieval{
+  display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;padding-top:8px;border-top:1px dashed color-mix(in srgb,var(--line) 80%,transparent);
+  font-size:10.5px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--faint);
+}
+#thread .src-preview{padding:0 14px 11px}
+#thread .src-preview summary{font-size:12px}
+
+/* ---- In-answer citations ---- */
+#thread a.cite{
+  padding:0 6px 0 4px;border-radius:7px;text-decoration:none;font-weight:650;
+  background:color-mix(in srgb,var(--accent) 11%,transparent);transition:background .15s;
+}
+#thread a.cite:hover{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+
+/* ---- Research status note under the answer ---- */
+#thread .msg.assistant .note{border-radius:10px}
+
+@media (max-width:640px){
+  #thread .src-grid{grid-template-columns:minmax(0,1fr)}
+  .research-mode{padding:8px 10px}
+}
+@media (prefers-reduced-motion:reduce){
+  #thread .web-searching::after{animation:none;display:none}
+  #thread .src-entry{animation:none;transition:none}
+  #thread .src-entry:hover,#thread .src-entry:focus-within{transform:none}
+}
