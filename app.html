@@ -1058,7 +1058,7 @@ const weatherUnitKey = 'viora_weather_unit_' + S.email;
 const weatherLocale = new Intl.Locale(navigator.language || 'en').region;
 let weatherUnit = ls.get(weatherUnitKey, ['US', 'LR', 'MM'].includes(weatherLocale) ? 'F' : 'C') === 'F' ? 'F' : 'C';
 const pending = [];
-let tone = normLevel(ls.get('viora_tone', null)), chats = ls.get(key, []), cur = null, asst = ls.get('viora_assistant', 'auto'), web = ls.get('viora_web', true), researchDepth = ls.get('viora_research_depth', 'quick') === 'deep' ? 'deep' : 'quick', busy = null, filter = '', editingTurn = null;
+let tone = normLevel(ls.get('viora_tone', null)), chats = ls.get(key, []), cur = null, asst = ls.get('viora_assistant', 'auto'), web = ls.get('viora_web', true), researchDepth = ls.get('viora_research_depth', 'deep') === 'deep' ? 'deep' : 'quick', busy = null, filter = '', editingTurn = null;
 if (!A[asst]) asst = 'auto';
 chats.forEach(c => { if (c.page && !c.page.files) c.page.files = [{ id: 'o', name: c.page.title || c.page.source || 'Page', text: c.page.text || '', source: c.page.source }]; });
 /* A reply that was still running when the page closed can never finish. Say so once, instead of showing an
@@ -1798,6 +1798,8 @@ async function send(text) {
   if (writingIntent) context.instructions = [context.instructions, WRITING_GUIDANCE].filter(Boolean).join('\n\n');
   else if (!humanizerOnly) context.instructions = [context.instructions, COPY_GUIDANCE].filter(Boolean).join('\n\n');
   if (!humanizerOnly) context.instructions = withSmartRule(context.instructions);
+  /* The model has no clock: give it today's date so "how long until", "this year" and recency judgements are right. Put first, since the server cuts the tail of long instructions. */
+  if (!humanizerOnly) context.instructions = 'Today is ' + new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ' (' + TZ + ').\n\n' + context.instructions;
   m.searching = false; m.stage = canResearch ? 'Understanding whether web research is needed…' : 'Preparing your files and context…';
   { /* what Viora is working with, said plainly: routing and the context that was actually attached */
     const parts = [asst === 'auto' ? 'Routed to ' + A[eff].n : 'Using ' + A[eff].n];
@@ -1914,7 +1916,8 @@ async function send(text) {
     // Keep streaming updates responsive without repainting the full reply on every frame.
     const schedulePaint = () => {
       if (raf || paintTimer) return;
-      const delay = Math.max(0, 60 - (performance.now() - lastPaintAt));
+      /* Long answers cost more to re-render as Markdown, so they repaint a little less often (60 ms up to ~220 ms). */
+      const delay = Math.max(0, 60 + Math.min(160, Math.floor((m.content || '').length / 40)) - (performance.now() - lastPaintAt));
       if (delay) {
         paintTimer = setTimeout(() => { paintTimer = 0; schedulePaint(); }, delay);
         return;
