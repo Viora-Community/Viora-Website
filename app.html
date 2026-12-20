@@ -1415,6 +1415,7 @@ function render() {
   rendered = { id: c ? c.id : null };
   const humanizer = asst === 'human'; th.hidden = humanizer; $('#humanizer-studio').hidden = !humanizer; $('#composer').hidden = humanizer; syncHumanizer();
   const prompts = videos.length ? ['Summarize this video in order', 'Describe the main actions and scene changes', 'What is visible near the beginning and end?', 'Read any text visible in the frames'].map(text => ({ text })) : starterPrompts(a);
+  prompts.splice(3); /* the start-of-chat screen shows only 3 suggestions */
   const editHasAttachments = !!(c?.page?.files?.length || pending.some(p => !p.err));
   const editableIndex = c ? editableUserIndex(c.messages, { busy: !!busy, hasChatAttachments: editHasAttachments }) : -1;
   th.innerHTML = has ? c.messages.map((m, i) => msgHtml(m, i, i === c.messages.length - 1 && !busy, !painted.has(m), !!busy && i === c.messages.length - 1 && m.role === 'assistant', i === editableIndex)).join('') : `<section id="welcome" class="welcome welcome-v2">
