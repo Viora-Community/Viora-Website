@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="assets/x/sources.css">
 <link rel="stylesheet" href="assets/x/attach.css">
 <link rel="stylesheet" href="assets/x/upload-cards.css?v=20261219">
+<link rel="stylesheet" href="assets/x/image-gallery.css?v=20261220">
 <link rel="stylesheet" href="assets/x/netperf.css">
 <link rel="stylesheet" href="assets/x/weather.css?v=20261205-3d">
 <link rel="stylesheet" href="assets/x/credits.css?v=20261213-2">
@@ -1007,6 +1008,7 @@ import { retrieveMemory, retrieveNotes, wrapUntrusted, extractPersonalMemories, 
 import { LIMITS, fmtSize, fmtTime, sniff, IMG_OK, VID_OK, videoSampleTimes, validateVisualPayload } from './assets/x/media.js';
 import * as NP from './assets/x/netperf.js';
 import { card as uploadCard } from './assets/x/upload-cards.js?v=20261213-1';
+import { normalizeEvent as normalizePics, galleryHtml, wireGallery } from './assets/x/image-gallery.js?v=20261220';
 import { parseVideoUrl, findVideoLink, embedUrl, canonicalUrl, fetchVideoMeta, fetchTranscript, fetchDirectVideo, directFileName, buildVideoText, PROVIDER_NAMES } from './assets/x/video-link.js?v=20261219';
 import * as LOC from './assets/x/location.js';
 import * as Weather from './assets/x/weather.js';
@@ -1378,7 +1380,7 @@ function msgHtml(m, i, last, enter, live, editable = false) {
   const followUps = fuList.length ? `<div class="fu-row" role="group" aria-label="Suggested follow-ups">${fuList.map(t => `<button type="button" class="fu-chip" data-fu="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
   const contBtn = cutOff ? `<button class="msg-act msg-continue" type="button" data-continue title="Continue generating" aria-label="Continue generating">${ic('bolt')}<span>Continue</span></button>` : '';
   const searchIndicator = m.searching ? '<div class="web-searching" role="status">Searching the web…</div>' : '';
-  return `<div class="msg assistant${writing ? ' writing-artifact' : ''}${last && busy ? ' streaming' : ''}${live && !m.content ? ' thinking' : ''}${enter ? ' enter' : ''}"><span class="who who-viora" title="Viora · ${esc(A[m.eff || 'flash'].n)}"><img src="assets/mark.png" alt=""></span>${sw}${evidenceNote}${note ? `<div class="sources-head">${esc(note)}</div>` : ''}${m.trace ? T.thinkHtml(m.trace, { id: 't' + i, phase: thinkPhase(m, live), open: thinkOpen.has(m) }) : ''}${LX.activityHtml(m.linux, m.linuxSummary, { idx: i, live: live && last, open: linuxOpen.has(m) || (live && last) })}${m.weather ? Weather.weatherCardHtml(m.weather, weatherUnit, i) : ''}${searchIndicator}${writing ? writingBlockHtml(m, i, last) : `<div class="body" id="b${i}">${m.content ? mdx(m.content, m.src) : ''}</div>`}${window.VioraPlugins && (m.content || !live || m.plugins) ? window.VioraPlugins.cardsHtml(m.plugins, i, live && last) : ''}${plannerCardsHtml(m.planner)}${srcs}<div class="msg-actions">${writing ? '' : `<button class="msg-act" data-copy="${i}" title="Copy" aria-label="Copy">${ic('copy')}</button>`}${m.content && !m.err && !(last && busy) ? `<button class="msg-act msg-speak" type="button" data-speak="${i}" title="Read aloud" aria-label="Read this reply aloud" aria-pressed="false">${ic('speaker')}</button>` : ''}${/```/.test(m.content || '') ? `<button class="msg-act" data-art="${i}" title="Open in the code editor" aria-label="Open in the code editor">${ic('edit')}</button>` : ''}${!writing && ((last && !busy && !m.planner) || m.err) ? `<button class="msg-act" data-regen title="Regenerate" aria-label="Regenerate">${ic('regen')}</button>` : ''}<button class="msg-act" data-remember="${i}" title="Save the question and context to Memory" aria-label="Save context to Memory">${ic('note')}</button>${contBtn}</div>${followUps}</div>`;
+  return `<div class="msg assistant${writing ? ' writing-artifact' : ''}${last && busy ? ' streaming' : ''}${live && !m.content ? ' thinking' : ''}${enter ? ' enter' : ''}"><span class="who who-viora" title="Viora · ${esc(A[m.eff || 'flash'].n)}"><img src="assets/mark.png" alt=""></span>${sw}${evidenceNote}${note ? `<div class="sources-head">${esc(note)}</div>` : ''}${m.trace ? T.thinkHtml(m.trace, { id: 't' + i, phase: thinkPhase(m, live), open: thinkOpen.has(m) }) : ''}${LX.activityHtml(m.linux, m.linuxSummary, { idx: i, live: live && last, open: linuxOpen.has(m) || (live && last) })}${m.weather ? Weather.weatherCardHtml(m.weather, weatherUnit, i) : ''}${m.pics ? galleryHtml(m.pics, { index: i, failed: m.imgFailed || [], live: live }) : ''}${searchIndicator}${writing ? writingBlockHtml(m, i, last) : `<div class="body" id="b${i}">${m.content ? mdx(m.content, m.src) : ''}</div>`}${window.VioraPlugins && (m.content || !live || m.plugins) ? window.VioraPlugins.cardsHtml(m.plugins, i, live && last) : ''}${plannerCardsHtml(m.planner)}${srcs}<div class="msg-actions">${writing ? '' : `<button class="msg-act" data-copy="${i}" title="Copy" aria-label="Copy">${ic('copy')}</button>`}${m.content && !m.err && !(last && busy) ? `<button class="msg-act msg-speak" type="button" data-speak="${i}" title="Read aloud" aria-label="Read this reply aloud" aria-pressed="false">${ic('speaker')}</button>` : ''}${/```/.test(m.content || '') ? `<button class="msg-act" data-art="${i}" title="Open in the code editor" aria-label="Open in the code editor">${ic('edit')}</button>` : ''}${!writing && ((last && !busy && !m.planner) || m.err) ? `<button class="msg-act" data-regen title="Regenerate" aria-label="Regenerate">${ic('regen')}</button>` : ''}<button class="msg-act" data-remember="${i}" title="Save the question and context to Memory" aria-label="Save context to Memory">${ic('note')}</button>${contBtn}</div>${followUps}</div>`;
 }
 let shown = null, rendered = { id: null }, lastAsst = null; const painted = new WeakSet();
 function syncThink() {
@@ -1959,6 +1961,7 @@ async function send(text) {
         }
         else if (j.viora_plugin_call) { m.plugins ||= []; if (window.VioraPlugins) window.VioraPlugins.add(m.plugins, j.viora_plugin_call); else m.plugins.push(j.viora_plugin_call); render(); }
         else if (j.viora_linux_summary) { LX.applySummary(m, j.viora_linux_summary); refreshLinuxUsage(); render(); }
+        else if (j.viora_images) { const pics = normalizePics(j.viora_images); if (pics) { m.pics = pics; m.imgFailed = []; render(); } }
         else if (j.viora_think) { const tn = thinkNote(j.viora_think); if (tn) { m.note = [m.note, tn].filter(Boolean).join(' · '); T.note(tr, 'think', 'Think', tn, { keep: 1 }); } }
         else if (j.viora_quality) { m.note = [m.note, 'Answer reviewed for completeness and relevance.'].filter(Boolean).join(' · '); T.note(tr, 'review', 'Checked for completeness and relevance', '', { keep: 1 }); }
         else if (j.viora_notes) { m.note = [m.note, ...(j.viora_notes.notes || []).slice(0, 3).map(String)].filter(Boolean).join(' · '); }
@@ -2435,6 +2438,11 @@ addEventListener('dragleave', e => { if (hasF(e) && --dn <= 0) { dn = 0; $('#dro
 addEventListener('dragover', e => { if (hasF(e)) e.preventDefault(); });
 addEventListener('drop', e => { if (hasF(e)) { e.preventDefault(); dn = 0; $('#dropov').hidden = true; addFiles(e.dataTransfer.files); } });
 $('#input').addEventListener('paste', e => { const fs = e.clipboardData?.files; if (fs && fs.length) { e.preventDefault(); addFiles(fs); } });
+/* Pictures in answers: click to enlarge, and a picture that will not load is hidden instead of showing a broken icon. */
+wireGallery({
+  getGallery: index => { const m = chat()?.messages[index]; return m?.pics ? { ...m.pics, failed: m.imgFailed || [] } : null; },
+  onFail: (index, id) => { const m = chat()?.messages[index]; if (m?.pics && !(m.imgFailed ||= []).includes(id)) { m.imgFailed.push(id); render(); } }
+});
 document.addEventListener('click', e => {
   const vw = e.target.closest('[data-vw]'); if (vw) { const f = chat()?.page?.files.find(x => x.id === vw.dataset.vw); if (f?.vl) openVideo(f.vl, f.name); return; }
   const vadd = e.target.closest('[data-vl-add]'); if (vadd) { const v = findVideoLink($('#input').value); if (v) attachVideo(v).catch(err => toast(err.message || 'Could not attach that video.')); return; }
