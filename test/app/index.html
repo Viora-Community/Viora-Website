@@ -1981,6 +1981,7 @@ async function send(text) {
           m.timing = { ...m.timing, ...j.viora_metrics }; render();
         }
         else { const t = j.choices?.[0]?.delta?.content; if (t) { if (m.timing.firstTokenMs == null) m.timing.firstTokenMs = Math.round(performance.now() - timingStart);
+          if (shouldGenerateTitle(c)) void generateConversationTitle(c); /* the topic has started: Viora rewrites the sidebar title now, not after the whole answer */
           if (!m.content) { const cur = T.current(tr); if (cur && cur.k === 'search') T.end(tr, 'search', 'The reply started without a source list'); if (!cur || cur.k !== 'write') T.begin(tr, 'write', wrote++ ? 'Refining my response' : 'Writing your answer'); }
           m.content += t; voiceEvent('viora:reply-delta', { chatId: c.id, index: idx, text: m.content }); } }
       } catch {}
@@ -2087,7 +2088,7 @@ async function generateConversationTitle(c) {
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.token },
       body: JSON.stringify({
         assistant: 'flash', web: false, max_tokens: 48, temperature: 0.2,
-        context: { instructions: 'Create a specific, natural title for this conversation from the first user message and Viora’s first answer. Infer the concrete topic from the full exchange. Use 3–7 words, title case, and concrete topic words. Avoid generic labels such as “New Chat”, “Chat About Something”, “General Question”, or “Greetings”. Return only the title, without quotes or explanation.' },
+        context: { instructions: 'Create a specific, natural title for this conversation from the first user message (and Viora’s first answer when one is given). Infer the concrete topic of what the person wants. Use 3–7 words, title case, and concrete topic words. Avoid generic labels such as “New Chat”, “Chat About Something”, “General Question”, or “Greetings”. Return only the title, without quotes or explanation.' },
         messages: titleMessages
       }),
       signal: AbortSignal.timeout(20000)
