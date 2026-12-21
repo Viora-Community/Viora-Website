@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/icon-128.png">
 <link rel="stylesheet" href="assets/x/accent.css">
 <script src="assets/x/prefs.js"></script>
-<link rel="stylesheet" href="planner.css?v=20261220-1">
+<link rel="stylesheet" href="planner.css?v=20261220-2">
 <link rel="stylesheet" href="planner-runtime.css">
 <script type="module" src="planner.js"></script>
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261220-1">
@@ -79,12 +79,12 @@
         <div class="head-actions"><button class="button ghost" id="refresh" title="Reload from your account"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>Refresh</span></button></div>
       </section>
       <div id="notice" class="notice" role="status" hidden></div>
-      <form class="quick-add" id="quick-add" autocomplete="off"><span class="qa-icon"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><input id="quick-input" maxlength="260" placeholder="Add a task. Try “Finish lab report friday !high #school”" aria-label="Quick add a task" aria-describedby="quick-hint"><small class="qa-hint" id="quick-hint" aria-live="polite"></small><button class="button primary small" type="submit">Add</button></form>
+      <form class="quick-add" id="quick-add" autocomplete="off"><span class="qa-icon"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><input id="quick-input" maxlength="260" placeholder="Add a task…" aria-label="Quick add a task" aria-describedby="quick-hint"><small class="qa-hint" id="quick-hint" aria-live="polite"></small><button class="button primary small" type="submit">Add</button></form>
       <section id="dashboard-view" class="view">
         <form class="flash-hero" id="flash-hero" autocomplete="off">
           <span class="flash-hero-orb" aria-hidden="true"><svg class="i"><use href="#i-sparkle"/></svg></span>
           <div class="flash-hero-copy"><h2>Ask Viora Flash to plan it</h2><p>It can add tasks, build a project, move deadlines or tell you what to do first.</p></div>
-          <div class="flash-hero-box"><input id="flash-hero-input" maxlength="2000" placeholder="e.g. Plan my science fair project over two weeks" aria-label="Ask Viora Flash"><button class="button primary" type="submit">Ask Flash</button></div>
+          <div class="flash-hero-box"><input id="flash-hero-input" maxlength="2000" placeholder="What should we plan?" aria-label="Ask Viora Flash"><button class="button primary" type="submit">Ask Flash</button></div>
           <div class="flash-hero-chips"><button type="button" data-flash="What should I focus on today?">Plan my day</button><button type="button" data-flash="Summarize overdue tasks and suggest next steps.">Catch me up</button><button type="button" data-flash="Show everything due this week.">Due this week</button></div>
         </form>
         <div class="stats-grid">
