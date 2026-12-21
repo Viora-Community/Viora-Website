@@ -39,3 +39,30 @@
 @media (prefers-reduced-motion: reduce) {
   #sh-center::before, #sh-center::after { animation: none !important; }
 }
+/* Composer toolbar on phones. studio-polish.css sets nowrap + flex:none on both groups, so the
+   row could not shrink and the send button hung outside the box. The left group now gives way
+   (long labels ellipsize) while the right group, with mic and send, always stays fully visible. */
+@media (max-width: 560px) {
+  #composer .composer-row { flex-wrap: nowrap; gap: 6px; min-width: 0; }
+  #composer .composer-left { flex: 1 1 auto; min-width: 0; gap: 6px; }
+  #composer .composer-right { flex: 0 0 auto; margin-left: auto; gap: 4px; }
+  #composer .sr-wrap { flex: 0 1 auto; min-width: 0; }
+  #composer .sr-btn { max-width: 100%; min-width: 0; }
+  #composer .sr-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 400px) {
+  /* Think becomes icon-only; the label stays readable to screen readers. */
+  #composer .think-btn { position: relative; padding-inline: 9px; gap: 0; }
+  #composer .think-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 380px) {
+  #composer .composer-row { gap: 4px; }
+  #composer .composer-left { gap: 4px; }
+  #composer .composer-right { gap: 2px; }
+  #composer .sr-btn { gap: 5px; padding: 0 8px 0 6px; }
+}
+@media (max-width: 340px) {
+  /* No room for the word at this width: show the level orb only (it keeps its tooltip and menu). */
+  #composer .sr-value { display: none; }
+  #composer .sr-btn { padding: 0 8px; }
+}
