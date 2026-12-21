@@ -1,5 +1,6 @@
 import { scanReminders, seenStore, reminderKey, describeNext } from './assets/x/planner-reminders.js';
 import { parseQuickAdd, describeQuickAdd } from './assets/x/planner-quickadd.js';
+import { registerWorker, showNotice, subscribeDevice, unsubscribeDevice, needsHomeScreen } from './assets/x/planner-push.js';
 (() => {
 'use strict';
 const API = 'https://viora-auth-website.onrender.com';
@@ -340,10 +341,22 @@ async function finishFocus(saveTime = true) {
   renderFocus();
 }
 async function enableBrowserReminders() {
-  if (!('Notification' in window)) { toast('This browser does not support notifications.'); return; }
-  let permission; try { permission = await Notification.requestPermission(); } catch { $('#reminder-permission').textContent = 'Notifications could not be enabled. Check browser permissions.'; return; }
-  $('#reminder-permission').textContent = permission === 'granted' ? 'Browser reminders enabled on this device.' : 'Notifications are blocked by your browser settings.';
+  if (needsHomeScreen()) { reminderStatus('On iPhone and iPad: tap Share, then “Add to Home Screen”. Open Viora from that icon, go to Planner and tap Enable notifications.', true); return; }
+  if (!('Notification' in window)) { reminderStatus('This browser does not support notifications.', true); return; }
+  let permission; try { permission = await Notification.requestPermission(); } catch { reminderStatus('Notifications could not be enabled. Check browser permissions.', true); return; }
+  if (permission !== 'granted') { reminderStatus('Notifications are blocked. Allow them for Viora in your device or browser settings.', true); return; }
+  const background = await connectPush();
+  if (background) await request('/api/planner/push/test', { method: 'POST', body: '{}' }).catch(() => {});
+  toast(background ? 'Notifications are on. A test one is on its way.' : 'Reminders are on while Planner is open.');
   pollReminders();
+}
+/* The phone layout hides the small print, so messages the person must read are also marked to stay visible. */
+function reminderStatus(text, important = false) { const box = $('#reminder-permission'); box.textContent = text; box.classList.toggle('important', important); }
+async function connectPush() {
+  if (!token) return false;
+  let ok = false; try { ok = await subscribeDevice(request); } catch {}
+  reminderStatus(ok ? 'Reminders reach this device even when Viora is closed.' : 'Notifications appear while Planner is open on this device.');
+  return ok;
 }
 const reminderSeen = seenStore();
 function pollReminders() {
@@ -351,9 +364,8 @@ function pollReminders() {
   const canNotify = 'Notification' in window && Notification.permission === 'granted';
   for (const { task } of due) {
     reminderSeen.add(reminderKey(task));
-    let shown = false;
-    if (canNotify) { try { new Notification('Viora Planner reminder', { body: task.title, tag: reminderKey(task) }); shown = true; } catch {} }
-    if (!shown) toast('Reminder: ' + task.title);       // no permission or the browser refused: still tell the person, inside the page
+    const inPage = () => toast('Reminder: ' + task.title);       // no permission or the browser refused: still tell the person, inside the page
+    if (canNotify) showNotice('Viora Planner reminder', { body: task.title, tag: reminderKey(task) }).catch(inPage); else inPage();
   }
   if (missed.length) {
     for (const { task } of missed) reminderSeen.add(reminderKey(task));
@@ -578,7 +590,8 @@ function bindEvents() {
   window.addEventListener('storage',event=>{if(event.key==='viora_planner_changed')void loadState({force:true,quiet:true})});
   if ('BroadcastChannel' in window) { const channel=new BroadcastChannel('viora-planner'); channel.addEventListener('message',event=>{if(event.data?.type==='changed')void loadState({force:true,quiet:true})}); }
   setInterval(()=>{if(document.visibilityState==='visible'&&!$('dialog[open]')&&Date.now()-lastLoadedAt>=60000)void loadState({force:true,quiet:true})},60000);
-  if ('Notification' in window && Notification.permission === 'granted') $('#reminder-permission').textContent = 'Browser reminders enabled on this device.';
+  void registerWorker();
+  if ('Notification' in window && Notification.permission === 'granted') void connectPush();
   reminderSeen.prune(); pollReminders();
   reminderInterval = setInterval(pollReminders,15000);
   updateLiveClock(); setInterval(updateLiveClock,1000);
@@ -639,7 +652,7 @@ function bindEvents() {
   $('#open-ai').addEventListener('click',()=>setAi(!aiShown()));$('#close-ai').addEventListener('click',closeAi);
   $('#menu-button').addEventListener('click',()=>{$('#sidebar').classList.add('open');$('#planner-app').classList.add('drawer-open')});$('#close-sidebar').addEventListener('click',()=>{$('#sidebar').classList.remove('open');$('#planner-app').classList.remove('drawer-open')});
   $('#planner-app').addEventListener('click',event=>{if(event.target===event.currentTarget&&$('#sidebar').classList.contains('open')){$('#sidebar').classList.remove('open');$('#planner-app').classList.remove('drawer-open')}});
-  $('#sign-out').addEventListener('click',()=>{localStorage.removeItem('viora_session');token='';showGate()});
+  $('#sign-out').addEventListener('click',()=>{void unsubscribeDevice().catch(()=>{});localStorage.removeItem('viora_session');token='';showGate()});
   $('#sign-out').title='Sign out of Viora';
   document.addEventListener('click',event=>{const box=event.target.closest('[data-select-task]');if(box){if(box.checked)selected.add(box.dataset.selectTask);else selected.delete(box.dataset.selectTask);box.closest('tr')?.classList.toggle('is-selected',box.checked);renderSelection();return}});
   window.addEventListener('resize',()=>{if(mode==='calendar'&&(view==='project'||view==='calendar'))renderCalendar()});

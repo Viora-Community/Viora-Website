@@ -1,6 +1,6 @@
 /* Planner reminders: decide what to show now, what was missed, and what is next. Pure, so it can be tested without a browser.
    A reminder is identified by task id + its reminder time, so changing the time re-arms it and a repeat poll never shows it twice.
-   Reminders only run while Planner is open in a browser tab (there is no background push); a reminder that came due while the tab
+   This is the in-page check; assets/x/planner-push.js and the server send the same reminders when Planner is closed. A reminder that came due while the tab
    was closed is reported once as "missed" instead of popping up hours or days late. */
 export const GRACE_MS = 6 * 3600 * 1000;      // still worth a notification if it came due within the last 6 hours
 export const HORIZON_MS = 24 * 3600 * 1000;   // "upcoming" looks one day ahead

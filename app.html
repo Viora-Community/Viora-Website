@@ -2789,6 +2789,7 @@ const signOut = async () => {
       await fetch(API + '/api/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + S.token }, signal: ctl.signal });
     } finally { clearTimeout(timer); }
   } catch {}
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await (await reg?.pushManager?.getSubscription())?.unsubscribe(); } catch {}
   localStorage.removeItem('viora_session');
   location.href = 'index.html';
 };

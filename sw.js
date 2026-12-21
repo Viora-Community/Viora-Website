@@ -1,4 +1,4 @@
-const CACHE = 'viora-shell-v17';
+const CACHE = 'viora-shell-v18';
 const SHELL = ['/','/index.html','/app.html','/mobile.html','/labs-article.html','/manifest.json','/assets/x/icon32.png','/assets/mark.png','/assets/pwa-icon.svg','/assets/icons/icon-192.png','/assets/icons/icon-512.png','/assets/icons/apple-touch-180.png','/assets/x/studio-polish.css','/assets/x/app-polish.css','/assets/x/viora-theme.css','/assets/x/chat-surface.css','/assets/x/pwa.js','/assets/x/mobile-first.css','/assets/x/mobile-fit.css','/assets/x/mobile-viewport.js'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -48,6 +48,12 @@ self.addEventListener('fetch', event => {
     if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then(cache => cache.put(req, copy)); }
     return res;
   })));
+});
+
+/* Planner reminders sent by the server, shown even when Viora is closed. Every push must show a notification. */
+self.addEventListener('push', event => {
+  let data = {}; try { data = event.data.json(); } catch {}
+  event.waitUntil(self.registration.showNotification(data.title || 'Viora Planner reminder', { body: data.body || '', tag: data.tag, icon: '/assets/icons/icon-192.png', data: { url: data.url || 'planner.html' } }));
 });
 
 self.addEventListener('notificationclick', event => {

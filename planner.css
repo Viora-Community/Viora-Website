@@ -545,7 +545,7 @@ tr:hover .task-detail-link,.task-detail-link:focus-visible{opacity:1}
   .flash-hero-box input{flex-basis:100%;min-height:40px;font-size:16px}
   .flash-hero-box .button{flex:1}
   .reminder-banner{flex-direction:row;align-items:center}
-  .reminder-banner #reminder-permission{display:none}
+  .reminder-banner #reminder-permission:not(.important){display:none}
   .reminder-banner .button{align-self:center;flex:none}
   .list-table{display:block;min-width:0;border:0;background:none;box-shadow:none}
   .list-table thead{display:none}

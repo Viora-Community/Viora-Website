@@ -28,10 +28,10 @@ test('planner offers the requested lists, calendar scales, timeline, and focus t
   assert.match(js, /data-schedule-date/); assert.match(js, /dueDate:day\.dataset\.scheduleDate/);
 });
 
-test('advanced task fields persist through task CRUD and reminders state their local browser limits', () => {
+test('advanced task fields persist through task CRUD and offer device notifications', () => {
   for (const field of ['category','scheduledAt','reminderAt','estimatedMinutes','actualMinutes','progress','recurrenceFrequency','important','archived','notes']) assert.match(html, new RegExp('name="'+field+'"'));
   assert.match(html, /id="attachment-file"/); assert.match(js, /Uploading to your private Viora storage/);
-  assert.match(js, /Notification\.requestPermission/); assert.match(html, /while Planner is open in this browser/);
+  assert.match(js, /Notification\.requestPermission/); assert.match(html, /id="enable-reminders"/);
   assert.match(js, /frequency==='none'\?null/); assert.match(js, /data-inline-title/);
 });
 
