@@ -1,5 +1,5 @@
-const CACHE = 'viora-shell-v15';
-const SHELL = ['/','/index.html','/app.html','/mobile.html','/labs-article.html','/manifest.json','/assets/x/icon32.png','/assets/mark.png','/assets/pwa-icon.svg','/assets/x/studio-polish.css','/assets/x/app-polish.css','/assets/x/viora-theme.css','/assets/x/chat-surface.css','/assets/x/pwa.js','/assets/x/mobile-first.css','/assets/x/mobile-viewport.js'];
+const CACHE = 'viora-shell-v16';
+const SHELL = ['/','/index.html','/app.html','/mobile.html','/labs-article.html','/manifest.json','/assets/x/icon32.png','/assets/mark.png','/assets/pwa-icon.svg','/assets/icons/icon-192.png','/assets/icons/icon-512.png','/assets/icons/apple-touch-180.png','/assets/x/studio-polish.css','/assets/x/app-polish.css','/assets/x/viora-theme.css','/assets/x/chat-surface.css','/assets/x/pwa.js','/assets/x/mobile-first.css','/assets/x/mobile-viewport.js'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -13,10 +13,28 @@ self.addEventListener('fetch', event => {
   // Never cache API, auth, or user-specific chat responses.
   if (url.pathname.startsWith('/api/') || url.pathname.includes('login') || url.pathname.includes('signup') || url.pathname.includes('account')) return;
   if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(cache => cache.put(req, copy)); }
+    // Network first, so a new deploy shows up right away. If the network is slow (over 3 s) and this page
+    // is already saved, open the saved copy instead of leaving the logo screen up; the fresh copy is
+    // still fetched in the background and used next time.
+    event.respondWith((async () => {
+      const network = fetch(req).then(res => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(cache => cache.put(req, copy)); }
+        return res;
+      });
+      const saved = await caches.match(req);
+      if (!saved) return network.catch(() => caches.match('/mobile.html'));
+      event.waitUntil(network.catch(() => {}));
+      return Promise.race([network.catch(() => saved), new Promise(resolve => setTimeout(() => resolve(saved), 3000))]);
+    })());
+    return;
+  }
+  // Files whose address carries ?v=… change address whenever their content changes, so a saved copy is
+  // always the right one: serve it straight from the device with no network round trip.
+  if (/\.(?:css|js)$/i.test(url.pathname) && url.searchParams.has('v')) {
+    event.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
+      if (res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then(cache => cache.put(req, copy)); }
       return res;
-    }).catch(() => caches.match(req).then(hit => hit || caches.match('/mobile.html'))));
+    })));
     return;
   }
   if (/\.(?:css|js)$/i.test(url.pathname)) {
