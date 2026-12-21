@@ -129,11 +129,14 @@ export function chipHtml(src, n) {
   const host = x.hostname.replace(/^www\./, '').toLowerCase();
   return `<a class="chip src-chip" href="${esc(x.href)}" target="_blank" rel="noopener noreferrer nofollow" title="${esc((src.title || '') || x.href)}">${iconHtml(src, 14)}${n ? `<span class="chip-num">${n}</span>` : ''}<span class="chip-host">${esc(host)}</span></a>`;
 }
-/** The whole "Searched the web" block, shared by every feature that cites sources. */
-export function sourcesBlock(srcs, label = 'Searched the web') {
-  const list = (srcs || []).filter(Boolean); if (!list.length) return '';
-  const stack = list.slice(0, 5).map(s => iconHtml(s, 16)).join('');
-  return `<details class="sources src-block" open><summary class="sources-head"><span class="src-stack">${stack}</span><span>${esc(label)} · ${list.length} source${list.length === 1 ? '' : 's'}</span></summary><div class="src-grid">${list.map((s, i) => cardHtml(s, i + 1)).join('')}</div></details>`;
+/** The sources under an answer: just the site logos, each one opening its page. */
+export function sourcesBlock(srcs, label = 'Sources') {
+  const links = (srcs || []).map(src => {
+    const x = parseUrl(src && src.url); if (!x) return '';
+    const shown = parseUrl(src.publisherUrl) || x, name = src.title || hostOf(shown.href);
+    return `<a class="src-logo" href="${esc(x.href)}" target="_blank" rel="noopener noreferrer nofollow" title="${esc(name)}" aria-label="${esc(name)}">${iconHtml({ ...src, url: shown.href }, 20)}</a>`;
+  }).join('');
+  return links ? `<div class="sources src-block src-logos" role="group" aria-label="${esc(label)}">${links}</div>` : '';
 }
 /** Put a small favicon in front of in-text citation links ([1], [2] ...) that point at a known source. */
 export function decorateCitations(el, srcs) {
@@ -141,6 +144,7 @@ export function decorateCitations(el, srcs) {
   const by = new Map(srcs.map(s => { const x = parseUrl(s.url); return x ? [x.href, s] : null; }).filter(Boolean));
   el.querySelectorAll('a[href]').forEach(a => {
     if (a.dataset.vc) return; const s = by.get(a.href); if (!s) return; a.dataset.vc = '1'; a.classList.add('cite');
+    if (/^\s*\[?S?\d{1,2}\]?\s*$/.test(a.textContent)) a.classList.add('cite-logo'); // a bare number: show only the logo
     a.insertAdjacentHTML('afterbegin', iconHtml(s, 13)); a.title = (s.title || hostOf(s.url)) + ' — ' + hostOf(s.url);
     a.target = '_blank'; a.rel = 'noopener noreferrer nofollow';
   });

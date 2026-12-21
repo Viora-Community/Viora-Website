@@ -31,3 +31,9 @@ a.cite .vfav{vertical-align:-2px}
 a.vlink{text-decoration-thickness:1px;text-underline-offset:2px}
 a.vlink .vfav{margin-right:5px;vertical-align:-2px;border-radius:3px;box-shadow:0 0 0 1px color-mix(in srgb,var(--line,#888) 70%,transparent)}
 .attach-chip .vfav{margin-right:2px}
+
+/* Sources are shown as logos only. */
+.src-logos{display:flex;flex-wrap:wrap;gap:6px}
+.src-logo{display:inline-grid;place-items:center;width:32px;height:32px;border:1px solid var(--line);border-radius:9px;background:var(--ink-2,var(--card))}
+.src-logo:hover,.src-logo:focus-visible{border-color:var(--accent)}
+#thread .msg.assistant a.cite.cite-logo{font-size:0;gap:0;margin:0 1px}

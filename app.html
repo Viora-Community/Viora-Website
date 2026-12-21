@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="assets/x/app-polish.css">
 <link rel="stylesheet" href="assets/x/studio-polish.css">
 <link rel="stylesheet" href="assets/x/viora-fx.css">
-<link rel="stylesheet" href="assets/x/sources.css">
+<link rel="stylesheet" href="assets/x/sources.css?v=20261220-1">
 <link rel="stylesheet" href="assets/x/attach.css">
 <link rel="stylesheet" href="assets/x/upload-cards.css?v=20261219">
 <link rel="stylesheet" href="assets/x/image-gallery.css?v=20261220">
@@ -1373,7 +1373,8 @@ function msgHtml(m, i, last, enter, live, editable = false) {
       ? '<div class="switch-note" role="status">This research-style reply included numbered citations, but no valid source links were provided. The citations could not be checked.</div>'
       : '');
   const researchNote = m.research ? `${m.research.mode === 'deep' ? 'Deep Search' : 'Quick Search'} · ${m.research.outcome === 'sources_retrieved' ? `search succeeded · ${m.research.relevantSources} relevant source${m.research.relevantSources === 1 ? '' : 's'} retrieved` : m.research.outcome === 'no_relevant_sources' ? 'search completed · no relevant sources found' : m.research.outcome === 'not_executed' ? 'no search query was available' : m.research.outcome === 'failed' ? `search failed${m.research.error ? ': ' + m.research.error : ''}` : 'search status unavailable'} · analysis ${m.research.sourceAnalysisStatus || 'pending'} · read ${m.research.fetchedPages || 0} of ${m.research.pagesAttempted || 0} attempted pages · claim support not independently verified.` : '';
-  const note = [m.mode ? 'Auto chose ' + A[m.mode].n : '', researchNote, m.note || ''].filter(Boolean).join(' · ');
+  const note = [m.mode ? 'Auto chose ' + A[m.mode].n : '', m.research?.outcome === 'sources_retrieved' ? '' : researchNote, m.note || '']  /* a successful search shows as logos only */
+    .filter(Boolean).join(' · ');
   const sw = m.sw ? `<div class="switch-note" role="status">${esc(m.sw)}</div>` : '';
   const atEnd = last && !busy && !live && m.content && !m.planner;
   const cutOff = atEnd && (m.incomplete || looksCutOff(m.content));
