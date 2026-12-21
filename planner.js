@@ -403,8 +403,12 @@ async function createProject(name, folder, description) {
   const result = await runActions([{type:'create_project',name,folder,description}]);
   const id = result.results[0].projectId; openProject(id); toast('Project created');
 }
-function openNewTask(preset) {
-  if (!state.projects.length) { $('#project-dialog').showModal(); toast('Create a project first'); return; }
+/* A first task should never be blocked on making a project: create "My tasks" for the person. */
+async function ensureProject() {
+  if (!state.projects.length) await runActions([{ type: 'create_project', name: 'My tasks' }]);
+}
+async function openNewTask(preset) {
+  try { await ensureProject(); } catch (error) { toast(error.message); return; }
   openTask('', preset);
 }
 function populateTaskForm(task) {
@@ -678,11 +682,11 @@ function bindQuickAdd() {
     event.preventDefault(); if (busy) return;
     const parsed = parseQuickAdd(input.value);
     if (!parsed.title) { toast('Type a task name first'); input.focus(); return; }
-    const target = quickTarget();
-    if (!target) { $('#project-dialog').showModal(); toast('Create a project first'); return; }
     const dueDate = parsed.dueDate || (view === 'today' ? today() : '');   // a task added on Today must not vanish from Today
     busy = true; input.disabled = true;
     try {
+      await ensureProject();
+      const target = quickTarget();
       await runActions([{ type: 'create_task', projectId: target.project.id, listId: target.listId, parentId: '', title: parsed.title, description: '', notes: '', status: 'todo', priority: parsed.priority || 'normal', dueDate, important: view === 'important', tags: parsed.tags }]);
       input.value = ''; hint.textContent = ''; toast('Added to ' + target.project.name);
     } catch (error) { toast(error.message); }
