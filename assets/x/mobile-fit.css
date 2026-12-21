@@ -1,0 +1,34 @@
+/* Phone fit layer. Load last on every page. Only touches touch screens / narrow screens, so desktop is unchanged.
+   1) iOS Safari zooms the whole page when a field under 16px gets focus, and does not zoom back out.
+   2) Tap targets: icon buttons and small buttons were 26-34px tall; 40px is comfortable for a thumb.
+   3) 100vh on iOS is taller than the visible area (address bar), so bottoms of full-height panels were clipped. */
+
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="button"]):not([type="image"]),
+  select,
+  textarea { font-size: 16px !important; }
+
+  .icon-btn, .icon-button, .vc-icon, .think-btn { min-width: 40px; min-height: 40px; }
+  .acct-trigger, #to-bottom, .sr-btn, .vc-btn, .vc-link, .button, .text-button, .notice-retry { min-height: 40px; }
+  .vc-link, .text-button { display: inline-flex; align-items: center; }
+  .vc-btn { min-height: 40px !important; }
+  .flash-hero-chips button, .ai-suggestions button, .ws-viora-chips button { min-height: 40px; }
+  .pf-sw button { width: 38px; height: 38px; }
+  .pf-seg button, .pf-reset { min-height: 40px; }
+  #refresh { min-width: 40px; }
+  .site-foot a, footer a { min-height: 40px; display: inline-flex; align-items: center; }
+}
+
+@supports (height: 100dvh) {
+  @media (max-width: 979px) {
+    .auth, .layout, .gate, body[data-page="login"] { min-height: 100dvh; }
+    .nav { height: 100dvh; }
+    body[data-page="login"] .auth-art { min-height: calc(100dvh - 32px); }
+    .doc-nav, .src-panel { max-height: calc(100dvh - 24px); }
+  }
+}
+
+/* Never let a stray wide element (long URL, table, code) push the page sideways on a phone. */
+@media (max-width: 700px) {
+  html, body { max-width: 100%; overflow-x: clip; }
+}
