@@ -1,4 +1,4 @@
-const CACHE = 'viora-shell-v29';
+const CACHE = 'viora-shell-v30';
 const SHELL = ['/','/index.html','/app.html','/mobile.html','/labs-article.html','/manifest.json','/assets/x/icon32.png','/assets/mark.png','/assets/pwa-icon.svg','/assets/icons/icon-192.png','/assets/icons/icon-512.png','/assets/icons/apple-touch-180.png','/assets/x/studio-polish.css','/assets/x/app-polish.css','/assets/x/viora-theme.css','/assets/x/chat-surface.css','/assets/x/pwa.js','/assets/x/mobile-first.css','/assets/x/mobile-fit.css','/assets/x/mobile-viewport.js'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -50,10 +50,13 @@ self.addEventListener('fetch', event => {
   })));
 });
 
-/* Planner reminders sent by the server, shown even when Viora is closed. Every push must show a notification. */
+/* Planner reminders and Community notifications sent by the server, shown even when Viora is closed. */
 self.addEventListener('push', event => {
   let data = {}; try { data = event.data.json(); } catch {}
-  event.waitUntil(self.registration.showNotification(data.title || 'Viora Planner reminder', { body: data.body || '', tag: data.tag, icon: '/assets/icons/icon-192.png', data: { url: data.url || 'planner.html' } }));
+  const show = () => self.registration.showNotification(data.title || 'Viora Planner reminder', { body: data.body || '', tag: data.tag, renotify: !!data.tag && data.kind === 'community', icon: '/assets/icons/icon-192.png', data: { url: data.url || 'planner.html' } });
+  // No banner while the person is looking at Community. Apple devices require one for every push.
+  if (data.kind !== 'community' || /iPad|iPhone|iPod|Macintosh/.test(self.navigator.userAgent)) return event.waitUntil(show());
+  event.waitUntil(self.clients.matchAll({ type: 'window' }).then(list => list.some(c => c.focused && c.url.includes('community')) ? null : show()));
 });
 
 self.addEventListener('notificationclick', event => {

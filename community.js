@@ -10,6 +10,8 @@ import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUN
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
 import { openBrowserCommunity } from './assets/x/community-local.js?v=20261216-3';
+import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261221-1';
+import { unsubscribeDevice } from './assets/x/planner-push.js';
 
 const API = 'https://viora-auth-website.onrender.com';
 const $ = s => document.querySelector(s);
@@ -1062,6 +1064,8 @@ async function doAction(act, el, event) {
     case 'jump-pin': return jumpToPinned(mid);
     case 'notif': return followNotification(id);
     case 'mark-notifs': return markNotificationsRead();
+    case 'push-on': return enablePush();
+    case 'push-later': return hidePushBanner();
     case 'jump': return jumpToResult(el);
     case 'copy-text': return copyText(el.dataset.text || '');
     case 'open-link': { if (el.dataset.href) location.href = el.dataset.href; return; }
@@ -1314,7 +1318,48 @@ async function saveNotificationPref(key, value) {
   try {
     await api('/settings', { method: 'PATCH', body: { notifications: { [key]: value } } });
     state.settings.notifications = { ...(state.settings.notifications || {}), [key]: value };
+    if (pushState() === 'on') await push.savePrefs({ [key]: value });
   } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- phone and tablet notifications ---------- */
+const push = createCommunityPush({ api: API, token });
+const PUSH_LATER = 'viora_community_push_later';
+const pushButton = state => state === 'off' || state === 'install'
+  ? `<button type="button" class="vc-btn primary" data-act="push-on">${state === 'off' ? 'Turn on' : 'How to turn on'}</button>` : '';
+function pushRow() {
+  const now = pushState();
+  return `<div class="vc-push-row"><span><b>On this phone, tablet or computer</b><small data-push-status>${esc(PUSH_TEXT[now])}</small></span>${pushButton(now)}</div>`;
+}
+function paintPushBanner() {
+  const box = $('#push-banner');
+  if (!box) return;
+  const now = pushState();
+  let later = false; try { later = !!localStorage.getItem(PUSH_LATER); } catch {}
+  box.hidden = later || (now !== 'off' && now !== 'install');
+  if (!box.hidden) box.innerHTML = `<span data-push-status>${esc(PUSH_TEXT[now])}</span>${pushButton(now)}<button type="button" class="vc-btn ghost" data-act="push-later">Not now</button>`;
+}
+function hidePushBanner() {
+  try { localStorage.setItem(PUSH_LATER, '1'); } catch {}
+  $('#push-banner').hidden = true;
+}
+async function enablePush() {
+  let result;
+  try { result = await push.enable(state.settings.notifications); }
+  catch (e) { toast(e.message || 'Notifications could not be turned on. Please try again.', true); return; }
+  document.querySelectorAll('[data-push-status]').forEach(el => { el.textContent = PUSH_TEXT[result]; });
+  if (result !== 'on') return;
+  document.querySelectorAll('.vc-push-row [data-act="push-on"]').forEach(el => el.remove());
+  paintPushBanner();
+  toast(PUSH_TEXT.on);
+}
+/* Already allowed: make sure the server still has this device. Once per visit is enough. */
+function startPush() {
+  paintPushBanner();
+  const key = 'viora_community_push_synced_' + account;
+  try { if (sessionStorage.getItem(key)) return; } catch {}
+  if (pushState() !== 'on') return;
+  push.connect(state.settings.notifications).then(ok => { if (ok) sessionStorage.setItem(key, '1'); }).catch(() => {});
 }
 
 /* ---------- search ---------- */
@@ -1897,6 +1942,7 @@ async function openNotifications() {
     title: 'Notifications', subtitle: data.unread ? data.unread + ' unread' : 'All caught up', wide: true,
     html: `<div class="vc-tabs small"><span class="vc-tab on">Recent</span><button type="button" class="vc-tab" data-act="mark-notifs" style="margin-left:auto">Mark all read</button></div>
       <div class="vc-list" style="max-height:300px;overflow:auto">${(data.items || []).length ? data.items.map(n => `<button type="button" class="vc-notif ${n.read ? '' : 'unread'}" data-act="notif" data-id="${esc(n.id)}"><span class="vc-ico-slot">${ic(icons[n.type] || 'info')}</span><span style="min-width:0;flex:1"><b>${esc(n.text)}</b><small>${esc(timeAgo(n.at))}</small></span>${n.read ? '' : '<span class="vc-dot"></span>'}</button>`).join('') : `<div class="vc-empty"><b>No notifications yet</b>Mentions, friend requests and reminders will appear here.</div>`}</div>
+      ${pushRow()}
       <div class="vc-section-head" style="margin-top:16px"><h2 style="font-size:13px">What you get notified about</h2></div>
       ${prefs.map(([key, label, hint]) => `<label class="vc-switch"><span>${esc(label)}<small>${esc(hint)}</small></span><input type="checkbox" data-pref="${key}" ${state.settings.notifications?.[key] !== false ? 'checked' : ''}></label>`).join('')}`
   });
@@ -1910,6 +1956,7 @@ function openSettings() {
     html: `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:16px">${avatar(state.me, 'lg')}<div><b style="font-size:15px">${esc(state.me?.name || 'You')}</b><p class="vc-small vc-muted">${esc(state.me?.email || '')}</p>${state.me?.bio || meProfile.bio ? `<p class="vc-small vc-muted" style="margin:4px 0 0;max-width:320px;line-height:1.45">${esc(state.me?.bio || meProfile.bio)}</p>` : ''}</div></div>
       <div class="vc-field"><label for="presence-select">Your status</label><select id="presence-select"><option value="online" ${state.me?.status !== 'away' ? 'selected' : ''}>Online — available to talk</option><option value="away" ${state.me?.status === 'away' ? 'selected' : ''}>Away — quiet for now</option></select><div class="vc-hint">Closing Viora shows you as offline. Your friends see the change right away.</div></div>
       <div class="vc-section-head"><h2 style="font-size:13px">Notifications</h2></div>
+      ${pushRow()}
       ${prefs.map(([key, label]) => `<label class="vc-switch"><span>${esc(label)}</span><input type="checkbox" data-pref="${key}" ${state.settings.notifications?.[key] !== false ? 'checked' : ''}></label>`).join('')}
       <div class="vc-section-head" style="margin-top:16px"><h2 style="font-size:13px">Account</h2></div>
       <div class="vc-list"><a class="vc-result" href="account.html"><span class="vc-ico-slot">${ic('user')}</span><span><b>Profile and account</b><small>Name, photo, bio and account details</small></span></a><a class="vc-result" href="app.html"><span class="vc-ico-slot">${ic('chat')}</span><span><b>Back to Viora AI</b><small>Chat with the main assistant</small></span></a></div>
@@ -1920,7 +1967,10 @@ function openSettings() {
     try { await api('/settings', { method: 'PATCH', body: { presence: presence.value } }); if (state.me) state.me.status = presence.value; toast('Status updated.'); }
     catch (e) { toast(e.message, true); }
   };
-  card.querySelector('#sign-out').onclick = () => { try { localStorage.removeItem('viora_session'); } catch {} location.href = 'login.html'; };
+  card.querySelector('#sign-out').onclick = async () => {
+    // The next person on this device must not receive this account's notifications. Never block signing out for long.
+    await Promise.race([unsubscribeDevice().catch(() => {}), new Promise(done => setTimeout(done, 2000))]);
+    try { localStorage.removeItem('viora_session'); } catch {} location.href = 'login.html'; };
   return card;
 }
 function openCommunityPreview(item) {
@@ -1996,6 +2046,9 @@ async function boot() {
   connectStream();
   await refresh({ quiet: false });
   open();
+  startPush();
+  // A tapped notification points an already open Community at its chat.
+  addEventListener('hashchange', () => { if (parseHash().type !== 'home') open(); });
   // One time: bring over what the server already had. It only reads; nothing is uploaded.
   local.copyFromServer(createCommunityStore({ account })).then(async done => { await refresh(); if (done && state.view.type === 'home') open(); }).catch(() => {});
   local.tick().catch(() => {});

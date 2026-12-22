@@ -1336,3 +1336,11 @@ body{line-height:1.58;letter-spacing:.002em}
   .ws-stat-ico .ico{width:16px;height:16px}
   .ws-stat small{font-size:11px;overflow-wrap:anywhere}
 }
+
+/* Turn on notifications: banner above the page and the row inside Notifications and Settings. */
+.vc-push,.vc-push-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;font-size:13px;line-height:1.45}
+.vc-push{border-bottom:1px solid var(--vc-line);background:var(--vc-panel-2)}
+.vc-push[hidden]{display:none}
+.vc-push>span,.vc-push-row>span{flex:1 1 220px;min-width:0}
+.vc-push-row{margin:10px 0;border:1px solid var(--vc-line);border-radius:12px}
+.vc-push-row small{display:block;color:var(--vc-muted)}
