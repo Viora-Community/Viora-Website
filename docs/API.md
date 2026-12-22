@@ -48,7 +48,7 @@ routes fit together and [TESTING](./TESTING.md) for how they are tested.
 | --- | --- | --- | --- | --- |
 | POST | `/api/chat` | bearer | see below | Server-sent events; charged as the chosen feature |
 | POST | `/api/read` | bearer | `{ url }` | `{ text }` from the guarded page reader |
-| POST | `/api/video` | bearer | `{ url }` (a canonical `https://www.youtube.com/watch?v=<id>` or `https://vimeo.com/<id>` link) | **Optional, not yet implemented in `Viora-auth`.** `{ transcript, title?, author?, duration? }`. The page treats any non-2xx answer as "no transcript" and still attaches the link with its title; see README "Online videos" |
+| POST | `/api/video` | bearer | `{ url }` (a canonical `https://www.youtube.com/watch?v=<id>` link) | `{ transcript }` for videos with captions; needs `SUPADATA_API_KEY`. 400 other links, 404 no captions, 429 limit, 503 unavailable. The page treats any non-2xx answer as "no transcript" |
 | GET | `/api/progress` | bearer | `?id=<requestId>` | `{ step, detail }`; owner-scoped, in memory for 2 minutes |
 
 `/api/chat` body:
