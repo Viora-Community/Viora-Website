@@ -379,6 +379,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
           return fresh.filter(n => !n.read).map(notification => ({ notification, unread: unreadNotes(d) }));
         });
         for (const out of added.reverse()) emit('notification', out);
+        // A new request or acceptance means the friend list changed: fetch it again, even if the live event was missed.
+        if (added.some(out => out.notification.type.startsWith('friend_'))) { stale = true; emit('friend', {}); }
       } while (noticeAgain);
     })().finally(() => { noticing = null; });
   }
@@ -1342,7 +1344,7 @@ export function openBrowserCommunity({ api, session }) {
   const reminders = setInterval(() => local.tick().catch(() => {}), 30000);
   reminders.unref?.();
   // A backstop for anything the live connection missed.
-  const poll = setInterval(() => { if (!globalThis.document?.hidden && onlineNow()) receive(); }, 20000);
+  const poll = setInterval(() => { if (!globalThis.document?.hidden && onlineNow()) { receive(); notices(); } }, 20000);
   poll.unref?.();
   return { ...local,
     subscribe(fn) { listeners.add(fn); const stop = local.subscribe(fn); announce('connection', { online: onlineNow() }); listen(); receive(); notices(); return () => { listeners.delete(fn); stop(); }; },
