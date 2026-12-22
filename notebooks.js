@@ -67,7 +67,10 @@ async function loadLibrary() {
   const q = $('#lib-search').value.trim(), seq = ++libSeq, body = $('#lib-body');
   body.innerHTML = '<div class="grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
   let data;
-  try { data = await api('/api/notebooks' + (q ? '?q=' + encodeURIComponent(q) : '')); }
+  try {
+    data = await api('/api/notebooks' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    if (!Array.isArray(data?.notebooks)) throw new Error('Viora sent an incomplete reply. Please try again.');
+  }
   catch (e) { if (seq === libSeq) body.innerHTML = `<div class="empty"><h2>Could not load your notebooks</h2><p class="muted">${esc(e.message)}</p><button class="btn" id="retry">Try again</button></div>`; $('#retry')?.addEventListener('click', loadLibrary); return; }
   if (seq !== libSeq) return;
   state.books = data.notebooks;

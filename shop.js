@@ -210,6 +210,7 @@
     if (!token()) { showGate(); return; }
     try {
       const data = await api('/api/shop');
+      if (!data?.catalog) throw new Error('Viora sent an incomplete reply. Please try again.');
       $('#cz-loading').hidden = true;
       $('#cz-content').hidden = false;
       applyView(data);

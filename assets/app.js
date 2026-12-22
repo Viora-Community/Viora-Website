@@ -381,7 +381,8 @@ if (page === 'account') {
     $('#a-name').textContent = name; $('#a-email').textContent = s.email;
     $('#kv-email').textContent = s.email;
     $('#kv-prov').textContent = s.provider === 'password' ? 'Email and password' : 'Google';
-    $('#kv-since').textContent = new Date(s.at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+    const since = new Date(s.at);
+    $('#kv-since').textContent = Number.isNaN(since.getTime()) ? 'Not recorded' : since.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
     $('#signout').onclick = () => { Auth.signOut(); location.href = 'index.html'; };
     updatePhotoControls();
     updatePreview();
