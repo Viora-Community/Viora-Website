@@ -549,6 +549,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   let stale = false, syncing = null, syncedAt = 0;
   function sync() {
     if (!remote) return Promise.resolve();
+    // Something changed after the running refresh began, so its answer is already out of date: ask again after it.
+    if (syncing && stale) return syncing.catch(() => {}).then(sync);
     return syncing || (syncing = (async () => {
       stale = false;
       let data;
