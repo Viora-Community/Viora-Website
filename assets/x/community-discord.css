@@ -1,0 +1,56 @@
+/* Discord-style layout for Community: dark server strip, # channel list, flat chat. Loaded last. */
+.vc-app{--dc-rail:#e3e5e8;--dc-side:#f2f3f5;--dc-main:#fff;--dc-input:#ebedef;--dc-hover:#e3e5ea;--dc-on:#d9dbe1;--dc-text:#1f2126;--dc-soft:#5c5f66}
+:root[data-theme="dark"] .vc-app{--dc-rail:#1e1f22;--dc-side:#2b2d31;--dc-main:#313338;--dc-input:#383a40;--dc-hover:#35373c;--dc-on:#404249;--dc-text:#f2f3f5;--dc-soft:#a7abb3}
+
+/* server strip */
+:root:root .vc-app .vc-rail{background:var(--dc-rail);border:0}
+:root:root .vc-app .vc-rail-item,:root:root .vc-app .vc-rail-btn{border-radius:50%;background:var(--dc-main);border:0;box-shadow:none;transition:border-radius .15s,background .15s}
+:root:root .vc-app .vc-rail-item:hover,:root:root .vc-app .vc-rail-item.on,:root:root .vc-app .vc-rail-btn:hover,:root:root .vc-app .vc-rail-btn.on{border-radius:16px;transform:none;background:var(--vc-accent);color:#fff}
+:root:root .vc-app .vc-rail-item.on::before{top:6px;bottom:6px;background:var(--dc-text);box-shadow:none}
+
+/* channel list and members */
+:root:root .vc-app .vc-side,:root:root .vc-app .vc-members{background:var(--dc-side);border:0}
+:root:root .vc-app .vc-side-head{min-height:49px;border-bottom:1px solid var(--dc-rail);box-shadow:none}
+:root:root .vc-app .vc-side-section{letter-spacing:.03em;color:var(--dc-soft)}
+:root:root .vc-app .vc-chan{min-height:32px;border-radius:5px;color:var(--dc-soft);margin-bottom:2px}
+:root:root .vc-app .vc-chan:hover{background:var(--dc-hover);color:var(--dc-text)}
+:root:root .vc-app .vc-chan.on{background:var(--dc-on);color:var(--dc-text)}
+:root:root .vc-app .vc-chan::before{display:none}
+:root:root .vc-app .vc-members h4{margin:14px 8px 4px;font-size:11.5px;color:var(--dc-soft)}
+:root:root .vc-app .vc-member{border-radius:5px}
+:root:root .vc-app .vc-member:hover{background:var(--dc-hover)}
+
+/* chat */
+:root:root .vc-app .vc-main{background:var(--dc-main)}
+:root:root .vc-app .vc-top{min-height:49px;padding-block:6px;background:var(--dc-main);border-bottom:1px solid var(--dc-rail);box-shadow:none;backdrop-filter:none}
+:root:root .vc-app .vc-msg{padding-block:4px}
+:root:root .vc-app .vc-msg:hover{background:color-mix(in srgb,var(--dc-text) 4%,transparent)}
+:root:root .vc-app .vc-msg-av{width:40px;height:40px}
+:root:root .vc-app .vc-msg-head b{font-size:14.5px}
+:root:root .vc-app .vc-msg-md{font-size:14.5px}
+:root:root .vc-app .vc-composer form{background:var(--dc-input)!important;border:0!important;border-radius:10px;box-shadow:none!important}
+:root:root .vc-app .vc-composer-row{background:transparent}
+:root:root .vc-app .vc-composer textarea{background:transparent}
+@media(max-width:560px){.vc-app .vc-msg-av{width:34px;height:34px}}
+
+/* one-line channel header: # name | topic */
+:root:root .vc-app .vc-design-head{min-height:48px;padding:6px 16px;background:var(--dc-main);border-bottom:1px solid var(--dc-rail);box-shadow:none}
+:root:root .vc-app .vc-design-head :is(.vc-design-mark,.vc-design-ai,.vc-design-name-chip){display:none}
+:root:root .vc-app .vc-design-copy{display:flex;align-items:center;gap:12px;min-width:0}
+:root:root .vc-app .vc-design-copy small{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-left:1px solid var(--dc-on);padding-left:12px;color:var(--dc-soft)}
+:root:root .vc-app .vc-chan-intro-mark{border-radius:50%;background:var(--dc-on);color:var(--dc-text);box-shadow:none;width:64px;height:64px}
+
+/* phones: the server strip sits beside the channel drawer */
+@media(max-width:560px){
+  :root:root .vc-app:has(#side.open) .vc-rail{position:fixed;left:0;top:0;bottom:0;width:64px;height:auto;flex-direction:column;justify-content:flex-start;gap:8px;padding:10px 8px;border:0;overflow-y:auto;z-index:26}
+  :root:root .vc-app:has(#side.open) :is(.vc-rail-list,.vc-rail-sep,#rail-discover){display:flex!important}
+  :root:root .vc-app:has(#side.open) .vc-rail-list{flex-direction:column;align-items:center;gap:8px}
+  :root:root .vc-app:has(#side.open) .vc-rail-sep{min-height:2px}
+  :root:root .vc-app:has(#side.open) .vc-rail-bottom{display:none}
+  :root:root .vc-app .vc-side.open{left:64px;width:min(292px,calc(100vw - 64px))}
+}
+
+/* dark mode chat: Discord grey behind every channel design (accents stay) */
+:root:root[data-theme="dark"] .vc-app .vc-chat.vc-designed{--vc-bg:#313338;background:var(--dc-main)}
+:root:root[data-theme="dark"] .vc-app .vc-chat.vc-designed .vc-chat-scroll{background:var(--dc-main)}
+:root:root[data-theme="dark"] .vc-app .vc-chat.vc-designed .vc-chat-head{background:var(--dc-main)}

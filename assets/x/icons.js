@@ -12,6 +12,7 @@ const wrap = (body, viewBox = '0 0 20 20') =>
   `<svg viewBox="${viewBox}" class="glyph" aria-hidden="true">${body}</svg>`;
 
 const ICONS = {
+  hash: '<path d="M5 9h14M4 15h14M10 3L8 21M16 3l-2 18"/>',
   // ---- the assistants ----
   // Two sparkles — Viora Auto picks the right assistant for you.
   auto: wrap(

@@ -9,7 +9,7 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261216-3';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261222-1';
 import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261221-1';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
 
@@ -162,7 +162,7 @@ function channelHeadHtml(c, ch, design) {
     <span class="vc-design-mark" aria-hidden="true">${ic(design.icon)}<span class="vc-design-brand-badge">${c?.iconUrl ? `<img src="${esc(c.iconUrl)}" alt="">` : esc(initials(c?.name || 'Viora'))}</span></span>
     <div class="vc-row-copy vc-design-copy">
       <div class="vc-design-title"><b>#${esc(ch.name)}</b><span class="vc-design-name-chip">${esc(design.label)}</span>${ch.type === 'private' ? `<span class="vc-private">${ic('lock')} private</span>` : ''}</div>
-      <small>${esc(sub)} · ${esc(design.tagline)}</small>
+      <small title="${esc(sub)}">${esc(ch.topic || design.tagline)}</small>
     </div>
     <span class="vc-chip purple vc-design-ai" title="Viora uses the community name, channel name and topic to choose this design">${ic('sparkle')} Viora styled</span>
     <div class="vc-chat-tools">${canManage() ? `<button type="button" class="vc-icon" data-act="channel-design" aria-label="Channel design" title="Channel design">${ic('palette')}</button>` : ''}${canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('users')}</button></div>
@@ -227,7 +227,7 @@ function loadingChannelHtml(design) {
 }
 
 function composerHtml(ch, dm, design) {
-  const placeholder = design ? design.placeholder : dm ? 'Message ' + (dm.type === 'group' ? dm.name : dm.members.find(m => m.id !== state.me?.id)?.name || 'your friend') : 'Message';
+  const placeholder = ch ? 'Message #' + ch.name : design ? design.placeholder : dm ? 'Message ' + (dm.type === 'group' ? dm.name : dm.members.find(m => m.id !== state.me?.id)?.name || 'your friend') : 'Message #' + (ch?.name || 'channel');
   const tools = design && ch ? composerDesignTools(design, ch) : '';
   return `<div class="vc-composer ${design ? 'vc-design-composer' : ''}"><form id="composer-form" autocomplete="off">
     <div id="reply-bar"></div>
@@ -2257,7 +2257,7 @@ function renderSidebar() {
       const list = c.channels.filter(ch => ch.type === type);
       if (!list.length) return '';
       return `<div class="vc-side-section">${esc(label)}${canManage() && type === 'text' ? `<button type="button" data-act="new-channel" aria-label="Create channel">${ic('plus')}</button>` : ''}</div>` + list.map(ch => `<button type="button" class="vc-chan ${state.view.channelId === ch.id ? 'on' : ''}" data-act="open-channel" data-id="${esc(ch.id)}">
-        <span class="vc-ico-slot">${ic(ch.type === 'announcement' ? DESIGN_PRESETS.announcements.icon : ch.type === 'private' ? 'lock' : designOf(ch, c).icon)}</span>
+        <span class="vc-ico-slot">${ic(ch.type === 'announcement' ? DESIGN_PRESETS.announcements.icon : ch.type === 'private' ? 'lock' : 'hash')}</span>
         <span class="vc-chan-name">${esc(ch.name)}</span>${ch.unread ? `<span class="vc-badge">${ch.unread > 9 ? '9+' : ch.unread}</span>` : ''}
       </button>`).join('');
     };
@@ -2317,8 +2317,10 @@ function paintMembers() {
     const c = currentCommunity();
     if (!c) { panel.innerHTML = ''; return; }
     const members = [...(state.communityDetails?.members || state.memberList || [])];
-    const rows = members.sort((a, b) => (a.status === 'online' ? 0 : 1) - (b.status === 'online' ? 0 : 1));
-    panel.innerHTML = `<h4>Members — ${members.length}</h4>${rows.map(m => `<button type="button" class="vc-member" data-act="profile" data-id="${esc(m.id)}"><span class="vc-av-wrap">${avatar(m, 'sm')}${statusDot(m)}</span><span class="vc-member-copy"><b>${esc(m.name)}</b><small>${esc(statusLabel(m))}</small></span>${roleChip(m.role)}</button>`).join('') || `<div class="vc-side-empty">Members load with the community.</div>`}
+    const row = m => `<button type="button" class="vc-member" data-act="profile" data-id="${esc(m.id)}"><span class="vc-av-wrap">${avatar(m, 'sm')}${statusDot(m)}</span><span class="vc-member-copy"><b>${esc(m.name)}</b><small>${esc(statusLabel(m))}</small></span>${roleChip(m.role)}</button>`;
+    const group = (label, list) => list.length ? `<h4>${label} — ${list.length}</h4>${list.map(row).join('')}` : '';
+    const offline = m => !m.status || m.status === 'offline';
+    panel.innerHTML = `${group('Online', members.filter(m => !offline(m)))}${group('Offline', members.filter(offline))}${members.length ? '' : `<div class="vc-side-empty">Members load with the community.</div>`}
       ${canManage() ? `<div class="vc-member-actions"><button type="button" class="vc-btn sm ghost" data-act="invite">${ic('plus')} Invite people</button><button type="button" class="vc-btn sm ghost" data-act="community-settings">${ic('gear')} Manage community</button></div>` : ''}`;
     return;
   }
