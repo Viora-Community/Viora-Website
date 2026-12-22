@@ -1318,3 +1318,21 @@ body{line-height:1.58;letter-spacing:.002em}
   .vc-rail-item:hover{transform:translateY(-2px) scale(1.06)}
 }
 @keyframes vc-pop{from{opacity:0;transform:scale(.94) translateY(6px)}}
+
+/* Phones: the search box shrinks to fit instead of pushing past the screen edge. */
+.vc-top{min-width:0}
+.vc-search-wrap,.vc-search,.vc-search form,#search-form{min-width:0}
+.vc-search input,#search-input{min-width:0;width:100%;flex:1}
+@media(max-width:560px){
+  .vc-top{padding-left:10px;padding-right:10px;gap:8px}
+  .vc-search-wrap{margin-left:0}
+}
+
+/* Phones: stat tiles drop the arrow and shrink the icon so labels like "Communities" fit */
+@media(max-width:560px){
+  .ws-stat{grid-template-columns:auto minmax(0,1fr);gap:9px;padding:12px 10px}
+  .ws-stat .ws-go{display:none}
+  .ws-stat-ico{width:32px;height:32px;border-radius:10px}
+  .ws-stat-ico .ico{width:16px;height:16px}
+  .ws-stat small{font-size:11px;overflow-wrap:anywhere}
+}
