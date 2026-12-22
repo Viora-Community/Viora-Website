@@ -1,0 +1,38 @@
+/* Finishing touches for Community, Shop, Research, Notebooks and Rewards. Load after mobile-fit.css. */
+
+/* A small press response, so taps feel like they registered. */
+@media (prefers-reduced-motion: no-preference) {
+  .vc-btn:active, .btn:active, .vc-rail-btn:active, .cz-tabs button:active { transform: scale(.96); }
+}
+
+/* Page titles in the same weight as the rest of Viora. */
+body h1 { letter-spacing: -.02em; font-weight: 750 !important; }
+
+/* Empty states: the button sits on its own line under the text. */
+.ws-empty .vc-btn { display: flex; width: max-content; margin: 12px auto 0; }
+
+/* Turn-on-notifications banner as a soft card with a bell. */
+.vc-push { margin: 10px 12px 0; border: 1px solid color-mix(in srgb, var(--vc-accent) 28%, var(--vc-line)); border-radius: 14px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--vc-accent) 12%, var(--vc-panel)), var(--vc-panel)); }
+.vc-push > span::before { content: "🔔"; margin-right: 8px; }
+
+@media (max-width: 560px) {
+  /* Pop-ups slide up from the bottom, where thumbs are. */
+  .vc-modal { place-items: end stretch; padding: 0; }
+  .vc-modal-card, .vc-modal-card.wide { width: 100%; max-height: 90dvh; border-radius: 22px 22px 0 0; border-bottom: 0;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+
+  /* Bottom bar: a clear highlight for where you are, and a solid create button. */
+  .vc-rail-btn.on { border-radius: 999px; width: 52px; background: color-mix(in srgb, var(--vc-accent) 18%, var(--vc-panel)); color: var(--vc-accent); }
+  #rail-add.vc-rail-btn { border: 0; border-radius: 999px; background: var(--vc-accent); color: var(--on-accent, #fff);
+    box-shadow: 0 8px 18px -8px var(--vc-accent); }
+
+  /* Shop sections in one swipeable row instead of wrapping. */
+  .cz-tabs { display: flex; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .cz-tabs::-webkit-scrollbar { display: none; }
+  .cz-tabs button { flex: 1 0 auto; white-space: nowrap; }
+}
+@media (max-width: 560px) and (prefers-reduced-motion: no-preference) {
+  .vc-modal-card { animation: vx-sheet .24s cubic-bezier(.2, .8, .2, 1) !important; }
+}
+@keyframes vx-sheet { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
