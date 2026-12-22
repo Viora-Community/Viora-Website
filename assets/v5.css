@@ -398,7 +398,7 @@ details.q{border-radius:15px}
   .steps::before{display:none}
   .split-safety{gap:38px}
 }
-@media (max-width:1020px){
+@media (max-width:1120px){
   .nav-right .btn-ghost.hide-sm{display:none}
   .nav-links{top:76px;background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(20px);border-bottom-color:var(--line-soft);box-shadow:0 20px 40px rgba(30,20,80,.08)}
 }

@@ -22,7 +22,7 @@
 @supports (height: 100dvh) {
   @media (max-width: 979px) {
     .auth, .layout, .gate, body[data-page="login"] { min-height: 100dvh; }
-    .nav { height: 100dvh; }
+    aside.nav { height: 100dvh; }
     body[data-page="login"] .auth-art { min-height: calc(100dvh - 32px); }
     .doc-nav, .src-panel { max-height: calc(100dvh - 24px); }
   }
