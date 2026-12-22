@@ -122,12 +122,26 @@ test('a message waits on the server until the other browser has saved it', async
   assert.equal((await later.request(`/dms/${dm.id}/messages`)).messages.length, 0);
 });
 
-test('files too large to deliver are refused before they are saved', async () => {
-  const hub = server(), ada = make(memory(), { remote: hub.as('a') });
-  await ada.request('/bootstrap');
+test('a file too big to send stays with its sender, and the other person is told', async () => {
+  const hub = server(), ada = make(memory(), { remote: hub.as('a') }), ben = make(memory(), { remote: hub.as('b'), account: 'ben@example.com', name: 'Ben' });
+  await ada.request('/bootstrap'); await ben.request('/bootstrap');
   const { conversation } = await ada.request('/dms', { method: 'POST', body: { userId: 'b' } });
-  await assert.rejects(ada.request(`/dms/${conversation.id}/messages`, { method: 'POST', body: { content: 'big', attachments: [{ key: 'x', name: 'big.bin', size: 3 * 1024 * 1024 }] } }), /under 2 MB/);
-  assert.equal((await ada.request(`/dms/${conversation.id}/messages`)).messages.length, 0);
+  const file = new Blob([new Uint8Array(3 * 1024 * 1024)], { type: 'application/zip' });
+  const { attachment } = await ada.request('/media', { method: 'POST', body: { name: 'big.zip', contentType: 'application/zip', file, scope: { type: 'dm', id: conversation.id } } });
+  assert.equal(attachment.size, file.size);
+  await ada.request(`/dms/${conversation.id}/messages`, { method: 'POST', body: { content: '', attachments: [attachment] } });
+  await ada.flush(); await ben.pull();
+  const { dms } = await ben.request('/bootstrap');
+  const got = (await ben.request(`/dms/${dms[0].id}/messages`)).messages[0];
+  assert.match(got.content, /big\.zip \(3 MB\) is saved only in the sender's browser/);
+  assert.equal(got.attachments.length, 0);
+  assert.equal((await ada.request(`/dms/${conversation.id}/messages`)).messages[0].attachments[0].name, 'big.zip');
+});
+
+test('uploads stop at 400 MB', async () => {
+  const ada = make(memory());
+  const file = { size: 400 * 1024 * 1024 + 1, slice() { return this; } };
+  await assert.rejects(ada.request('/media', { method: 'POST', body: { name: 'a.zip', contentType: 'application/zip', file, scope: { type: 'channel', id: 'x' } } }), /400 MB/);
 });
 
 test('friend requests from the server reach the bell once', async () => {

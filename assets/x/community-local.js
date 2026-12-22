@@ -10,7 +10,8 @@
 
 export const LOCAL_DB = 'viora_community_local';
 const PAGE = 50;
-const MAX_FILE = 15 * 1024 * 1024;
+const MAX_FILE = 400 * 1024 * 1024;
+const MAX_ART = 15 * 1024 * 1024; // community icons and banners
 const PRESETS = ['general', 'announcements', 'bugs', 'requests', 'help', 'development', 'showcase', 'off-topic'];
 const BRANDS = ['viora', 'ocean', 'aurora', 'sunset', 'rose', 'mint'];
 const NOT_SHARED = 'Community is saved only in this browser, so friends, invitations and joining other communities are not available.';
@@ -24,6 +25,7 @@ const clean = (value, max) => String(value ?? '').trim().slice(0, max);
 const iso = ms => new Date(ms).toISOString();
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const copy = value => value == null ? value : structuredClone(value);
+const megabytes = size => Math.max(1, Math.round(size / 1048576)) + ' MB';
 const channelName = value => clean(value, 40).toLowerCase().replace(/[^a-z0-9-_ ]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
 export function indexedKV(name = LOCAL_DB) {
@@ -216,10 +218,21 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
         const item = (await doc()).outbox?.[0];
         if (!item) break;
         const { key, fileIds, localType, localId, ...body } = item;
-        if (fileIds?.length) body.message.attachments = await Promise.all(fileIds.map(async f => {
-          const blob = await backend.get(me.id.slice(3) + '|file|' + f.id);
-          return { name: f.name, contentType: f.contentType, size: f.size, data: blob ? await toBase64(blob) : '' };
-        }));
+        if (fileIds?.length) {
+          let room = MAX_SHARED_FILES;
+          const sent = [], kept = [];
+          for (const f of fileIds) {
+            const blob = await backend.get(me.id.slice(3) + '|file|' + f.id);
+            if (blob && blob.size > room) { kept.push(f); continue; }
+            room -= blob ? blob.size : 0;
+            sent.push({ name: f.name, contentType: f.contentType, size: f.size, data: blob ? await toBase64(blob) : '' });
+          }
+          body.message.attachments = sent;
+          if (kept.length) {
+            const note = kept.map(f => `📎 ${f.name} (${megabytes(f.size)}) is saved only in the sender's browser.`).join('\n');
+            body.message.content = [String(body.message.content || '').slice(0, 3900 - note.length), note].filter(Boolean).join('\n');
+          }
+        }
         let response = null, failure = null;
         try { response = await remote('/relay', { method: 'POST', body }); }
         catch (error) { failure = error; }
@@ -421,7 +434,6 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     const remoteTarget = target(d, type, id);
     if (remoteTarget) {
       if (type === 'dm' && !d.social?.friends.some(f => f.id === peerOf(d, d.dms.find(x => x.id === id)))) throw fail(403, 'Add this person as a friend to send messages.');
-      if (attachments.reduce((n, a) => n + a.size, 0) > MAX_SHARED_FILES) throw fail(413, 'Files sent to other people must be under 2 MB.');
     }
     if (!content && !attachments.length) throw fail(400, 'Write a message or add a file.');
     const labels = items => (Array.isArray(items) ? items : []).map(x => clean(x, 120)).filter(Boolean).slice(0, 8);
@@ -670,6 +682,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
         const merged = { ...(was || {}), ...incoming, scopeType: type, scopeId: localId };
         if (was?.attachments?.length && (incoming.attachments || []).length === was.attachments.length) {
           merged.attachments = incoming.attachments.map((a, i) => ({ ...a, id: was.attachments[i].id || a.id, url: was.attachments[i].url || a.url || '' }));
+        } else if (mine && !incoming.deleted && was?.attachments?.length > (incoming.attachments || []).length) {
+          merged.attachments = was.attachments; // files too big to send stay with their sender
         } else merged.attachments = incoming.attachments || [];
         if (mine) {
           delete merged.needsAck;
@@ -1047,10 +1061,14 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       return changeDoc(d => { const item = d.reminders.find(r => r.id === id); if (!item) throw fail(404, 'Reminder not found.'); item.done = true; return { ok: true }; });
     }
     if (area === 'media') {
-      const bytes = Uint8Array.from(atob(String(body.data || '').replace(/^data:[^,]*,/, '')), c => c.charCodeAt(0));
-      if (!bytes.length || bytes.length > MAX_FILE) throw fail(400, 'Files must be smaller than 15 MB.');
-      const fileId = await saveFile(new Blob([bytes], { type: body.contentType })).catch(() => { throw fail(507, 'This browser has no room left to save that file.'); });
-      return { attachment: { key: fileId, name: clean(body.name, 160), contentType: body.contentType, size: bytes.length, url: await urlOf(fileId) } };
+      // A picked file is stored as it is: turning 400 MB into base64 text would run the browser out of memory.
+      const blob = body.file ? body.file.slice(0, body.file.size, body.contentType)
+        : new Blob([Uint8Array.from(atob(String(body.data || '').replace(/^data:[^,]*,/, '')), c => c.charCodeAt(0))], { type: body.contentType });
+      const art = ['icon', 'banner'].includes(body.scope?.type);
+      if (!blob.size || blob.size > (art ? MAX_ART : MAX_FILE)) throw fail(400, `Files must be ${art ? '15' : '400'} MB or smaller.`);
+      globalThis.navigator?.storage?.persist?.().catch(() => {}); // ask the browser not to clear saved files
+      const fileId = await saveFile(blob).catch(() => { throw fail(507, 'This browser has no room left to save that file.'); });
+      return { attachment: { key: fileId, name: clean(body.name, 160), contentType: body.contentType, size: blob.size, url: await urlOf(fileId) } };
     }
 
     if (area === 'communities') {

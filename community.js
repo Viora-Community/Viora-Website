@@ -9,7 +9,7 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261222-1';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261222-2';
 import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261221-1';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
 
@@ -621,7 +621,8 @@ function pickUnread() {
 
 /* ---------- sending, typing, attachments ---------- */
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'application/pdf', 'text/plain', 'text/markdown', 'application/zip'];
-const MAX_UPLOAD = 15 * 1024 * 1024;
+const MAX_UPLOAD = 400 * 1024 * 1024; // files in messages, saved in this browser
+const MAX_ART = 15 * 1024 * 1024; // icons and banners
 const BANNER_LABEL = `${BANNER_WIDTH} × ${BANNER_HEIGHT} px`;
 function fileType(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -630,17 +631,9 @@ function fileType(file) {
   if (ext === 'zip' && !file.type) return 'application/zip';
   return file.type || '';
 }
-function readBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || '').replace(/^data:[^,]*,/, ''));
-    reader.onerror = () => reject(new Error('That file could not be read.'));
-    reader.readAsDataURL(file);
-  });
-}
 async function fitBanner(file) {
   if (!file || !file.type.startsWith('image/')) return file;
-  if (file.size > MAX_UPLOAD) throw new Error('Files must be smaller than 15 MB.');
+  if (file.size > MAX_ART) throw new Error('Banners must be 15 MB or smaller.');
   let bitmap;
   try { bitmap = await createImageBitmap(file); }
   catch { throw new Error('That banner image could not be read.'); }
@@ -665,11 +658,11 @@ async function fitBanner(file) {
 }
 async function uploadFile(file, scopeType, scopeId) {
   if (!file) return null;
-  if (file.size > MAX_UPLOAD) throw new Error('Files must be smaller than 15 MB.');
+  const art = scopeType === 'icon' || scopeType === 'banner';
+  if (file.size > (art ? MAX_ART : MAX_UPLOAD)) throw new Error(`Files must be ${art ? '15' : '400'} MB or smaller.`);
   const contentType = fileType(file);
   if (!ALLOWED_TYPES.includes(contentType)) throw new Error('Use a PNG, JPEG, WebP, GIF, MP4, WebM, PDF, TXT, MD or ZIP file.');
-  const data = await readBase64(file);
-  const out = await api('/media', { method: 'POST', body: { name: file.name, contentType, data, scope: { type: scopeType, id: scopeId || '' } } });
+  const out = await api('/media', { method: 'POST', body: { name: file.name, contentType, file, scope: { type: scopeType, id: scopeId || '' } } });
   return out.attachment;
 }
 async function uploadBanner(file) { return file ? uploadFile(await fitBanner(file), 'banner', '') : null; }
@@ -683,6 +676,8 @@ async function addFiles(files) {
       const scope = state.view.type === 'channel' ? ['channel', state.view.channelId] : ['dm', state.view.dmId];
       const attachment = await uploadFile(file, scope[0], scope[1]);
       if (attachment) state.pendingAttachments.push({ ...attachment, key: attachment.key });
+      const shared = state.view.type === 'dm' || currentCommunity()?.shared || currentCommunity()?.memberCount > 1;
+      if (attachment && shared && file.size > 2 * 1024 * 1024) toast('Saved in this browser. Files over 2 MB are not sent to other people.');
     } catch (e) { toast(e.message, true); }
   }
   renderComposerExtras();
