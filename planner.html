@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/icon-128.png">
 <link rel="stylesheet" href="assets/x/accent.css">
 <script src="assets/x/prefs.js"></script>
-<link rel="stylesheet" href="planner.css?v=20261220-2">
+<link rel="stylesheet" href="planner.css?v=20261221-9">
 <link rel="stylesheet" href="planner-runtime.css">
 <script type="module" src="planner.js"></script>
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261220-1">
@@ -87,6 +87,8 @@
           <div class="flash-hero-box"><input id="flash-hero-input" maxlength="2000" placeholder="What should we plan?" aria-label="Ask Viora Flash"><button class="button primary" type="submit">Ask Flash</button></div>
           <div class="flash-hero-chips"><button type="button" data-flash="What should I focus on today?">Plan my day</button><button type="button" data-flash="Summarize overdue tasks and suggest next steps.">Catch me up</button><button type="button" data-flash="Show everything due this week.">Due this week</button></div>
         </form>
+        <div class="today-progress" id="today-progress" hidden><div class="tp-head"><strong id="today-progress-text"></strong></div><div class="progress-track" role="progressbar" aria-label="Today's progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill" id="today-progress-fill"></div></div></div>
+        <div class="overdue-banner" id="overdue-banner" hidden><span id="overdue-text"></span><div class="ob-actions"><button type="button" data-flash="Move my overdue tasks to realistic new dates, most important first, and tell me what you changed.">Reschedule with Flash</button><button type="button" data-view="my-tasks" id="overdue-view">View</button></div></div>
         <div class="stats-grid">
           <article class="stat-card"><span>Due today</span><strong id="stat-today">—</strong><small>Tasks with a deadline today</small></article>
           <article class="stat-card"><span>Overdue</span><strong class="danger" id="stat-overdue">—</strong><small>Need a new plan or a quick finish</small></article>
@@ -121,7 +123,7 @@
   <aside class="ai-panel" id="ai-panel">
     <div class="ai-head"><div class="ai-orb"><span></span></div><div><p class="eyebrow">VIORA FLASH</p><h2>Planner assistant</h2><small id="selected-count">Your workspace is ready</small></div><button id="close-ai" class="icon-button ai-close" aria-label="Close assistant"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div id="ai-messages" class="ai-messages"><div class="ai-message assistant"><span class="ai-avatar"><svg class="i" aria-hidden="true"><use href="#i-sparkle"/></svg></span><p>I can organize tasks, build project plans, find deadlines, and make updates in your workspace. Tell me what you need.</p></div></div>
-    <div class="ai-suggestions"><button data-prompt="What should I focus on today?">Plan my day</button><button data-prompt="Summarize overdue tasks and suggest next steps.">Review overdue</button><button data-prompt="Show everything due this week.">This week</button></div>
+    <div class="ai-suggestions"><button data-prompt="What should I focus on today?">Plan my day</button><button data-prompt="Summarize overdue tasks and suggest next steps.">Review overdue</button><button data-prompt="Show everything due this week.">This week</button><button data-prompt="Move my overdue tasks to realistic new dates and tell me what you changed.">Reschedule overdue</button><button data-prompt="Break my most important unfinished task into small steps with due dates.">Break it down</button></div>
     <form id="ai-form" class="ai-compose"><textarea id="ai-input" rows="2" placeholder="Ask Viora to update your Planner…" aria-label="Message Viora Flash"></textarea><button class="send-button" id="ai-send" type="submit" aria-label="Send to Viora Flash"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg></button></form>
     <p class="ai-foot">Actions run on your account. Deletions always ask first.</p>
   </aside>

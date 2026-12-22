@@ -580,3 +580,23 @@ tr:hover .task-detail-link,.task-detail-link:focus-visible{opacity:1}
   .activity-item time{grid-column:2;white-space:normal}
   .list-table tbody td.task-title-cell .inline-title,.list-table tbody td.task-title-cell button{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
 }
+
+/* ---------- Undo toast, AI retry, overdue banner, daily progress ---------- */
+.toast{display:flex;align-items:center;gap:14px}
+.toast.has-action{pointer-events:auto}
+.toast-action{flex:none;border:0;background:transparent;color:var(--accent-2,var(--accent));font:inherit;font-weight:750;padding:4px 2px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.ai-message.pending p{display:flex;align-items:center;gap:6px}
+.ai-message.pending p::after{content:"";width:18px;height:6px;flex:none;background:radial-gradient(circle,currentColor 2.2px,transparent 2.6px) 0 50%/6px 6px repeat-x;animation:aiDots 1s steps(4,end) infinite;opacity:.7}
+@keyframes aiDots{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 0 0 0)}}
+.ai-message.failed p{border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
+.ai-retry{margin-top:8px;height:30px;padding:0 14px;border:1px solid var(--line-2);border-radius:99px;background:var(--card);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer}
+.ai-retry:hover{border-color:var(--accent)}
+.overdue-banner{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin:0 0 12px;padding:11px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--bad) 35%,var(--line));background:color-mix(in srgb,var(--bad) 8%,var(--card));font-size:13.5px;font-weight:600}
+.overdue-banner[hidden],.today-progress[hidden]{display:none}
+.ob-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ob-actions button{height:32px;padding:0 13px;border-radius:99px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);font-size:12.5px;font-weight:700;cursor:pointer}
+.ob-actions button:first-child{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.today-progress{margin:0 0 12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
+.tp-head{margin-bottom:8px;font-size:13px}
+@media(prefers-reduced-motion:reduce){.ai-message.pending p::after{animation:none}}
+@media(max-width:560px){.toast{bottom:calc(70px + env(safe-area-inset-bottom));font-size:13px}.ob-actions{width:100%}.ob-actions button{flex:1}}

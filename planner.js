@@ -33,8 +33,11 @@ const isSoon = task => !isDone(task) && !!task.dueDate && task.dueDate >= today(
 function doneToggle(task) { const on = isDone(task); return '<button type="button" class="done-toggle' + (on ? ' on' : '') + '" data-toggle-done="' + esc(task.id) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Mark not done: ' : 'Mark done: ') + esc(task.title) + '"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></button>'; }
 async function toggleDone(id) {
   const task = taskById(id); if (!task) return;
-  try { await runActions([{ type: 'update_task', taskId: id, status: isDone(task) ? 'todo' : 'completed' }]); }
-  catch (error) { toast(error.message); }
+  const before = task.status, completing = !isDone(task);
+  try {
+    await runActions([{ type: 'update_task', taskId: id, status: completing ? 'completed' : 'todo' }]);
+    if (completing) toast('Completed “' + task.title.slice(0, 40) + (task.title.length > 40 ? '…' : '') + '”', { label: 'Undo', run: async () => { try { await runActions([{ type: 'update_task', taskId: id, status: before === 'completed' ? 'todo' : before }]); toast('Back on your list'); } catch (error) { toast(error.message); } } });
+  } catch (error) { toast(error.message); }
 }
 async function request(path, options = {}) {
   const timeoutMs = options.timeoutMs || (path === '/api/planner/assistant' ? 70000 : path.includes('/attachments') ? 45000 : options.method ? 45000 : 22000);
@@ -68,7 +71,11 @@ function announce(message, error = false) {
   const text = document.createElement('span'); text.className = 'notice-text'; text.textContent = message; box.append(text);
   if (error) { const retry = document.createElement('button'); retry.className = 'notice-retry'; retry.type = 'button'; retry.textContent = 'Retry'; retry.addEventListener('click', () => { retry.disabled = true; retry.textContent = 'Retrying…'; void loadState({ force: true }); }); box.append(retry); }
 }
-function toast(message) { const box = $('#toast'); box.textContent = message; box.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => box.classList.remove('show'), 2600); }
+function toast(message, action) {
+  const box = $('#toast'); box.replaceChildren(); const text = document.createElement('span'); text.textContent = message; box.append(text);
+  if (action) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-action'; b.textContent = action.label; b.addEventListener('click', () => { box.classList.remove('show'); box.classList.remove('has-action'); clearTimeout(toastTimer); action.run(); }); box.append(b); }
+  box.classList.toggle('has-action', !!action); box.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.classList.remove('show'); box.classList.remove('has-action'); }, action ? 6000 : 2600);
+}
 function showGate() { $('#planner-loading').hidden = true; $('#signin-gate').hidden = false; $('#planner-app').hidden = true; }
 function showLoading() { $('#planner-loading').hidden = false; $('#signin-gate').hidden = true; $('#planner-app').hidden = true; }
 function showApp() { $('#planner-loading').hidden = true; $('#signin-gate').hidden = true; $('#planner-app').hidden = false; }
@@ -201,7 +208,13 @@ function renderTaskMini(task) {
 function renderDashboard() {
   const tasks = state.tasks.filter(t => !t.archived), day = today(), active = tasks.filter(t => t.status !== 'completed');
   $('#stat-today').textContent = active.filter(t => t.dueDate === day).length;
-  $('#stat-overdue').textContent = active.filter(t => t.dueDate && t.dueDate < day).length;
+  const overdueCount = active.filter(t => t.dueDate && t.dueDate < day).length;
+  $('#stat-overdue').textContent = overdueCount;
+  const banner = $('#overdue-banner'); banner.hidden = !overdueCount;
+  if (overdueCount) $('#overdue-text').textContent = overdueCount + (overdueCount === 1 ? ' task is' : ' tasks are') + ' overdue.';
+  const dueToday = tasks.filter(t => t.dueDate === day), doneToday = dueToday.filter(t => t.status === 'completed').length, bar = $('#today-progress');
+  bar.hidden = !dueToday.length;
+  if (dueToday.length) { const pct = Math.round(doneToday * 100 / dueToday.length); $('#today-progress-text').textContent = doneToday === dueToday.length ? 'All ' + dueToday.length + ' done for today. Nice work.' : doneToday + ' of ' + dueToday.length + ' done today'; $('#today-progress-fill').style.width = pct + '%'; bar.querySelector('[role=progressbar]').setAttribute('aria-valuenow', pct); }
   $('#stat-progress').textContent = tasks.filter(t => t.status === 'in_progress').length;
   $('#stat-complete').textContent = tasks.filter(t => t.status === 'completed').length;
   const upcoming = active.filter(t => t.dueDate).sort((a,b) => a.dueDate.localeCompare(b.dueDate)).slice(0,8);
@@ -536,7 +549,8 @@ async function sendAi(event, promptOverride) {
   if(!command)return;
   aiRequestActive=true;
   input.value=''; pushAiMessage(command,'user');
-  const waiting=pushAiMessage('Checking your workspace and preparing the right actions…','assistant'); waiting.classList.add('pending'); $('#ai-send').disabled=true;
+  const waiting=pushAiMessage('Thinking…','assistant'); waiting.classList.add('pending'); $('#ai-send').disabled=true;
+  const slow=setTimeout(()=>{const p=waiting.querySelector('p');if(p)p.textContent='Still working on it… bigger plans can take a few seconds.'},9000);
   try {
     let data=await request('/api/planner/assistant',{method:'POST',body:JSON.stringify({command,history:aiHistory.slice(-6),selectedTaskIds:[...selected],timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone})});
     waiting.remove();
@@ -552,11 +566,13 @@ async function sendAi(event, promptOverride) {
     aiHistory.splice(0,Math.max(0,aiHistory.length-6));
     showAiTasks(row,data.tasks);
   } catch(error) {
-    waiting.remove(); input.value=command;
-    pushAiMessage('I could not complete that Planner request: '+error.message+' Your request is back in the input so you can retry.','assistant');
+    waiting.remove();
+    const failed=pushAiMessage('I could not complete that: '+error.message,'assistant'); failed.classList.add('failed');
+    const retry=document.createElement('button'); retry.type='button'; retry.className='ai-retry'; retry.textContent='Try again';
+    retry.addEventListener('click',()=>{retry.remove();void sendAi(null,command)}); failed.querySelector('p').append(document.createElement('br'),retry);
     if(error.code==='PLANNER_TIMEOUT')void loadState({force:true,quiet:true});
   }
-  finally { aiRequestActive=false; $('#ai-send').disabled=false; }
+  finally { clearTimeout(slow); aiRequestActive=false; $('#ai-send').disabled=false; }
 }
 /* Tasks Flash points at or changed, listed under its answer so they can be opened. */
 function showAiTasks(row, tasks) {
