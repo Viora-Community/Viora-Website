@@ -1066,6 +1066,7 @@ async function doAction(act, el, event) {
     case 'mark-notifs': return markNotificationsRead();
     case 'push-on': return enablePush();
     case 'push-later': return hidePushBanner();
+    case 'members-close': return closeMembers();
     case 'jump': return jumpToResult(el);
     case 'copy-text': return copyText(el.dataset.text || '');
     case 'open-link': { if (el.dataset.href) location.href = el.dataset.href; return; }
@@ -2298,7 +2299,18 @@ function dmList(list) {
   return list.map(d => `<button type="button" class="vc-dm ${state.view.type === 'dm' && state.view.dmId === d.id ? 'on' : ''}" data-act="open-dm" data-id="${esc(d.id)}">${avatar({ name: d.name, avatar: d.avatar }, 'sm')}<span class="vc-dm-copy"><b>${esc(d.name)}</b><small>${esc(d.last ? (d.last.ai ? 'Viora AI: ' : d.last.author ? d.last.author + ': ' : '') + d.last.content : 'No messages yet')}</small></span>${d.unread ? `<span class="vc-badge">${d.unread > 9 ? '9+' : d.unread}</span>` : ''}</button>`).join('');
 }
 
+/* The panel covers the chat on phones and tablets, so it needs its own way out. */
+function closeMembers() {
+  const app = $('#app');
+  if (innerWidth > 1180) app.classList.add('members-off');
+  else app.classList.remove('members-on');
+}
 function renderMembers() {
+  paintMembers();
+  const panel = $('#members');
+  if (panel?.firstElementChild) panel.insertAdjacentHTML('afterbegin', `<button type="button" class="vc-icon vc-members-close" data-act="members-close" aria-label="Close members" title="Close">${ic('close')}</button>`);
+}
+function paintMembers() {
   const panel = $('#members');
   if (!panel) return;
   if (state.view.type === 'channel') {

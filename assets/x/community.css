@@ -1344,3 +1344,13 @@ body{line-height:1.58;letter-spacing:.002em}
 .vc-push>span,.vc-push-row>span{flex:1 1 220px;min-width:0}
 .vc-push-row{margin:10px 0;border:1px solid var(--vc-line);border-radius:12px}
 .vc-push-row small{display:block;color:var(--vc-muted)}
+
+/* Close button at the top of the Members panel. */
+.vc-members .vc-members-close{float:right;display:grid;place-items:center;width:40px;height:40px;margin:-6px -4px 4px 8px}
+.vc-members h4+*{clear:both}
+@media(max-width:1180px){.vc-members{padding-top:calc(14px + env(safe-area-inset-top,0px))}}
+/* Phones: keep the notification banner small so it does not push the page down. */
+@media(max-width:560px){
+  .vc-push{gap:6px 8px;padding:8px 12px;font-size:12px}
+  .vc-push>span{flex-basis:100%}
+}

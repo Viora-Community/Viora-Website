@@ -32,3 +32,13 @@
 @media (max-width: 700px) {
   html, body { max-width: 100%; overflow-x: clip; }
 }
+
+/* The fold-out site menu must be solid, or the page behind it shows through and the links are hard to read. */
+@media (max-width: 1120px) {
+  .nav .nav-links.open { background: var(--bg); }
+}
+
+/* Smallest phones: the orb already says Viora, and the word was being cut in half. */
+@media (max-width: 360px) {
+  header.bar .bar-id h1.wordmark { display: none !important; }
+}

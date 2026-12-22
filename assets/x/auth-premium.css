@@ -31,7 +31,7 @@ body[data-page="login"] .auth-art .art-inner{max-width:470px}
 body[data-page="login"] .auth-art .art-inner img{filter:drop-shadow(0 10px 35px #a879ff77)}
 body[data-page="login"] .auth-art .art-inner li{color:#d8d0e4}
 body[data-page="login"] .auth-art .art-inner li b{color:#fff}
-body[data-page="login"] .auth-top .btn{border-color:#ffffff15;color:#dcd4e9}
+body[data-page="login"] .auth-top .btn{background:#ffffff0f;border-color:#ffffff15;color:#dcd4e9}
 @media(max-width:900px){body[data-page="login"] .auth{display:block}body[data-page="login"] .auth-form{min-height:100svh;padding:20px clamp(18px,6vw,44px)}body[data-page="login"] .auth-body{padding:clamp(34px,8vh,75px) 0;margin:0 auto}body[data-page="login"] .auth-art{display:none}}
 @media(max-width:420px){body[data-page="login"] .auth-choice{margin:18px 0}body[data-page="login"] .auth-top .btn{padding:8px 10px;font-size:13px}body[data-page="login"] .auth-top .brand{font-size:18px}}
 @media(prefers-reduced-motion:reduce){body[data-page="login"] *,body[data-page="login"] *::before,body[data-page="login"] *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
