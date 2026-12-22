@@ -182,6 +182,12 @@ export function initVoice(host, { win = window, doc = document } = {}) {
   /* ================= 2. Voice Mode ================= */
   const vm = { open: false, state: 'ready', rec: null, ctl: null, empties: 0, turn: 0, restore: null, done: null, busyStart: false, last: null, micMuted: false, fillerLast: '' };
   let overlay = null;
+  /* Made and resumed inside a tap, then reused: later turns start by themselves, where iPhone and iPad would leave a new one asleep. */
+  let micContext = null;
+  function wakeMicContext() {
+    const AC = win.AudioContext || win.webkitAudioContext; if (!AC) return;
+    try { if (!micContext || micContext.state === 'closed') micContext = new AC(); if (micContext.state !== 'running') micContext.resume()?.catch?.(() => {}); } catch { micContext = null; }
+  }
   const speakEnabled = () => settings.speak && tts.supported;
 
   function buildOverlay() {
@@ -306,6 +312,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
     if (!overlay) buildOverlay();
     vm.open = true; vm.empties = 0; vm.micMuted = false; vm.restore = doc.activeElement;
     tts.prime(); // inside the tap, so the browser lets Viora speak automatically later
+    wakeMicContext();
     $('#vm-asst', overlay).textContent = host.assistantName();
     overlay.hidden = false; doc.body.classList.add('vm-on'); setVm('ready', '', '');
     $('#vm-orb', overlay).focus();
@@ -343,7 +350,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
     const turn = ++vm.turn;
     setVm('listening', '', note);
     const rec = new Recorder({
-      autoStop: true, maxSeconds: cfg.maxSeconds || 300, silenceMs: cfg.silenceMs, noSpeechMs: cfg.noSpeechMs,
+      autoStop: true, maxSeconds: cfg.maxSeconds || 300, silenceMs: cfg.silenceMs, noSpeechMs: cfg.noSpeechMs, audioContext: micContext,
       onLevel: l => { $('#vm-orb', overlay)?.style.setProperty('--lvl', l.toFixed(3)); },
       onAutoStop: reason => { if (vm.rec === rec) finishListening(turn, reason); },
       onError: e => { if (vm.rec === rec) { vm.rec = null; setVm('error', e.message, ''); } }
@@ -469,7 +476,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
     tts.prime(); const turn = ++vm.turn; speakReply(vm.last.text, vm.last.id, turn, { auto: false });
   }
   function orbTap() {
-    tts.prime();
+    tts.prime(); wakeMicContext();
     switch (vm.state) {
       case 'muted': setMicMuted(false); break;
       case 'listening': if (vm.rec) finishListening(vm.turn, 'manual'); break;

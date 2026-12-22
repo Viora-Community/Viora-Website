@@ -4,7 +4,7 @@
    signed-in session token), which holds the keys, validates the file and calls the speech provider. Nothing is
    saved: the recording lives in memory until it has been uploaded, then it is dropped. */
 
-export const DEFAULTS = { maxSeconds: 300, silenceMs: 950, noSpeechMs: 8000, minSpeechMs: 160, minBytes: 800, uploadTimeoutMs: 60000 };
+export const DEFAULTS = { maxSeconds: 300, silenceMs: 750, noSpeechMs: 8000, minSpeechMs: 160, minBytes: 800, uploadTimeoutMs: 60000 };
 
 export class VoiceInputError extends Error {
   constructor(code, message, status = 0) { super(message); this.name = 'VoiceInputError'; this.code = code; this.status = status; }
@@ -72,7 +72,7 @@ export class Recorder {
     this.state = 'starting'; this.cancelled = false; this.chunks = [];
     /* iOS only lets audio processing start inside the tap that began it, so the AudioContext is created before the permission prompt. */
     const AC = this.env.AudioContext || this.env.webkitAudioContext;
-    try { this.ctx = AC ? new AC() : null; } catch { this.ctx = null; }
+    try { this.ctx = this.opts.audioContext || (AC ? new AC() : null); } catch { this.ctx = null; }
     try {
       this.stream = await this.env.navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (e) { this._release(); this.state = 'idle'; throw explainMicError(e); }
@@ -112,7 +112,7 @@ export class Recorder {
   _release() {
     clearInterval(this.timer); this.timer = null;
     try { this.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); }); } catch {}
-    try { this.ctx?.close(); } catch {}
+    if (this.ctx && this.ctx !== this.opts.audioContext) { try { this.ctx.close(); } catch {} }
     this.stream = null; this.ctx = null;
   }
   get elapsedMs() { return this.state === 'recording' ? Date.now() - this.t0 : 0; }
@@ -124,7 +124,7 @@ export class Recorder {
     const stopped = new Promise(r => { this.stopWaiters.push(r); setTimeout(r, 2500); });
     try { this.mr.stop(); } catch {}
     await stopped;
-    const peak = this.gate ? this.gate.peak : 1, heardSpeech = this.gate ? (this.gate.heardSpeech || peak >= 0.08) : true; // a clearly loud sound counts even if it was short
+    const peak = this.gate ? this.gate.peak : 1, heardSpeech = this.gate && peak > 0 ? (this.gate.heardSpeech || peak >= 0.08) : true; // peak 0 = the level meter never ran, so let the server decide // a clearly loud sound counts even if it was short
     const blob = new Blob(this.chunks, { type: mime.split(';')[0] || 'audio/webm' });
     this.chunks = []; this._release(); this.mr = null; this.state = 'idle';
     return { blob, mime: blob.type, durationMs, heardSpeech, peak };

@@ -525,7 +525,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 <link rel="stylesheet" href="assets/x/think-mode.css?v=20261112-1">
 <link rel="stylesheet" href="assets/x/mobile-first.css?v=20261220-1">
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261220-1">
-<link rel="stylesheet" href="assets/x/voice-ui.css?v=20261204-1">
+<link rel="stylesheet" href="assets/x/voice-ui.css?v=20261221-3">
 <link rel="stylesheet" href="assets/x/sidebar.css?v=20261124-1">
 <link rel="stylesheet" href="assets/x/rewards.css?v=20261210-1">
 <script src="assets/x/mobile-viewport.js?v=20261103-1" defer></script>
@@ -1795,6 +1795,8 @@ async function send(text) {
   const useWeb = shouldSearch(text, { assistant: eff, enabled: canResearch, hasPage: !!c.page, hasVisual: visualFiles(c).length > 0 }), pj = D.projects.find(x => x.id === c.pid);
   const verifyAnswer = useWeb || eff === 'search' || eff === 'math' || hasTextAttachment;
   /* One id per message: the server charges it once, even if the request is retried or falls back to another assistant after a refunded failure. */
+  /* Talking out loud: answer fast. Short reply, no thinking step and no second checking pass. */
+  const voiceTurn = !!window.VioraVoice?.voiceModeOpen, replyLevel = voiceTurn ? 'low' : smartLevel;
   const creditRequestId = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
   const researchRequestId = canResearch ? 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12) : '';
   const remembered = eff !== 'human' ? rememberPersonalDetails(text, D.autoMem, c.pid) : 0;
@@ -1802,7 +1804,7 @@ async function send(text) {
   const context = humanizerOnly ? { instructions: withPersona(eff, 'off', ''), notes: '', memory: [], summary: '' } : { instructions: (window.VioraVoice && window.VioraVoice.voiceModeOpen ? VOICE_STYLE + '\n\n' : '') + withPersona(eff, tone, pj ? pj.instr : '', who(), c.messages.slice(-5, -1).map(x => x.content || '').join('\n').slice(-3000) + ' ' + (c.page ? c.page.files.map(f => f.name).join(' ') : '')), notes: pj ? retrieveNotes(pj.notes, text) : '', memory: D.memOn ? retrieveMemory(D.memory, text, { pid: c.pid }) : [], summary: NP.summarizeHistory(c.messages.slice(0, -1)), location: LOC.contextFor() };
   if (writingIntent) context.instructions = [context.instructions, WRITING_GUIDANCE].filter(Boolean).join('\n\n');
   else if (!humanizerOnly) context.instructions = [context.instructions, COPY_GUIDANCE].filter(Boolean).join('\n\n');
-  if (!humanizerOnly) context.instructions = withSmartRule(context.instructions);
+  if (!humanizerOnly && !voiceTurn) context.instructions = withSmartRule(context.instructions);
   /* The model has no clock: give it today's date so "how long until", "this year" and recency judgements are right. Put first, since the server cuts the tail of long instructions. */
   if (!humanizerOnly) context.instructions = 'Today is ' + new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ' (' + TZ + ').\n\n' + context.instructions;
   m.searching = false; m.stage = canResearch ? 'Understanding whether web research is needed…' : 'Preparing your files and context…';
@@ -1862,7 +1864,7 @@ async function send(text) {
       }).catch(() => {}) : null;
       try {
         const request = NP.request(API + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.token },
-          body: JSON.stringify({ tz: TZ, assistant: a === 'human' ? 'humanize' : a, web: web2 && useWeb, webEnabled: web2, researchMode: a === 'search' ? researchDepth : 'quick', researchRequestId: web2 ? researchRequestId : undefined, creditRequestId, context: a === eff || humanizerOnly ? context : { ...context, instructions: withSmartRule(withPersona(a, tone, pj ? pj.instr : '', who())) }, messages: humanizerOnly ? c.messages.slice(-2, -1).map(x => ({ role: x.role, content: x.content })) : NP.trimHistory(c.messages.slice(0, -1)).map(x => ({ role: x.role, content: x.content })), page: selectedHumanizer ? null : pp.page, images: selectedHumanizer ? [] : pp.images, video: selectedHumanizer ? null : pp.video, audio: selectedHumanizer ? null : pp.audio, intelligence: { review: verifyAnswer || smartLevel === 'ultra' }, think: thinkRequestFlag(smartThink(thinkAsked), a), responseLevel: smartLevel }) },
+          body: JSON.stringify({ tz: TZ, assistant: a === 'human' ? 'humanize' : a, web: web2 && useWeb, webEnabled: web2, researchMode: a === 'search' ? researchDepth : 'quick', researchRequestId: web2 ? researchRequestId : undefined, creditRequestId, context: a === eff || humanizerOnly || voiceTurn ? context : { ...context, instructions: withSmartRule(withPersona(a, tone, pj ? pj.instr : '', who())) }, messages: humanizerOnly ? c.messages.slice(-2, -1).map(x => ({ role: x.role, content: x.content })) : NP.trimHistory(c.messages.slice(0, -1)).map(x => ({ role: x.role, content: x.content })), page: selectedHumanizer ? null : pp.page, images: selectedHumanizer ? [] : pp.images, video: selectedHumanizer ? null : pp.video, audio: selectedHumanizer ? null : pp.audio, intelligence: { review: !voiceTurn && (verifyAnswer || smartLevel === 'ultra') }, think: !voiceTurn && thinkRequestFlag(smartThink(thinkAsked), a), responseLevel: replyLevel }) },
           { signal: ctl.signal, onWait: t => { m.wait = t; T.detail(tr, 'connect', t); paint(); } });
         r = await request;
       } catch (e) {

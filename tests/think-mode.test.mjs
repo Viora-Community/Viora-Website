@@ -67,14 +67,14 @@ test('app.html: the button is accessible and the real chat request carries the s
   assert.match(app, /<button id="think-btn"[\s\S]*?<span>Think<\/span><\/button>/, 'visible label');
   assert.ok(app.indexOf('id="think-btn"') > app.indexOf('id="attach"') && app.indexOf('id="think-btn"') < app.indexOf('id="send"'), 'sits in the composer row near the input');
   assert.match(app, /think-mode\.css/); assert.match(app, /from '\.\/assets\/x\/think-mode\.js'/);
-  assert.match(app, /intelligence: \{ review: verifyAnswer \|\| smartLevel === 'ultra' \}, think: thinkRequestFlag\(smartThink\(thinkAsked\), a\)/, 'the main /api/chat request carries think (the Smart Response level can raise it)');
+  assert.match(app, /intelligence: \{ review: !voiceTurn && \(verifyAnswer \|\| smartLevel === 'ultra'\) \}, think: !voiceTurn && thinkRequestFlag\(smartThink\(thinkAsked\), a\)/, 'the main /api/chat request carries think (the Smart Response level can raise it)');
   assert.match(app, /think: thinkRequestFlag\(smartThink\(thinkAsked\), askAssistant\)/, 'the continuation request keeps the same mode');
   assert.match(app, /const thinkAsked = thinkOn;/, 'captured once per send');
   assert.match(app, /j\.viora_think/, 'the server report is handled');
   assert.match(app, /let thinkOn = readThink\(ls, S\.email\)/, 'per-person state');
   assert.match(app, /writeThink\(ls, S\.email, thinkOn\)/);
   // title-generation and other helper requests must not be affected
-  const withThink = [...app.matchAll(/think: thinkRequestFlag/g)].length;
+  const withThink = [...app.matchAll(/think: (?:!voiceTurn && )?thinkRequestFlag/g)].length;
   assert.equal(withThink, 2);
 });
 

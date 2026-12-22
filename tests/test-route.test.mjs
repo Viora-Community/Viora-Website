@@ -46,7 +46,7 @@ test('/test/app differs from app.html only in the allowed head lines', () => {
 test('the chat behaviour of /test/app is the same code as production', () => {
   for (const marker of [
     /async function send\(text\)/,
-    /responseLevel: smartLevel/g,
+    /responseLevel: (?:replyLevel|smartLevel)/g,
     /const SR_LEVELS = \{/,
     /id="sr-btn"/,
     /id="research-mode"/

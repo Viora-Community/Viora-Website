@@ -16,8 +16,8 @@ for (const page of pages) {
     assert.match(html, /function withSmartRule\(/);
     assert.match(html, /function smartThink\(/);
     assert.match(html, /Smart Response level: Ultra\./);
-    assert.equal((html.match(/responseLevel: smartLevel/g) || []).length, 2, 'main request and continuation carry the level');
-    assert.match(html, /intelligence: \{ review: verifyAnswer \|\| smartLevel === 'ultra' \}/);
+    assert.equal((html.match(/responseLevel: (?:replyLevel|smartLevel)/g) || []).length, 2, 'main request and continuation carry the level');
+    assert.match(html, /intelligence: \{ review: !voiceTurn && \(verifyAnswer \|\| smartLevel === 'ultra'\) \}/);
   });
 }
 
