@@ -9,7 +9,7 @@
 <link rel="icon" href="assets/icon-128.png">
 <link rel="stylesheet" href="assets/x/accent.css">
 <script src="assets/x/prefs.js"></script>
-<link rel="stylesheet" href="planner.css?v=20261221-9">
+<link rel="stylesheet" href="planner.css?v=20261221-10">
 <link rel="stylesheet" href="planner-runtime.css">
 <script type="module" src="planner.js"></script>
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261220-1">
@@ -89,6 +89,7 @@
         </form>
         <div class="today-progress" id="today-progress" hidden><div class="tp-head"><strong id="today-progress-text"></strong></div><div class="progress-track" role="progressbar" aria-label="Today's progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill" id="today-progress-fill"></div></div></div>
         <div class="overdue-banner" id="overdue-banner" hidden><span id="overdue-text"></span><div class="ob-actions"><button type="button" data-flash="Move my overdue tasks to realistic new dates, most important first, and tell me what you changed.">Reschedule with Flash</button><button type="button" data-view="my-tasks" id="overdue-view">View</button></div></div>
+        <section class="panel next-panel" id="next-panel" hidden><div class="panel-head"><div><p class="eyebrow">START HERE</p><h2>Do next</h2></div></div><div id="next-list" class="task-stack"></div></section>
         <div class="stats-grid">
           <article class="stat-card"><span>Due today</span><strong id="stat-today">—</strong><small>Tasks with a deadline today</small></article>
           <article class="stat-card"><span>Overdue</span><strong class="danger" id="stat-overdue">—</strong><small>Need a new plan or a quick finish</small></article>

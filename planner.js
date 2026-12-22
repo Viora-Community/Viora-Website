@@ -1,6 +1,7 @@
 import { scanReminders, seenStore, reminderKey, describeNext } from './assets/x/planner-reminders.js';
 import { parseQuickAdd, describeQuickAdd } from './assets/x/planner-quickadd.js';
 import { registerWorker, showNotice, subscribeDevice, unsubscribeDevice, needsHomeScreen } from './assets/x/planner-push.js';
+import { doNext, whyNext } from './assets/x/planner-next.js';
 (() => {
 'use strict';
 const API = 'https://viora-auth-website.onrender.com';
@@ -127,7 +128,7 @@ function filteredTasks() {
   const query = $('#search')?.value.trim().toLowerCase() || '';
   const status = $('#status-filter')?.value || '', priority = $('#priority-filter')?.value || '';
   return state.tasks.filter(task => {
-    if (view === 'today' && task.dueDate !== today() && String(task.scheduledAt || '').slice(0,10) !== today()) return false;
+    if (view === 'today' && task.dueDate !== today() && String(task.scheduledAt || '').slice(0,10) !== today() && !isOverdue(task)) return false;
     if (view === 'upcoming' && (!task.dueDate || task.dueDate < today() || task.dueDate > localDate(new Date(Date.now() + 7 * 864e5)))) return false;
     if (view === 'important' && !task.important) return false;
     if (view === 'completed' && task.status !== 'completed') return false;
@@ -191,7 +192,7 @@ function showView() {
   $('#current-crumb').textContent = title + (currentList ? ' / ' + (project?.lists.find(x => x.id === currentList)?.name || '') : '');
   if (view === 'dashboard') { const hour = new Date().getHours(); $('#page-title').textContent = hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.'; $('#page-subtitle').textContent = 'A clear view of what’s moving, what’s next, and where Viora can help.'; $('#head-eyebrow').textContent = 'YOUR PRODUCTIVITY, IN FOCUS'; }
   else if (view === 'activity') { $('#page-title').textContent = 'Workspace activity'; $('#page-subtitle').textContent = 'A private history of changes across your projects.'; $('#head-eyebrow').textContent = 'RECENT CHANGES'; }
-  else if (smartView) { $('#page-title').textContent = title; $('#page-subtitle').textContent = ({today:'A clear list of tasks scheduled for today.',upcoming:'Tasks due over the next seven days.',calendar:'Move through your schedule and drag a task onto a day to reschedule it.',important:'The work you marked important.',completed:'Finished work across your projects.',archived:'Tasks you have put away.', 'my-tasks':'Every active task across your projects.'})[view]; $('#head-eyebrow').textContent = view === 'today' ? 'DAILY PLAN' : 'SMART LIST'; }
+  else if (smartView) { $('#page-title').textContent = title; $('#page-subtitle').textContent = ({today:'Today’s tasks, plus anything overdue.',upcoming:'Tasks due over the next seven days.',calendar:'Move through your schedule and drag a task onto a day to reschedule it.',important:'The work you marked important.',completed:'Finished work across your projects.',archived:'Tasks you have put away.', 'my-tasks':'Every active task across your projects.'})[view]; $('#head-eyebrow').textContent = view === 'today' ? 'DAILY PLAN' : 'SMART LIST'; }
   else if (view === 'focus') { $('#page-title').textContent = 'Make space for focused work.'; $('#page-subtitle').textContent = 'Choose a task, set a session, and keep your attention on one thing.'; $('#head-eyebrow').textContent = 'FOCUS MODE'; }
   else { $('#page-title').textContent = title; $('#page-subtitle').textContent = project?.description || 'Plan the work, see the progress, and keep every next step in view.'; $('#head-eyebrow').textContent = currentList ? 'TASK LIST' : (project?.folder || 'PROJECT'); }
   $('#add-list').hidden = view !== 'project';
@@ -217,6 +218,9 @@ function renderDashboard() {
   if (dueToday.length) { const pct = Math.round(doneToday * 100 / dueToday.length); $('#today-progress-text').textContent = doneToday === dueToday.length ? 'All ' + dueToday.length + ' done for today. Nice work.' : doneToday + ' of ' + dueToday.length + ' done today'; $('#today-progress-fill').style.width = pct + '%'; bar.querySelector('[role=progressbar]').setAttribute('aria-valuenow', pct); }
   $('#stat-progress').textContent = tasks.filter(t => t.status === 'in_progress').length;
   $('#stat-complete').textContent = tasks.filter(t => t.status === 'completed').length;
+  const next = doNext(tasks, day);
+  $('#next-panel').hidden = !next.length;
+  $('#next-list').innerHTML = next.map(t => '<div class="task-row next-row">' + doneToggle(t) + '<div class="task-copy"><strong><button class="task-open-link" data-open-task="' + esc(t.id) + '">' + esc(t.title) + '</button></strong><small>' + esc(whyNext(t, day)) + (t.estimatedMinutes ? ' · ' + esc(t.estimatedMinutes) + ' min' : '') + '</small></div>' + (t.dueDate && t.dueDate <= day ? '<button type="button" class="button ghost small" data-tomorrow="' + esc(t.id) + '" aria-label="Move to tomorrow: ' + esc(t.title) + '">Tomorrow</button>' : '') + '</div>').join('');
   const upcoming = active.filter(t => t.dueDate).sort((a,b) => a.dueDate.localeCompare(b.dueDate)).slice(0,8);
   $('#upcoming-list').innerHTML = upcoming.length ? upcoming.map(renderTaskMini).join('') : '<div class="empty-state">No dated tasks yet. Add a due date to make the week easier to see.</div>';
   const pulse = state.projects.map(p => {
@@ -390,7 +394,7 @@ function pollReminders() {
 }
 function renderCounts() {
   const day = today(), week = localDate(new Date(Date.now() + 7 * 864e5)), live = state.tasks.filter(t => !t.archived && !isDone(t));
-  const counts = { 'my-tasks': live.length, today: live.filter(t => t.dueDate === day || String(t.scheduledAt || '').slice(0,10) === day).length, upcoming: live.filter(t => t.dueDate && t.dueDate >= day && t.dueDate <= week).length, important: live.filter(t => t.important).length };
+  const counts = { 'my-tasks': live.length, today: live.filter(t => (t.dueDate && t.dueDate <= day) || String(t.scheduledAt || '').slice(0,10) === day).length, upcoming: live.filter(t => t.dueDate && t.dueDate >= day && t.dueDate <= week).length, important: live.filter(t => t.important).length };
   $$('[data-count]').forEach(el => { const n = counts[el.dataset.count] || 0; el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n); });
 }
 const UI_KEY = 'viora_planner_ui';
@@ -758,7 +762,16 @@ function goView(next) {
   showView(); renderAll();
   if (window.matchMedia('(max-width: 800px)').matches) { $('#sidebar').classList.remove('open'); $('#planner-app').classList.remove('drawer-open'); }
 }
+async function moveToTomorrow(id) {
+  const task = taskById(id); if (!task) return;
+  const before = task.dueDate || '', date = new Date(); date.setDate(date.getDate() + 1);
+  try {
+    await runActions([{ type: 'update_task', taskId: id, dueDate: localDate(date) }]);
+    toast('Moved to tomorrow', { label: 'Undo', run: async () => { try { await runActions([{ type: 'update_task', taskId: id, dueDate: before }]); } catch (error) { toast(error.message); } } });
+  } catch (error) { toast(error.message); }
+}
 function handleTaskClick(event) {
+  const later = event.target.closest('[data-tomorrow]'); if (later) { later.disabled = true; void moveToTomorrow(later.dataset.tomorrow); return; }
   const toggle = event.target.closest('[data-toggle-done]'); if (toggle) { void toggleDone(toggle.dataset.toggleDone); return; }
   const open=event.target.closest('[data-open-task]');if(open){openTask(open.dataset.openTask);return}
   const select=event.target.closest('[data-select-task]');if(select)return;

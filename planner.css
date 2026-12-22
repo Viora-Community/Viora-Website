@@ -594,9 +594,11 @@ tr:hover .task-detail-link,.task-detail-link:focus-visible{opacity:1}
 .overdue-banner{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;margin:0 0 12px;padding:11px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--bad) 35%,var(--line));background:color-mix(in srgb,var(--bad) 8%,var(--card));font-size:13.5px;font-weight:600}
 .overdue-banner[hidden],.today-progress[hidden]{display:none}
 .ob-actions{display:flex;gap:8px;flex-wrap:wrap}
-.ob-actions button{height:32px;padding:0 13px;border-radius:99px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);font-size:12.5px;font-weight:700;cursor:pointer}
+.ob-actions button{min-height:32px;padding:6px 13px;border-radius:99px;border:1px solid var(--line-2);background:var(--card);color:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
 .ob-actions button:first-child{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .today-progress{margin:0 0 12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
 .tp-head{margin-bottom:8px;font-size:13px}
 @media(prefers-reduced-motion:reduce){.ai-message.pending p::after{animation:none}}
 @media(max-width:560px){.toast{bottom:calc(70px + env(safe-area-inset-bottom));font-size:13px}.ob-actions{width:100%}.ob-actions button{flex:1}}
+
+.next-panel{margin-bottom:14px}.next-row{display:flex;align-items:center;gap:10px}.next-row .task-copy{flex:1;min-width:0}
