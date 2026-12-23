@@ -4,7 +4,7 @@
    the private Viora thread uses /api/chat and is kept in this browser only. */
 import { renderMarkdown as md, escapeHtml as esc, bindCodeCopy } from './markdown.js';
 import * as Notify from './notify.js';
-import { openBrowserCommunity } from './community-local.js?v=20261222-5';
+import { openBrowserCommunity } from './community-local.js?v=20261223-1';
 
 const API = 'https://viora-auth-website.onrender.com';
 const SUMMON = /^\s*@viora\b[:,]?[ \t]*/i;

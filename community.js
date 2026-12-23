@@ -9,7 +9,8 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261222-5';
+import { createCalls } from './assets/x/calls.js?v=20261223-1';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261223-1';
 import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261221-1';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
 
@@ -20,6 +21,25 @@ const token = (() => { try { return JSON.parse(localStorage.getItem('viora_sessi
 const account = (() => { try { return JSON.parse(localStorage.getItem('viora_session') || 'null')?.email || ''; } catch { return ''; } })();
 const session = (() => { try { return JSON.parse(localStorage.getItem('viora_session') || 'null') || {}; } catch { return {}; } })();
 const local = openBrowserCommunity({ api: API, session });
+/* Calls. The buttons sit in each chat header; the call itself floats over the page and stays while you browse. */
+const calls = createCalls({ local, ic, esc, toast: (m, bad) => toast(m, bad), initials: n => initials(n), colorOf: n => colorOf(n),
+  openDM: async (person, options) => { const id = await local.dmWith(person); await refresh(); openDM(id); await startCall(options.video); },
+  onChange: () => paintCallBar() });
+const chatScope = () => state.view.type === 'channel' ? local.callScope('channel', state.view.channelId) : state.view.type === 'dm' ? local.callScope('dm', state.view.dmId) : Promise.resolve(null);
+const callButtons = () => `<button type="button" class="vc-icon" data-act="call-voice" aria-label="Start a voice call" title="Voice call">${ic('phone')}</button><button type="button" class="vc-icon" data-act="call-video" aria-label="Start a video call" title="Video call">${ic('video')}</button>`;
+async function startCall(video) {
+  if (!isChat()) return;
+  const title = state.view.type === 'channel' ? '#' + (currentChannel()?.name || 'channel') : currentDM()?.name || 'Call';
+  const scope = await chatScope();
+  await calls.start({ scope, title, video, self: { name: state.me?.name || 'You', avatar: state.me?.avatar || '' } });
+}
+async function paintCallBar() {
+  const scope = await chatScope(), head = $('#view .vc-chat-head');
+  $('#view .vc-call-banner')?.remove();
+  const count = calls.count(scope);
+  if (!head || !count || calls.busyHere(scope)) return;
+  head.insertAdjacentHTML('afterend', `<div class="vc-call-banner">${ic('phone')}<span>Call in progress · ${count} ${count === 1 ? 'person' : 'people'}</span><button type="button" class="vc-btn sm" data-act="call-voice">Join</button></div>`);
+}
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const state = {
@@ -110,7 +130,7 @@ function renderChat() {
   view.innerHTML = `<div class="vc-chat">${banner}
     <div class="vc-chat-head">${headAvatar}<div class="vc-row-copy"><b>${esc(name)}</b><small>${esc(sub)}</small></div>
       <span class="vc-chip purple" title="Viora Flash reads a message only when you address it">${ic('bot')} Viora Flash</span>
-      <div class="vc-chat-tools"><button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('users')}</button></div>
+      <div class="vc-chat-tools">${dm.type === 'group' ? '' : callButtons()}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('users')}</button></div>
     </div>
     <div class="vc-chat-scroll" id="chat-scroll"><div class="vc-load-old" id="load-old" hidden><button type="button" class="vc-btn sm ghost" data-act="load-old">Load older messages</button></div><div id="chat-msgs"></div><div class="vc-typing" id="typing-line"></div><div id="ai-live"></div></div>
     ${composerHtml(null, dm, null)}
@@ -155,6 +175,7 @@ function bindChatScroll() {
   if (input) { input.dataset.scope = draftScope(); input.value = state.draft = readDraft(input.dataset.scope); autoGrow(input); syncMention = initVioraMention(input, $('#composer-form')); }
   renderComposerExtras();
   paintMessages({ stick: true });
+  paintCallBar();
 }
 
 // The top of a channel's history, so a young channel opens on a welcome instead of blank space.
@@ -198,7 +219,7 @@ function channelHeadHtml(c, ch, design) {
       <small title="${esc(sub)}">${esc(ch.topic || design.tagline)}</small>
     </div>
     <span class="vc-chip purple vc-design-ai" title="Viora uses the community name, channel name and topic to choose this design">${ic('sparkle')} Viora styled</span>
-    <div class="vc-chat-tools">${canManage() ? `<button type="button" class="vc-icon" data-act="channel-design" aria-label="Channel design" title="Channel design">${ic('palette')}</button>` : ''}${canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}${muteButton(ch)}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('users')}</button></div>
+    <div class="vc-chat-tools">${canManage() ? `<button type="button" class="vc-icon" data-act="channel-design" aria-label="Channel design" title="Channel design">${ic('palette')}</button>` : ''}${canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}${callButtons()}${muteButton(ch)}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('users')}</button></div>
   </div>`;
 }
 
@@ -835,7 +856,7 @@ function toggleMembers() {
   else app.classList.toggle('members-on');
 }
 /* ---------- live connection ---------- */
-const EVENTS = ['ready', 'message', 'message-update', 'message-delete', 'message-status', 'connection', 'typing', 'presence', 'ai-status', 'notification', 'unread', 'read', 'friend', 'community', 'channel', 'channel-deleted', 'dm', 'community-kick', 'community-delete', 'community-leave'];
+const EVENTS = ['ready', 'message', 'message-update', 'message-delete', 'message-status', 'connection', 'typing', 'presence', 'ai-status', 'notification', 'unread', 'read', 'friend', 'community', 'channel', 'channel-deleted', 'dm', 'community-kick', 'community-delete', 'community-leave', 'call', 'call-ring', 'call-signal', 'call-declined'];
 let unsubscribe = null;
 function connectStream() {
   unsubscribe ||= local.subscribe((name, data) => { if (EVENTS.includes(name)) handleEvent(name, data); });
@@ -852,6 +873,7 @@ function setPresence(userId, status) {
 }
 function handleEvent(name, data) {
   if (name === 'ready') return;
+  if (name.startsWith('call')) return calls.handle(name, data);
   if (name === 'message') {
     const m = data.message;
     if (!m) return;
@@ -1140,6 +1162,8 @@ async function doAction(act, el, event) {
     case 'copy-message': { const m = getMessage(mid); if (m) navigator.clipboard.writeText(m.content || '').then(() => toast('Copied.'), () => toast('Your browser did not allow copying.', true)); return; }
     case 'save-message': return saveMessage(mid);
     case 'open-saved': return openSaved();
+    case 'call-voice': return startCall(false);
+    case 'call-video': return startCall(true);
     case 'toggle-mute': return toggleMute();
     case 'read-all': return readAll();
     case 'unsave-message': { writeSaved(readSaved().filter(x => x.id !== mid)); return openSaved(); }
@@ -2153,6 +2177,7 @@ async function boot() {
   };
   connectStream();
   await refresh({ quiet: false });
+  calls.refresh();
   open();
   startPush();
   // A tapped notification points an already open Community at its chat.

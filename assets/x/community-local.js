@@ -1301,6 +1301,22 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   return {
     me,
     request,
+    /* Where a call in this chat would happen on the server, or null if nobody else could join it. */
+    callScope: async (type, id) => { const d = await doc(); return target(d, type, id); },
+    async call(action, body) {
+      if (!remote) throw fail(400, 'Calls need a connection to Viora.');
+      if (action !== 'list') return remote('/calls/' + action, { method: 'POST', body });
+      return { ...(await remote('/calls')), me: (await doc()).uid || '' };
+    },
+    /* The local chat with a friend, made the first time they call. */
+    async dmWith(person) {
+      return changeDoc(d => {
+        let dm = d.dms.find(x => x.type === 'dm' && (x.members || []).some(m => m.id === person.id));
+        if (!dm) d.dms.push(dm = { id: 'u-' + person.id, type: 'dm', name: person.name, avatar: person.avatar || '', createdAt: iso(now()),
+          members: [{ id: me.id, name: me.name, avatar: me.avatar }, { id: person.id, name: person.name, avatar: person.avatar || '' }] });
+        return dm.id;
+      });
+    },
     localDm: async serverId => (await doc()).dmMap?.[serverId] || serverId,
     importOnce,
     tick,
@@ -1357,6 +1373,7 @@ export function openBrowserCommunity({ api, session }) {
     // The live stream says only that something changed; the cursor sync pulls the durable history.
     for (const name of ['message', 'message-update', 'message-delete', 'message-status', 'relay', 'read', 'unread']) stream.addEventListener(name, receive);
     stream.addEventListener('notification', notices);
+    for (const name of ['call', 'call-ring', 'call-signal', 'call-declined']) stream.addEventListener(name, event => announce(name, JSON.parse(event.data || '{}')));
     for (const name of ['typing', 'ai-status', 'presence']) {
       stream.addEventListener(name, async event => {
         const data = JSON.parse(event.data || '{}');
