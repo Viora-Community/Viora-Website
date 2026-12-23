@@ -11,8 +11,9 @@ import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUN
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
 import { createCalls } from './assets/x/calls.js?v=20261223-1';
 import { openBrowserCommunity } from './assets/x/community-local.js?v=20261223-1';
-import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261221-1';
+import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261223-1';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
+import { initExtras, decorate } from './assets/x/community-extras.js?v=20261223-1';
 
 const API = 'https://viora-auth-website.onrender.com';
 const $ = s => document.querySelector(s);
@@ -187,19 +188,28 @@ function muteButton(chat) {
   const label = chat?.muted ? 'Unmute' : 'Mute';
   return `<button type="button" class="vc-icon ${chat?.muted ? 'vc-muted-on' : ''}" data-act="toggle-mute" aria-pressed="${!!chat?.muted}" aria-label="${label}" title="${label}">${ic(chat?.muted ? 'belloff' : 'bell')}</button>`;
 }
-async function toggleMute() {
-  const channel = state.view.type === 'channel', chat = channel ? currentChannel() : currentDM();
+const allChats = () => [...state.communities.flatMap(c => (c.channels || []).map(ch => ['channels', ch])), ...state.dms.map(d => ['dms', d])];
+/* The server is told what is muted so it stops pushing about it. */
+const mutedIds = () => allChats().filter(([, chat]) => chat.muted).map(([, chat]) => chat.id);
+/* People who can be @mentioned in the open chat. */
+function chatPeople() {
+  const list = state.view.type === 'channel' ? (state.communityDetails?.members || state.memberList || []) : currentDM()?.members || [];
+  return list.filter(p => p?.name && p.id !== state.me?.id);
+}
+async function toggleMute(id = state.view.type === 'channel' ? state.view.channelId : state.view.dmId) {
+  const [area, chat] = allChats().find(([, c]) => c.id === id) || [];
   if (!chat) return;
   const on = !chat.muted;
-  try { await api(`/${channel ? 'channels' : 'dms'}/${enc(chat.id)}/mute`, { method: 'POST', body: { on } }); }
+  try { await api(`/${area}/${enc(chat.id)}/mute`, { method: 'POST', body: { on } }); }
   catch (e) { return toast(e.message, true); }
   chat.muted = on; if (on) chat.unread = 0;
-  const button = $('#view [data-act="toggle-mute"]'); if (button) button.outerHTML = muteButton(chat);
+  const button = $('#view [data-act="toggle-mute"]'); if (button && id === (state.view.channelId || state.view.dmId)) button.outerHTML = muteButton(chat);
+  if (pushState() === 'on') push.saveMuted(mutedIds()).catch(() => {});
   renderRail(); renderSidebar(); renderBadges(); closeModal();
   toast(on ? 'Muted. You will not see an unread count for this chat.' : 'Unmuted.');
 }
-async function readAll() {
-  const chats = [...state.communities.flatMap(c => (c.channels || []).map(ch => ['channels', ch])), ...state.dms.map(d => ['dms', d])].filter(([, chat]) => chat.unread > 0);
+async function readAll(only = '') {
+  const chats = allChats().filter(([, chat]) => only ? chat.id === only : chat.unread > 0);
   for (const [area, chat] of chats) { try { await api(`/${area}/${enc(chat.id)}/read`, { method: 'POST' }); chat.unread = 0; } catch {} }
   renderRail(); renderSidebar(); renderBadges();
 }
@@ -489,7 +499,7 @@ function messageHtml(m, design = null) {
   const ideaRow = design?.preset === 'requests' && !m.ai && !m.deleted ? `<div class="vc-idea-row"><button type="button" class="vc-idea-vote ${myVote ? 'mine' : ''}" data-act="vote-idea" data-mid="${esc(m.id)}" aria-pressed="${myVote}" title="${myVote ? 'Remove your vote' : 'Vote for this idea'}"><span aria-hidden="true">▲</span><b>${votes}</b><small>${votes === 1 ? 'vote' : 'votes'}</small></button><span class="vc-idea-label">${ic('sparkle')} Suggestion</span></div>` : '';
   const bugRow = bug ? `<div class="vc-bug-row">${bugControl}<span class="vc-bug-note">${bug.status === 'Fixed' ? 'This report is closed.' : bug.status === 'Investigating' ? 'The team is looking into this.' : 'Waiting for triage.'}</span></div>` : '';
   const helpRow = design?.preset === 'help' && !m.ai && !m.deleted ? `<div class="vc-help-row">${solved ? `<span class="vc-solved-chip">${ic('check')} Solved by ${m.reactions['✅'].length === 1 ? 'a member' : m.reactions['✅'].length + ' members'}</span>` : `<span class="vc-count">${ic('help')} Not solved yet</span>`}<button type="button" class="vc-btn sm ${solved ? 'ghost' : 'primary'}" data-act="mark-solved" data-mid="${esc(m.id)}">${ic('check')} ${mySolved ? 'Remove my solved mark' : solved ? 'Add my solved mark' : 'Mark solved'}</button></div>` : '';
-  const body = m.deleted ? `<div class="vc-deleted">This message was deleted.</div>` : `<div class="vc-msg-md ${design?.preset === 'development' ? 'vc-dev-copy' : ''}">${md(displayContent).replace(/(^|[\s>])@viora\b/gi, '$1<span class="vc-at">@Viora</span>')}</div>`;
+  const body = m.deleted ? `<div class="vc-deleted">This message was deleted.</div>` : `<div class="vc-msg-md ${design?.preset === 'development' ? 'vc-dev-copy' : ''}">${decorate(md(displayContent), ['Viora', ...chatPeople().map(p => p.name), state.me?.name])}</div>`;
   const reactionEntries = !m.deleted && m.reactions ? Object.entries(m.reactions).filter(([emoji]) => !(design?.preset === 'requests' && emoji === '👍') && !(design?.preset === 'help' && emoji === '✅')) : [];
   const reactions = reactionEntries.length ? `<div class="vc-reactions">${reactionEntries.map(([emoji, ids]) => `<button type="button" class="vc-react ${(ids || []).includes(state.me?.id) ? 'mine' : ''}" data-act="react" data-mid="${esc(m.id)}" data-emoji="${esc(emoji)}" title="${ids.length} reaction${ids.length === 1 ? '' : 's'}">${emoji}<em>${ids.length}</em></button>`).join('')}<button type="button" class="vc-react add" data-act="react-menu" data-mid="${esc(m.id)}" aria-label="Add a reaction">${ic('plus')}</button></div>` : '';
   const actions = `<div class="vc-msg-actions">${m.deleted ? '' : `<button type="button" data-act="copy-message" data-mid="${esc(m.id)}" title="Copy text" aria-label="Copy text">${ic('copy')}</button><button type="button" data-act="save-message" data-mid="${esc(m.id)}" title="Save message" aria-label="Save message">${ic('bookmark')}</button><button type="button" data-act="react-menu" data-mid="${esc(m.id)}" title="React" aria-label="React">${ic('smile')}</button><button type="button" data-act="reply" data-mid="${esc(m.id)}" title="Reply" aria-label="Reply">${ic('reply')}</button>`}${canRegen ? `<button type="button" data-act="regenerate" data-mid="${esc(m.id)}" title="Regenerate response" aria-label="Regenerate response">${ic('regen')}</button>` : ''}${canPin ? `<button type="button" data-act="${pinned ? 'unpin-message' : 'pin-message'}" data-mid="${esc(m.id)}" title="${pinned ? 'Unpin message' : 'Pin to channel'}" aria-label="${pinned ? 'Unpin message' : 'Pin to channel'}">${ic('pin')}</button>` : ''}${canEdit ? `<button type="button" data-act="edit-message" data-mid="${esc(m.id)}" title="Edit" aria-label="Edit">${ic('edit')}</button>` : ''}${canDelete ? `<button type="button" data-act="delete-message" data-mid="${esc(m.id)}" title="Delete" aria-label="Delete">${ic('trash')}</button>` : ''}</div>`;
@@ -1046,6 +1056,13 @@ const openPollModal = () => openListModal({ title: 'New poll', subtitle: 'Everyo
 const openChecklistModal = () => openListModal({ title: 'New checklist', subtitle: 'Everyone here can tick items off.', label: 'Title', placeholder: 'Launch day', listLabel: 'Items', rows: 'Write the post&#10;Test the link', min: 1, submit: 'Post checklist',
   build: (title, tasks) => ({ content: title, tasks }) });
 
+initExtras({
+  state, ic: name => ic(name), esc, toggleMute, reactions: REACTIONS, markScopeRead: (type, id) => readAll(id),
+  isMuted: id => mutedIds().includes(id), avatar: (person, size) => avatar(person, size), people: () => chatPeople(),
+  closePops: () => closePops(), openModal: options => openModal(options),
+  cancelReply: () => { state.replyTo = null; state.threadId = ''; renderComposerExtras(); }
+});
+
 /* Ctrl/⌘ + K: jump to any channel, conversation or page. */
 function jumpTargets() {
   return [
@@ -1477,7 +1494,7 @@ function hidePushBanner() {
 }
 async function enablePush() {
   let result;
-  try { result = await push.enable(state.settings.notifications); }
+  try { result = await push.enable(state.settings.notifications, mutedIds()); }
   catch (e) { toast(e.message || 'Notifications could not be turned on. Please try again.', true); return; }
   document.querySelectorAll('[data-push-status]').forEach(el => { el.textContent = PUSH_TEXT[result]; });
   if (result !== 'on') return;
@@ -1491,7 +1508,7 @@ function startPush() {
   const key = 'viora_community_push_synced_' + account;
   try { if (sessionStorage.getItem(key)) return; } catch {}
   if (pushState() !== 'on') return;
-  push.connect(state.settings.notifications).then(ok => { if (ok) sessionStorage.setItem(key, '1'); }).catch(() => {});
+  push.connect(state.settings.notifications, mutedIds()).then(ok => { if (ok) sessionStorage.setItem(key, '1'); }).catch(() => {});
 }
 
 /* ---------- search ---------- */

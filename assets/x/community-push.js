@@ -27,19 +27,21 @@ export function createCommunityPush({ api, token, send = (...args) => fetch(...a
   };
   /* The server decides what to push, so it needs the same switches this browser shows. */
   const savePrefs = prefs => request('/api/community/settings', { method: 'PATCH', body: JSON.stringify({ notifications: prefs }) });
-  async function connect(prefs) {
+  const saveMuted = muted => request('/api/community/settings', { method: 'PATCH', body: JSON.stringify({ muted }) });
+  async function connect(prefs, muted) {
     if (!(await subscribeDevice(request))) return false;
     if (prefs && Object.keys(prefs).length) await savePrefs(prefs);
+    if (muted?.length) await saveMuted(muted);
     return true;
   }
   /* Call from a tap or click: browsers only show the permission question then. */
-  async function enable(prefs) {
+  async function enable(prefs, muted) {
     if (pushState() === 'install') return 'install';
     if (pushState() === 'unsupported') return 'unsupported';
     if ((await Notification.requestPermission()) !== 'granted') return pushState();
-    if (!(await connect(prefs))) return 'unsupported';
+    if (!(await connect(prefs, muted))) return 'unsupported';
     await showNotice('Viora Community', { body: PUSH_TEXT.on, tag: 'viora-community-on', data: { url: 'community.html' } }).catch(() => {});
     return 'on';
   }
-  return { enable, connect, savePrefs };
+  return { enable, connect, savePrefs, saveMuted };
 }
