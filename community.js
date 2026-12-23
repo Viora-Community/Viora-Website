@@ -152,7 +152,7 @@ function bindChatScroll() {
     latest.onclick = () => { scroller.scrollTop = scroller.scrollHeight; };
   }
   const input = $('#composer-input');
-  if (input) { input.value = state.draft || ''; autoGrow(input); syncMention = initVioraMention(input, $('#composer-form')); }
+  if (input) { input.dataset.scope = draftScope(); input.value = state.draft = readDraft(input.dataset.scope); autoGrow(input); syncMention = initVioraMention(input, $('#composer-form')); }
   renderComposerExtras();
   paintMessages({ stick: true });
 }
@@ -270,6 +270,7 @@ function renderComposerExtras() {
   const pending = $('#pending'), bar = $('#reply-bar'), menu = $('#ai-menu'), input = $('#composer-input'), note = $('#composer-note');
   if (pending) pending.innerHTML = state.pendingAttachments.map((a, i) => `<span class="vc-chip">${ic('note')}<span>${esc(a.name)}</span><button type="button" data-act="remove-attachment" data-index="${i}" aria-label="Remove ${esc(a.name)}">${ic('close')}</button></span>`).join('');
   if (bar) bar.innerHTML = state.threadId ? `<div class="vc-replybar"><span>Replying in a <b>Viora thread</b></span><button type="button" class="vc-icon" data-act="cancel-reply" aria-label="Leave the thread">${ic('close')}</button></div>` : state.replyTo ? `<div class="vc-replybar"><span>Replying to <b>${esc(state.replyTo.author?.name || 'message')}</b>${state.replyTo.content ? ` · <i>${esc(state.replyTo.content.slice(0, 90))}</i>` : ''}</span><button type="button" class="vc-icon" data-act="cancel-reply" aria-label="Cancel reply">${ic('close')}</button></div>` : '';
+  writeDraft(input);
   const typed = input ? input.value.trim().toLowerCase() : '';
   if (menu) menu.hidden = !(typed.startsWith('@') && '@viora'.startsWith(typed));
   const channel = currentChannel();
@@ -442,7 +443,7 @@ function messageHtml(m, design = null) {
   const body = m.deleted ? `<div class="vc-deleted">This message was deleted.</div>` : `<div class="vc-msg-md ${design?.preset === 'development' ? 'vc-dev-copy' : ''}">${md(displayContent).replace(/(^|[\s>])@viora\b/gi, '$1<span class="vc-at">@Viora</span>')}</div>`;
   const reactionEntries = !m.deleted && m.reactions ? Object.entries(m.reactions).filter(([emoji]) => !(design?.preset === 'requests' && emoji === '👍') && !(design?.preset === 'help' && emoji === '✅')) : [];
   const reactions = reactionEntries.length ? `<div class="vc-reactions">${reactionEntries.map(([emoji, ids]) => `<button type="button" class="vc-react ${(ids || []).includes(state.me?.id) ? 'mine' : ''}" data-act="react" data-mid="${esc(m.id)}" data-emoji="${esc(emoji)}" title="${ids.length} reaction${ids.length === 1 ? '' : 's'}">${emoji}<em>${ids.length}</em></button>`).join('')}<button type="button" class="vc-react add" data-act="react-menu" data-mid="${esc(m.id)}" aria-label="Add a reaction">${ic('plus')}</button></div>` : '';
-  const actions = `<div class="vc-msg-actions">${m.deleted ? '' : `<button type="button" data-act="react-menu" data-mid="${esc(m.id)}" title="React" aria-label="React">${ic('smile')}</button><button type="button" data-act="reply" data-mid="${esc(m.id)}" title="Reply" aria-label="Reply">${ic('reply')}</button>`}${canRegen ? `<button type="button" data-act="regenerate" data-mid="${esc(m.id)}" title="Regenerate response" aria-label="Regenerate response">${ic('regen')}</button>` : ''}${canPin ? `<button type="button" data-act="${pinned ? 'unpin-message' : 'pin-message'}" data-mid="${esc(m.id)}" title="${pinned ? 'Unpin message' : 'Pin to channel'}" aria-label="${pinned ? 'Unpin message' : 'Pin to channel'}">${ic('pin')}</button>` : ''}${canEdit ? `<button type="button" data-act="edit-message" data-mid="${esc(m.id)}" title="Edit" aria-label="Edit">${ic('edit')}</button>` : ''}${canDelete ? `<button type="button" data-act="delete-message" data-mid="${esc(m.id)}" title="Delete" aria-label="Delete">${ic('trash')}</button>` : ''}</div>`;
+  const actions = `<div class="vc-msg-actions">${m.deleted ? '' : `<button type="button" data-act="copy-message" data-mid="${esc(m.id)}" title="Copy text" aria-label="Copy text">${ic('copy')}</button><button type="button" data-act="save-message" data-mid="${esc(m.id)}" title="Save message" aria-label="Save message">${ic('bookmark')}</button><button type="button" data-act="react-menu" data-mid="${esc(m.id)}" title="React" aria-label="React">${ic('smile')}</button><button type="button" data-act="reply" data-mid="${esc(m.id)}" title="Reply" aria-label="Reply">${ic('reply')}</button>`}${canRegen ? `<button type="button" data-act="regenerate" data-mid="${esc(m.id)}" title="Regenerate response" aria-label="Regenerate response">${ic('regen')}</button>` : ''}${canPin ? `<button type="button" data-act="${pinned ? 'unpin-message' : 'pin-message'}" data-mid="${esc(m.id)}" title="${pinned ? 'Unpin message' : 'Pin to channel'}" aria-label="${pinned ? 'Unpin message' : 'Pin to channel'}">${ic('pin')}</button>` : ''}${canEdit ? `<button type="button" data-act="edit-message" data-mid="${esc(m.id)}" title="Edit" aria-label="Edit">${ic('edit')}</button>` : ''}${canDelete ? `<button type="button" data-act="delete-message" data-mid="${esc(m.id)}" title="Delete" aria-label="Delete">${ic('trash')}</button>` : ''}</div>`;
   return `<div class="vc-msg vc-design-msg ${m.ai ? 'ai' : ''} ${mine && !m.ai ? 'own' : ''} ${m.deleted ? 'deleted' : ''} ${pinned ? 'pinned' : ''}" data-mid="${esc(m.id)}">${av}<div class="vc-msg-body">${head}${reply}${ideaRow}${bugRow}${body}${helpRow}${attachmentsHtml(m, design)}${tasksHtml(m)}${pollHtml(m)}${actionHtml(m)}${reactions}</div>${actions}</div>`;
 }
 
@@ -706,6 +707,53 @@ document.addEventListener('paste', event => {
   if (!files?.length || !canAttach()) return;
   event.preventDefault();
   addFiles(files);
+});
+/* Saved messages and unsent text stay in this browser, one set for each account. */
+const stored = (name, fallback) => { try { return JSON.parse(localStorage.getItem(name + ':' + (state.me?.id || ''))) ?? fallback; } catch { return fallback; } };
+const keep = (name, value) => { try { localStorage.setItem(name + ':' + (state.me?.id || ''), JSON.stringify(value)); return true; } catch { return false; } };
+const readSaved = () => stored('viora-saved', []);
+const writeSaved = list => keep('viora-saved', list);
+function saveMessage(mid) {
+  const m = getMessage(mid);
+  if (!m) return;
+  const list = readSaved();
+  if (list.some(x => x.id === mid)) return toast('Already saved.');
+  const channel = state.view.type === 'channel';
+  const item = { id: mid, text: String(m.content || '').slice(0, 600), author: m.author?.name || 'Viora Flash', where: channel ? '#' + (currentChannel()?.name || 'channel') : currentDM()?.name || 'Direct message',
+    scope: state.view.type, scopeId: channel ? state.view.channelId : state.view.dmId, communityId: state.view.communityId || '' };
+  toast(writeSaved([item, ...list].slice(0, 200)) ? 'Saved. Find it under Saved messages.' : 'This browser has no room to save that.');
+}
+function openSaved() {
+  const list = readSaved();
+  openModal({ title: 'Saved messages', subtitle: 'Kept in this browser', html: list.length ? `<div class="vc-list">${list.map(x => `<div class="vc-saved"><button type="button" class="vc-result" data-act="jump" data-scope="${esc(x.scope)}" data-scope-id="${esc(x.scopeId)}" data-community="${esc(x.communityId)}" data-message="${esc(x.id)}"><span><b>${esc(x.author)} in ${esc(x.where)}</b><small>${esc(x.text || 'Attachment')}</small></span></button><button type="button" class="vc-icon" data-act="unsave-message" data-mid="${esc(x.id)}" aria-label="Remove from saved">${ic('close')}</button></div>`).join('')}</div>` : '<div class="vc-empty">Nothing saved yet. Use the bookmark on any message.</div>' });
+}
+const draftScope = () => state.view.type === 'channel' ? state.view.channelId : state.view.type === 'dm' ? state.view.dmId : '';
+const readDraft = scope => stored('viora-drafts', {})[scope] || '';
+function writeDraft(input) {
+  const scope = input?.dataset.scope;
+  if (!scope) return;
+  const drafts = stored('viora-drafts', {});
+  if ((drafts[scope] || '') === input.value) return;
+  if (input.value) drafts[scope] = input.value; else delete drafts[scope];
+  keep('viora-drafts', drafts);
+}
+/* Phones: swipe right from the left edge for channels, swipe left to close them. */
+let swipe = null;
+document.addEventListener('touchstart', event => { const t = event.touches[0]; swipe = event.touches.length === 1 && innerWidth <= 860 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+document.addEventListener('touchend', event => {
+  if (!swipe) return;
+  const t = event.changedTouches[0], dx = t.clientX - swipe.x, dy = Math.abs(t.clientY - swipe.y), from = swipe.x;
+  swipe = null;
+  if (Math.abs(dx) < 70 || dy > 50 || $('#modal-root')?.childElementCount) return;
+  if (dx > 0 && from < 40) openSide(); else if (dx < 0 && $('#side')?.classList.contains('open')) closeSide();
+}, { passive: true });
+if (matchMedia('(max-width: 560px)').matches && $('#search-input')) $('#search-input').placeholder = 'Search';
+/* Touch screens have no hover, so a tap on a message shows its buttons. */
+document.addEventListener('click', event => {
+  const message = event.target.closest?.('.vc-msg');
+  if (event.target.closest?.('button, a, input, select, video')) return;
+  $$('.vc-msg.actions-open').forEach(x => { if (x !== message) x.classList.remove('actions-open'); });
+  message?.classList.toggle('actions-open');
 });
 let typingAt = 0;
 function sendTyping() {
@@ -1055,6 +1103,10 @@ async function doAction(act, el, event) {
     case 'react-menu': { event?.stopPropagation?.(); return openEmojiPop(el, mid); }
     case 'react': return toggleReaction(mid, el.dataset.emoji);
     case 'edit-message': return openEditMessage(mid);
+    case 'copy-message': { const m = getMessage(mid); if (m) navigator.clipboard.writeText(m.content || '').then(() => toast('Copied.'), () => toast('Your browser did not allow copying.', true)); return; }
+    case 'save-message': return saveMessage(mid);
+    case 'open-saved': return openSaved();
+    case 'unsave-message': { writeSaved(readSaved().filter(x => x.id !== mid)); return openSaved(); }
     case 'delete-message': return deleteMessageAction(mid);
     case 'retry-message': {
       if (state.view.type === 'channel') return local.retryMessage('channel', state.view.channelId, mid);
@@ -2285,6 +2337,7 @@ function renderSidebar() {
       <div class="vc-side-section">${esc(c.name)}</div>
       <div class="vc-mini">
         <button type="button" data-act="open-friends">${ic('users')} Friends${state.requests.incoming.length ? `<span class="vc-badge" style="margin-left:auto">${state.requests.incoming.length}</span>` : ''}</button>
+        <button type="button" data-act="open-saved">${ic('bookmark')} Saved messages</button>
         <button type="button" data-act="open-reminders">${ic('clock')} Reminders${state.reminders.length ? `<span class="vc-chip purple" style="margin-left:auto">${state.reminders.length}</span>` : ''}</button>
         ${myRole() === 'owner' ? `<button type="button" data-act="community-settings">${ic('gear')} Manage community</button>` : `<button type="button" data-act="leave-community">${ic('logout')} Leave community</button>`}
       </div>
@@ -2309,6 +2362,7 @@ function renderSidebar() {
     ${state.communities.length ? state.communities.map(c => `<button type="button" class="vc-dm" data-act="open-community" data-id="${esc(c.id)}">${avatar({ name: c.name, avatar: c.iconUrl }, 'sm')}<span class="vc-dm-copy"><b>${esc(c.name)}</b><small>${c.memberCount} member${c.memberCount === 1 ? '' : 's'}</small></span></button>`).join('') : `<div class="vc-side-empty">Create a community or join one.</div>`}
     <div class="vc-mini">
       <button type="button" data-act="jump-to">${ic('search')} Jump to…<kbd class="vc-kbd">Ctrl K</kbd></button>
+      <button type="button" data-act="open-saved">${ic('bookmark')} Saved messages</button>
       <button type="button" data-act="open-discover">${ic('globe')} Discover communities</button>
       <button type="button" data-act="open-friends">${ic('users')} Friends${state.requests.incoming.length ? `<span class="vc-badge" style="margin-left:auto">${state.requests.incoming.length}</span>` : ''}</button>
       <button type="button" data-act="open-reminders">${ic('clock')} Reminders${state.reminders.length ? `<span class="vc-chip purple" style="margin-left:auto">${state.reminders.length}</span>` : ''}</button>

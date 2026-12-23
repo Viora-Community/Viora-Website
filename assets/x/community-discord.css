@@ -62,3 +62,27 @@
 .vc-latest button{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);white-space:nowrap;border-radius:999px}
 .vc-latest button[hidden]{display:none}
 .vc-lightbox-save{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#fff;color:#111}
+
+/* saved messages */
+.vc-saved{display:flex;align-items:center;gap:6px}
+.vc-saved .vc-result{flex:1;min-width:0;text-align:left}
+.vc-saved .vc-result span{display:flex;flex-direction:column;min-width:0}
+.vc-saved small{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+
+/* touch screens: message buttons appear on tap instead of covering every message */
+@media(hover:none){
+  :root:root .vc-app .vc-msg .vc-msg-actions{display:none}
+  :root:root .vc-app .vc-msg.actions-open .vc-msg-actions{display:flex;opacity:1;top:-18px;right:8px;max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:flex-end;background:var(--vc-panel);border:1px solid var(--vc-line);border-radius:10px;padding:3px;z-index:3}
+  :root:root .vc-app .vc-msg.actions-open .vc-msg-actions button{width:34px;height:34px}
+  :root:root .vc-app .vc-msg.actions-open{background:color-mix(in srgb,var(--vc-accent) 8%,transparent)}
+  .vc-app .vc-kbd,.vc-app .vc-note-keys{display:none}
+}
+
+/* small phones: a full channel name and a full-width message box */
+@media(max-width:560px){
+  :root:root .vc-app .vc-design-head{padding:4px 10px;gap:4px}
+  :root:root .vc-app .vc-design-copy small,:root:root .vc-app .vc-design-head [data-act="channel-design"]{display:none}
+  :root:root .vc-app .vc-composer-row{flex-wrap:wrap}
+  :root:root .vc-app .vc-composer-row textarea{order:-1;flex:1 0 100%;min-width:0}
+  :root:root .vc-app .vc-composer-row .vc-composer-send{margin-left:auto}
+}
