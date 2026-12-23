@@ -16,7 +16,9 @@ const PRESETS = ['general', 'announcements', 'bugs', 'requests', 'help', 'develo
 const BRANDS = ['viora', 'ocean', 'aurora', 'sunset', 'rose', 'mint'];
 const NOT_SHARED = 'Community is saved only in this browser, so friends, invitations and joining other communities are not available.';
 const LOCAL_ONLY = 'This community is saved only in this browser. Create a new community to invite people.';
-const MAX_SHARED_FILES = 2 * 1024 * 1024;
+/* What the server accepts for other people: 5 MB a picture, 15 MB any other file, 16 MB in one message. */
+const MAX_SHARED_FILES = 16 * 1024 * 1024;
+const sharedMax = type => (String(type).startsWith('image/') ? 5 : 15) * 1024 * 1024;
 const RANKS = { owner: 4, admin: 3, moderator: 2, member: 1 };
 const toBase64 = async blob => { const bytes = new Uint8Array(await blob.arrayBuffer()); let text = ''; for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(text); };
 const fromBase64 = (data, type) => new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type });
@@ -139,7 +141,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     return urls.get(id);
   }
 
-  /* Pictures that live on the server are kept in this browser too, so they show at once and still show offline.
+  /* Pictures and files that live on the server are kept in this browser too, so they open at once and still open offline.
      The first showing uses the server address while the copy is saved. A new upload always has a new address. */
   const fetching = new Set();
   async function savedPicture(url) {
@@ -157,7 +159,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   }
 
   /* ---------- views ---------- */
-  const view = async m => ({ ...m, attachments: await Promise.all((m.attachments || []).map(async a => ({ ...a, url: (await urlOf(a.id)) || (a.contentType?.startsWith('image/') ? await savedPicture(a.url) : a.url || '') }))),
+  const view = async m => ({ ...m, attachments: await Promise.all((m.attachments || []).map(async a => ({ ...a, url: (await urlOf(a.id)) || await savedPicture(a.url) }))),
     regenerable: !!(m.ai && m.prompt && !m.tasks && !m.poll && !m.action) });
   const sortMessages = list => list.sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || (Number(a.seq) || 0) - (Number(b.seq) || 0) || String(a.id).localeCompare(String(b.id)));
   /* Server ids use the account hash; this browser uses "me:<email>" for itself. Reactions and polls also carry ids. */
@@ -240,7 +242,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
           const sent = [], kept = [];
           for (const f of fileIds) {
             const blob = await backend.get(me.id.slice(3) + '|file|' + f.id);
-            if (blob && blob.size > room) { kept.push(f); continue; }
+            if (blob && (blob.size > room || blob.size > sharedMax(f.contentType))) { kept.push(f); continue; }
             room -= blob ? blob.size : 0;
             sent.push({ name: f.name, contentType: f.contentType, size: f.size, data: blob ? await toBase64(blob) : '' });
           }
@@ -698,7 +700,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
         const was = pos >= 0 ? list[pos] : null;
         const merged = { ...(was || {}), ...incoming, scopeType: type, scopeId: localId };
         if (was?.attachments?.length && (incoming.attachments || []).length === was.attachments.length) {
-          merged.attachments = incoming.attachments.map((a, i) => ({ ...a, id: was.attachments[i].id || a.id, url: was.attachments[i].url || a.url || '' }));
+          merged.attachments = incoming.attachments.map((a, i) => ({ ...a, id: was.attachments[i].id || a.id, url: a.url || was.attachments[i].url || '' }));
         } else if (mine && !incoming.deleted && was?.attachments?.length > (incoming.attachments || []).length) {
           merged.attachments = was.attachments; // files too big to send stay with their sender
         } else merged.attachments = incoming.attachments || [];
@@ -1335,7 +1337,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
 export function openBrowserCommunity({ api, session }) {
   const headers = { Authorization: 'Bearer ' + session.token };
   const remote = async (path, { method = 'GET', body } = {}) => {
-    const response = await fetch(api + '/api/community' + path, { method, cache: 'no-store', signal: AbortSignal.timeout(30000),
+    const response = await fetch(api + '/api/community' + path, { method, cache: 'no-store', signal: AbortSignal.timeout(path === '/relay' || path === '/media' ? 300000 : 30000), // files take a while on phones
       headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw fail(response.status, data.error || 'Community could not be reached. Please try again.');

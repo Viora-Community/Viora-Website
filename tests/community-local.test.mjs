@@ -126,14 +126,14 @@ test('a file too big to send stays with its sender, and the other person is told
   const hub = server(), ada = make(memory(), { remote: hub.as('a') }), ben = make(memory(), { remote: hub.as('b'), account: 'ben@example.com', name: 'Ben' });
   await ada.request('/bootstrap'); await ben.request('/bootstrap');
   const { conversation } = await ada.request('/dms', { method: 'POST', body: { userId: 'b' } });
-  const file = new Blob([new Uint8Array(3 * 1024 * 1024)], { type: 'application/zip' });
+  const file = new Blob([new Uint8Array(16 * 1024 * 1024)], { type: 'application/zip' });
   const { attachment } = await ada.request('/media', { method: 'POST', body: { name: 'big.zip', contentType: 'application/zip', file, scope: { type: 'dm', id: conversation.id } } });
   assert.equal(attachment.size, file.size);
   await ada.request(`/dms/${conversation.id}/messages`, { method: 'POST', body: { content: '', attachments: [attachment] } });
   await ada.flush(); await ben.pull();
   const { dms } = await ben.request('/bootstrap');
   const got = (await ben.request(`/dms/${dms[0].id}/messages`)).messages[0];
-  assert.match(got.content, /big\.zip \(3 MB\) is saved only in the sender's browser/);
+  assert.match(got.content, /big\.zip \(16 MB\) is saved only in the sender's browser/);
   assert.equal(got.attachments.length, 0);
   assert.equal((await ada.request(`/dms/${conversation.id}/messages`)).messages[0].attachments[0].name, 'big.zip');
 });

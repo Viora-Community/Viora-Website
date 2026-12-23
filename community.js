@@ -10,7 +10,7 @@ import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUN
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
 import { createCalls } from './assets/x/calls.js?v=20261223-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261223-1';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261223-9';
 import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261223-1';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
 import { initExtras, decorate } from './assets/x/community-extras.js?v=20261223-1';
@@ -173,7 +173,7 @@ function bindChatScroll() {
     latest.onclick = () => { scroller.scrollTop = scroller.scrollHeight; };
   }
   const input = $('#composer-input');
-  if (input) { input.dataset.scope = draftScope(); input.value = state.draft = readDraft(input.dataset.scope); autoGrow(input); syncMention = initVioraMention(input, $('#composer-form')); }
+  if (input) { input.dataset.scope = draftScope(); input.value = state.draft = readDraft(input.dataset.scope); state.pendingAttachments = readPending(input.dataset.scope); autoGrow(input); syncMention = initVioraMention(input, $('#composer-form')); }
   renderComposerExtras();
   paintMessages({ stick: true });
   paintCallBar();
@@ -329,6 +329,7 @@ function renderComposerExtras() {
   if (pending) pending.innerHTML = state.pendingAttachments.map((a, i) => `<span class="vc-chip">${ic('note')}<span>${esc(a.name)}</span><button type="button" data-act="remove-attachment" data-index="${i}" aria-label="Remove ${esc(a.name)}">${ic('close')}</button></span>`).join('');
   if (bar) bar.innerHTML = state.threadId ? `<div class="vc-replybar"><span>Replying in a <b>Viora thread</b></span><button type="button" class="vc-icon" data-act="cancel-reply" aria-label="Leave the thread">${ic('close')}</button></div>` : state.replyTo ? `<div class="vc-replybar"><span>Replying to <b>${esc(state.replyTo.author?.name || 'message')}</b>${state.replyTo.content ? ` · <i>${esc(state.replyTo.content.slice(0, 90))}</i>` : ''}</span><button type="button" class="vc-icon" data-act="cancel-reply" aria-label="Cancel reply">${ic('close')}</button></div>` : '';
   writeDraft(input);
+  writePending(input?.dataset.scope);
   const typed = input ? input.value.trim().toLowerCase() : '';
   if (menu) menu.hidden = !(typed.startsWith('@') && '@viora'.startsWith(typed));
   const channel = currentChannel();
@@ -732,10 +733,26 @@ async function uploadFile(file, scopeType, scopeId) {
   if (!file) return null;
   const art = scopeType === 'icon' || scopeType === 'banner';
   if (file.size > (art ? MAX_ART : MAX_UPLOAD)) throw new Error(`Files must be ${art ? '15' : '400'} MB or smaller.`);
+  if (scopeType === 'icon') file = await shrinkImage(file, 1024 * 1024, 512);
   const contentType = fileType(file);
   if (!ALLOWED_TYPES.includes(contentType)) throw new Error('Use a PNG, JPEG, WebP, GIF, MP4, WebM, PDF, TXT, MD or ZIP file.');
   const out = await api('/media', { method: 'POST', body: { name: file.name, contentType, file, scope: { type: scopeType, id: scopeId || '' } } });
   return out.attachment;
+}
+/* A large photo is made smaller so it can be saved and sent. GIFs are left alone, as redrawing stops the animation. */
+async function shrinkImage(file, limit, side) {
+  if (file.size <= limit || !/^image\/(png|jpeg|webp)$/.test(file.type)) return file;
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) return file;
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.85));
+  if (!blob || blob.size >= file.size) return file;
+  const extension = blob.type === 'image/webp' ? '.webp' : '.png';
+  return new File([blob], (file.name || 'picture').replace(/\.[^.]+$/, '') + extension, { type: blob.type });
 }
 async function uploadBanner(file) { return file ? uploadFile(await fitBanner(file), 'banner', '') : null; }
 async function addFiles(files) {
@@ -743,19 +760,31 @@ async function addFiles(files) {
   const room = 5 - state.pendingAttachments.length;
   if (room <= 0) return toast('You can attach up to 5 files to one message.', true);
   const list = [...files].slice(0, room);
-  for (const file of list) {
+  const shared = state.view.type === 'dm' || currentCommunity()?.shared || currentCommunity()?.memberCount > 1;
+  for (let file of list) {
     try {
       const scope = state.view.type === 'channel' ? ['channel', state.view.channelId] : ['dm', state.view.dmId];
+      toast('Saving ' + file.name + '…');
+      if (shared) file = await shrinkImage(file, 5 * 1024 * 1024, 2560);
       const attachment = await uploadFile(file, scope[0], scope[1]);
       if (attachment) state.pendingAttachments.push({ ...attachment, key: attachment.key });
-      const shared = state.view.type === 'dm' || currentCommunity()?.shared || currentCommunity()?.memberCount > 1;
-      if (attachment && shared && file.size > 2 * 1024 * 1024) toast('Saved in this browser. Files over 2 MB are not sent to other people.');
+      const sendable = (String(attachment?.contentType).startsWith('image/') ? 5 : 15) * 1024 * 1024;
+      if (attachment && shared && file.size > sendable) toast('Saved in this browser only. It is too large to send to other people.', true);
     } catch (e) { toast(e.message, true); }
   }
   renderComposerExtras();
   const input = $('#file-input'); if (input) input.value = '';
 }
 /* Drag files onto the chat, or paste a picture into it. */
+document.addEventListener('change', event => {
+  const input = event.target;
+  if (!['cs-icon', 'cs-banner'].includes(input.id) || !input.files?.[0]) return;
+  const label = input.closest('label');
+  let note = label.querySelector('b');
+  if (!note) label.append(note = document.createElement('b'));
+  note.textContent = '✓ ' + input.files[0].name.slice(0, 24);
+  toast('Press Save changes to use it.');
+});
 const canAttach = () => isChat() && !$('#modal-root')?.childElementCount && !(state.view.type === 'channel' && currentChannel()?.canPost === false);
 const dragsFiles = event => [...(event.dataTransfer?.types || [])].includes('Files');
 const showDrop = on => $('#app')?.classList.toggle('vc-dropping', on);
@@ -794,6 +823,14 @@ function openSaved() {
 }
 const draftScope = () => state.view.type === 'channel' ? state.view.channelId : state.view.type === 'dm' ? state.view.dmId : '';
 const readDraft = scope => stored('viora-drafts', {})[scope] || '';
+const readPending = scope => stored('viora-pending', {})[scope] || [];
+function writePending(scope) {
+  if (!scope) return;
+  const all = stored('viora-pending', {});
+  const list = state.pendingAttachments.map(({ key, name, contentType, size }) => ({ key, name, contentType, size }));
+  if (list.length) all[scope] = list; else delete all[scope];
+  keep('viora-pending', all);
+}
 function writeDraft(input) {
   const scope = input?.dataset.scope;
   if (!scope) return;
