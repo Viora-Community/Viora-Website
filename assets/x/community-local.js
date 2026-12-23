@@ -174,18 +174,18 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     const readAt = d.reads[scope] || '';
     return (await messagesOf(scope)).filter(m => !m.deleted && m.author?.id !== me.id && (!readAt || m.createdAt > readAt)).length;
   };
-  const channelView = (c, ch, unread = 0) => ({ id: ch.id, name: ch.name, type: ch.type, topic: ch.topic || '', members: ch.members || [], unread,
+  const channelView = (c, ch, unread = 0, muted = false) => ({ id: ch.id, name: ch.name, type: ch.type, topic: ch.topic || '', members: ch.members || [], unread: muted ? 0 : unread, muted,
     canPost: c.shared ? ch.canPost !== false : true, canManage: c.shared ? !!ch.canManage : true, design: ch.design || null, pinned: ch.pinned || null });
   async function communityView(d, c) {
     return { id: c.id, name: c.name, description: c.description || '', visibility: c.shared ? c.visibility : 'private', role: c.shared ? c.role : 'owner',
       memberCount: c.shared ? c.memberCount : 1, createdAt: c.createdAt, brand: c.brand || 'viora',
       iconUrl: c.shared ? await savedPicture(c.iconUrl) : await urlOf(c.iconId), bannerUrl: c.shared ? await savedPicture(c.bannerUrl) : await urlOf(c.bannerId),
-      channels: await Promise.all(c.channels.map(async ch => channelView(c, ch, await unreadIn(d, 'channel:' + ch.id)))) };
+      channels: await Promise.all(c.channels.map(async ch => channelView(c, ch, await unreadIn(d, 'channel:' + ch.id), !!d.muted?.['channel:' + ch.id]))) };
   }
   async function dmView(d, dm) {
     const last = (await messagesOf('dm:' + dm.id)).filter(m => !m.deleted).at(-1);
     return { id: dm.id, type: dm.type, name: dm.name, avatar: dm.avatar || '', members: dm.members || [], createdAt: dm.createdAt,
-      unread: await unreadIn(d, 'dm:' + dm.id),
+      muted: !!d.muted?.['dm:' + dm.id], unread: d.muted?.['dm:' + dm.id] ? 0 : await unreadIn(d, 'dm:' + dm.id),
       last: last ? { content: clean(last.content, 90), at: last.createdAt, author: last.author?.name || '', ai: !!last.ai } : null };
   }
   const communityOf = (d, id) => { const c = d.communities.find(x => x.id === id); if (!c) throw fail(404, 'Community not found.'); return c; };
@@ -341,8 +341,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       await addMessage(type, id, { id: m.id, scopeType: type, scopeId: id, seq: m.seq, author: m.ai ? AI : { id: from.id, name: from.name, avatar: from.avatar }, ...(m.ai ? { ai: true, promptBy: from.id } : {}),
         content: m.content, attachments, createdAt: m.createdAt || item.at, reactions: {}, replyTo: m.replyTo, threadId: m.threadId || '', tasks: m.tasks, poll: m.poll,
         ...(own ? { status: m.status || 'sent', serverId: m.id } : (m.ai ? {} : { needsAck: true })), ...(m.ai && m.prompt ? { prompt: m.prompt } : {}) });
-      if (type === 'dm') await notify('message', from.name + ': ' + clean(m.content || 'sent a file', 120), { type, dmId: id, messageId: m.id });
-      else if (m.content.toLowerCase().includes('@' + me.name.toLowerCase())) await notify('mention', from.name + ' mentioned you.', { type, channelId: id, messageId: m.id });
+      if (type === 'dm' && !(await doc()).muted?.['dm:' + id]) await notify('message', from.name + ': ' + clean(m.content || 'sent a file', 120), { type, dmId: id, messageId: m.id });
+      else if (type !== 'dm' && m.content.toLowerCase().includes('@' + me.name.toLowerCase())) await notify('mention', from.name + ' mentioned you.', { type, channelId: id, messageId: m.id });
       return;
     }
     const current = (await messagesOf(type + ':' + id)).find(x => x.id === item.messageId && !x.deleted);
@@ -1159,6 +1159,8 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     if (area === 'channels' || area === 'dms') {
       const type = area === 'dms' ? 'dm' : 'channel';
       if (action === 'read') return markRead(type, id);
+      // Muting hides the unread count in this browser. A mention in a muted channel still notifies.
+      if (action === 'mute') return changeDoc(d => { d.muted = d.muted || {}; if (body.on) d.muted[type + ':' + id] = true; else delete d.muted[type + ':' + id]; return { muted: !!body.on }; });
       if (action === 'typing') return { ok: true };
       if (action !== 'messages') throw fail(400, NOT_SHARED);
       if (method === 'POST') { const message = await postMessage(type, id, body); await markRead(type, id); return { message }; }

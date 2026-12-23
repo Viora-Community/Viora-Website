@@ -170,3 +170,13 @@ test('pictures from the server are kept in this browser', async () => {
   assert.match((await later.request('/bootstrap')).communities[0].iconUrl, /^blob:/);
   assert.equal(downloads, 1);
 });
+
+test('a muted channel keeps its unread count hidden until unmuted', async () => {
+  const local = make(memory()), { ch } = await community(local);
+  const mute = on => local.request(`/channels/${ch.id}/mute`, { method: 'POST', body: { on } });
+  const channel = async () => (await local.request('/bootstrap')).communities[0].channels.find(x => x.id === ch.id);
+  await mute(true);
+  assert.deepEqual([(await channel()).muted, (await channel()).unread], [true, 0]);
+  await mute(false);
+  assert.equal((await channel()).muted, false);
+});

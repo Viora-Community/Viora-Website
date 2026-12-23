@@ -86,3 +86,10 @@
   :root:root .vc-app .vc-composer-row textarea{order:-1;flex:1 0 100%;min-width:0}
   :root:root .vc-app .vc-composer-row .vc-composer-send{margin-left:auto}
 }
+
+/* new messages line, mute, mark all read */
+.vc-new{display:flex;align-items:center;gap:8px;margin:8px 16px;color:#e5484d;font-size:11.5px;font-weight:700}
+.vc-new::before,.vc-new::after{content:"";flex:1;height:1px;background:currentColor;opacity:.5}
+.vc-new::before{flex:0 0 8px}
+.vc-muted-on{opacity:.55}
+:root:root .vc-app .vc-side-section .vc-read-all{width:auto;margin-left:auto;font-size:11px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--vc-accent)}

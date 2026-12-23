@@ -9,7 +9,7 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261222-3';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261222-5';
 import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261221-1';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
 
@@ -162,6 +162,33 @@ function channelIntroHtml(ch, design) {
   return `<div class="vc-chan-intro" id="chan-intro" hidden><span class="vc-chan-intro-mark" aria-hidden="true">${ic(design.icon)}</span><h2>Welcome to #${esc(ch.name)}</h2><p>${esc(ch.topic || design.tagline)}</p></div>`;
 }
 
+function muteButton(chat) {
+  const label = chat?.muted ? 'Unmute' : 'Mute';
+  return `<button type="button" class="vc-icon ${chat?.muted ? 'vc-muted-on' : ''}" data-act="toggle-mute" aria-pressed="${!!chat?.muted}" aria-label="${label}" title="${label}">${ic(chat?.muted ? 'belloff' : 'bell')}</button>`;
+}
+async function toggleMute() {
+  const channel = state.view.type === 'channel', chat = channel ? currentChannel() : currentDM();
+  if (!chat) return;
+  const on = !chat.muted;
+  try { await api(`/${channel ? 'channels' : 'dms'}/${enc(chat.id)}/mute`, { method: 'POST', body: { on } }); }
+  catch (e) { return toast(e.message, true); }
+  chat.muted = on; if (on) chat.unread = 0;
+  const button = $('#view [data-act="toggle-mute"]'); if (button) button.outerHTML = muteButton(chat);
+  renderRail(); renderSidebar(); renderBadges(); closeModal();
+  toast(on ? 'Muted. You will not see an unread count for this chat.' : 'Unmuted.');
+}
+async function readAll() {
+  const chats = [...state.communities.flatMap(c => (c.channels || []).map(ch => ['channels', ch])), ...state.dms.map(d => ['dms', d])].filter(([, chat]) => chat.unread > 0);
+  for (const [area, chat] of chats) { try { await api(`/${area}/${enc(chat.id)}/read`, { method: 'POST' }); chat.unread = 0; } catch {} }
+  renderRail(); renderSidebar(); renderBadges();
+}
+/* The "New messages" line goes above the first message that arrived since this chat was last open. */
+function markNewFrom() {
+  if (!state.newCount) return;
+  const theirs = state.messages.filter(m => !m.deleted && !m.threadId && m.author?.id !== state.me?.id);
+  state.newFrom = theirs.slice(-state.newCount)[0]?.id || '';
+  state.newCount = 0;
+}
 function channelHeadHtml(c, ch, design) {
   const sub = (c?.name || 'Community') + (ch.type === 'private' ? ' · private' : ch.type === 'announcement' ? ' · announcements' : '');
   return `<div class="vc-chat-head vc-design-head">
@@ -171,7 +198,7 @@ function channelHeadHtml(c, ch, design) {
       <small title="${esc(sub)}">${esc(ch.topic || design.tagline)}</small>
     </div>
     <span class="vc-chip purple vc-design-ai" title="Viora uses the community name, channel name and topic to choose this design">${ic('sparkle')} Viora styled</span>
-    <div class="vc-chat-tools">${canManage() ? `<button type="button" class="vc-icon" data-act="channel-design" aria-label="Channel design" title="Channel design">${ic('palette')}</button>` : ''}${canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('users')}</button></div>
+    <div class="vc-chat-tools">${canManage() ? `<button type="button" class="vc-icon" data-act="channel-design" aria-label="Channel design" title="Channel design">${ic('palette')}</button>` : ''}${canManage() ? `<button type="button" class="vc-icon" data-act="channel-menu" aria-label="Channel options" title="Channel options">${ic('more')}</button>` : ''}${muteButton(ch)}<button type="button" class="vc-icon" data-act="members" aria-label="Members" title="Members">${ic('users')}</button></div>
   </div>`;
 }
 
@@ -346,6 +373,7 @@ function paintMessages({ stick = null } = {}) {
       const day = dayKey(m.createdAt);
       if (day && day !== lastDay) { html += `<div class="vc-date">${esc(dayLabel(m.createdAt))}</div>`; lastDay = day; }
     }
+    if (m.id === state.newFrom) html += '<div class="vc-new" role="separator">New messages</div>';
     html += messageHtml(m, design) + threadHtml(m.id, threads.get(m.id), design);
   }
   if (!list.length && design) html = filteredEmptyHtml(design, ch);
@@ -491,7 +519,7 @@ function setView(view) {
   closePops();
   state.view = view;
   state.messages = []; state.hasMore = false; state.typing = {}; state.aiLive = null;
-  state.replyTo = null; state.threadId = ''; state.openThreads.clear(); state.pendingAttachments = []; state.draft = ''; state.channel = null;
+  state.replyTo = null; state.threadId = ''; state.openThreads.clear(); state.pendingAttachments = []; state.draft = ''; state.channel = null; state.newFrom = ''; state.newCount = 0;
   state.communityDetails = null; state.memberList = []; state.channelFilter = ''; state.bugStatus = 'Open'; state.loadingOlder = false;
   state.loadingMessages = view.type === 'channel';
   closeSide(); updateHash(); renderShell(); renderView();
@@ -504,7 +532,9 @@ function openChannel(communityId, channelId) {
   if (!c) return toast('That community is not in your list.', true);
   const ch = channelId ? c.channels.find(x => x.id === channelId) : c.channels.find(x => x.type === 'text') || c.channels[0];
   if (!ch) return toast('This community has no channel you can open.', true);
+  const unseen = ch.unread || 0;
   setView({ type: 'channel', communityId: c.id, channelId: ch.id });
+  state.newCount = unseen;
   loadCommunityDetails(c.id, true);
   loadMessages();
 }
@@ -515,7 +545,9 @@ function openCommunity(id) {
 }
 function openDM(id) {
   if (!state.dms.some(d => d.id === id)) return toast('That conversation is not in your list.', true);
+  const unseen = state.dms.find(d => d.id === id)?.unread || 0;
   setView({ type: 'dm', dmId: id });
+  state.newCount = unseen;
   loadMessages();
 }
 function openDiscover() {
@@ -547,7 +579,9 @@ async function loadMessages(before = '') {
       refreshPinned();
     }
     if (data.conversation) { const i = state.dms.findIndex(d => d.id === data.conversation.id); if (i >= 0) state.dms[i] = { ...state.dms[i], ...data.conversation }; else state.dms.push(data.conversation); }
+    if (!before) markNewFrom();
     paintMessages({ stick: !before });
+    if (!before) $('#chat-msgs .vc-new')?.scrollIntoView({ block: 'nearest' });
     updateComposerState();
     if (!before) markRead();
   } catch (e) {
@@ -610,10 +644,10 @@ function markRead() {
 function bumpUnread(scopeType, scopeId) {
   if (scopeType === 'channel') {
     if (state.view.type === 'channel' && state.view.channelId === scopeId) return;
-    for (const c of state.communities) { const ch = c.channels.find(x => x.id === scopeId); if (ch) { ch.unread = (ch.unread || 0) + 1; break; } }
+    for (const c of state.communities) { const ch = c.channels.find(x => x.id === scopeId); if (ch) { if (!ch.muted) ch.unread = (ch.unread || 0) + 1; break; } }
   } else if (scopeType === 'dm') {
     if (state.view.type === 'dm' && state.view.dmId === scopeId) return;
-    const dm = state.dms.find(d => d.id === scopeId); if (dm) dm.unread = (dm.unread || 0) + 1;
+    const dm = state.dms.find(d => d.id === scopeId); if (dm && !dm.muted) dm.unread = (dm.unread || 0) + 1;
   }
   renderSidebar();
 }
@@ -1106,6 +1140,8 @@ async function doAction(act, el, event) {
     case 'copy-message': { const m = getMessage(mid); if (m) navigator.clipboard.writeText(m.content || '').then(() => toast('Copied.'), () => toast('Your browser did not allow copying.', true)); return; }
     case 'save-message': return saveMessage(mid);
     case 'open-saved': return openSaved();
+    case 'toggle-mute': return toggleMute();
+    case 'read-all': return readAll();
     case 'unsave-message': { writeSaved(readSaved().filter(x => x.id !== mid)); return openSaved(); }
     case 'delete-message': return deleteMessageAction(mid);
     case 'retry-message': {
@@ -1957,7 +1993,7 @@ async function deleteChannelAction() {
 }
 function openDmMenu() {
   const dm = currentDM(); if (!dm) return;
-  openModal({ title: dm.name, subtitle: dm.type === 'group' ? 'Group conversation' : 'Direct message', html: `<div class="vc-list">${dm.type === 'group' ? `<button type="button" class="vc-result" data-act="add-dm-member"><span class="vc-ico-slot">${ic('plus')}</span><span><b>Add people</b><small>Invite more friends into this group</small></span></button>` : ''}<button type="button" class="vc-result" data-act="members"><span class="vc-ico-slot">${ic('users')}</span><span><b>Members</b><small>See who is in this conversation</small></span></button><button type="button" class="vc-result" data-act="open-friends"><span class="vc-ico-slot">${ic('users')}</span><span><b>Friends</b><small>Manage your friends</small></span></button></div>` });
+  openModal({ title: dm.name, subtitle: dm.type === 'group' ? 'Group conversation' : 'Direct message', html: `<div class="vc-list"><button type="button" class="vc-result" data-act="toggle-mute"><span class="vc-ico-slot">${ic(dm.muted ? 'belloff' : 'bell')}</span><span><b>${dm.muted ? 'Unmute' : 'Mute'}</b><small>Show or hide the unread count for this chat</small></span></button>${dm.type === 'group' ? `<button type="button" class="vc-result" data-act="add-dm-member"><span class="vc-ico-slot">${ic('plus')}</span><span><b>Add people</b><small>Invite more friends into this group</small></span></button>` : ''}<button type="button" class="vc-result" data-act="members"><span class="vc-ico-slot">${ic('users')}</span><span><b>Members</b><small>See who is in this conversation</small></span></button><button type="button" class="vc-result" data-act="open-friends"><span class="vc-ico-slot">${ic('users')}</span><span><b>Friends</b><small>Manage your friends</small></span></button></div>` });
 }
 function openAddDmMember() {
   const dm = currentDM(); if (!dm || dm.type !== 'group') return;
@@ -2357,7 +2393,7 @@ function renderSidebar() {
   const unreadChannels = state.communities.flatMap(c => (c.channels || []).filter(ch => ch.unread > 0).map(ch => ({ c, ch }))).sort((a, b) => b.ch.unread - a.ch.unread).slice(0, 5);
   scroll.innerHTML = `<div class="vc-side-section">Messages<button type="button" data-act="open-friends" data-tab="all" aria-label="New message">${ic('plus')}</button></div>
     ${state.dms.length ? dmList(state.dms) : `<div class="vc-side-empty">No conversations yet. Say hello to a friend.</div>`}
-    ${unreadChannels.length ? `<div class="vc-side-section">Needs a reply</div><div class="vc-list">${unreadChannels.map(({ c, ch }) => `<button type="button" class="vc-chan" data-act="open-channel" data-community="${esc(c.id)}" data-id="${esc(ch.id)}" title="${esc(c.name)}"><span class="vc-ico-slot">${ic(designOf(ch, c).icon)}</span><span class="vc-chan-name">#${esc(ch.name)}</span><span class="vc-badge">${ch.unread > 9 ? '9+' : ch.unread}</span></button>`).join('')}</div>` : ''}
+    ${unreadChannels.length ? `<div class="vc-side-section">Needs a reply<button type="button" data-act="read-all" class="vc-read-all">Mark all read</button></div><div class="vc-list">${unreadChannels.map(({ c, ch }) => `<button type="button" class="vc-chan" data-act="open-channel" data-community="${esc(c.id)}" data-id="${esc(ch.id)}" title="${esc(c.name)}"><span class="vc-ico-slot">${ic(designOf(ch, c).icon)}</span><span class="vc-chan-name">#${esc(ch.name)}</span><span class="vc-badge">${ch.unread > 9 ? '9+' : ch.unread}</span></button>`).join('')}</div>` : ''}
     <div class="vc-side-section">Communities<button type="button" data-act="create-community" aria-label="Create community">${ic('plus')}</button></div>
     ${state.communities.length ? state.communities.map(c => `<button type="button" class="vc-dm" data-act="open-community" data-id="${esc(c.id)}">${avatar({ name: c.name, avatar: c.iconUrl }, 'sm')}<span class="vc-dm-copy"><b>${esc(c.name)}</b><small>${c.memberCount} member${c.memberCount === 1 ? '' : 's'}</small></span></button>`).join('') : `<div class="vc-side-empty">Create a community or join one.</div>`}
     <div class="vc-mini">

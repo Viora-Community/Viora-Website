@@ -43,6 +43,7 @@ const P = {
   close: 'M6 6l12 12M18 6L6 18',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   bookmark: 'M6 4h12v17l-6-4-6 4z',
+  belloff: 'M6 16V11a6 6 0 0 1 9-5M18 10v6l2 2H4M10 21h4M4 4l16 16',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   panel: 'M3 4h18v16H3zM9 4v16',
   back: 'M19 12H5M11 6l-6 6 6 6',
