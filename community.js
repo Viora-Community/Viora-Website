@@ -9,9 +9,9 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { createCalls } from './assets/x/calls.js?v=20261223-1';
+import { createCalls } from './assets/x/calls.js?v=20261223-2';
 import { openBrowserCommunity } from './assets/x/community-local.js?v=20261223-9';
-import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261223-1';
+import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261223-2';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
 import { initExtras, decorate } from './assets/x/community-extras.js?v=20261223-1';
 
@@ -2210,6 +2210,7 @@ function bindChrome() {
     api('/presence', { method: 'POST', body: { status: document.hidden ? 'away' : 'online' } }).catch(() => {});
     if (!document.hidden) local.tick().catch(() => {});
     if (!document.hidden) markRead();
+    if (!document.hidden) calls.refresh();
   });
   addEventListener('resize', () => { if (innerWidth > 1180) $('#app').classList.remove('members-on'); const input = $('#composer-input'); if (input) autoGrow(input); });
 }
@@ -2235,7 +2236,7 @@ async function boot() {
   open();
   startPush();
   // A tapped notification points an already open Community at its chat.
-  addEventListener('hashchange', () => { if (parseHash().type !== 'home') open(); });
+  addEventListener('hashchange', () => { if (parseHash().type !== 'home') { open(); calls.refresh(); } });
   // One time: bring over what the server already had. It only reads; nothing is uploaded.
   local.copyFromServer(createCommunityStore({ account })).then(async done => { await refresh(); if (done && state.view.type === 'home') open(); }).catch(() => {});
   local.tick().catch(() => {});

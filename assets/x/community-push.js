@@ -11,7 +11,7 @@ export function pushState() {
 }
 
 export const PUSH_TEXT = {
-  off: 'Get messages, mentions and friend requests on this device, even when Viora is closed.',
+  off: 'Get calls, messages, mentions and friend requests on this device, even when Viora is closed.',
   on: 'Notifications are on for this device.',
   install: 'On iPhone and iPad: tap Share, then “Add to Home Screen”. Open Viora from that icon, go to Community and turn on notifications.',
   denied: 'Notifications are blocked. Allow them for Viora in your device or browser settings, then reload.',

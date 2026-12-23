@@ -1,6 +1,6 @@
 /* Voice, video and screen sharing. Media goes straight between browsers (WebRTC). The server only says who is in a
    call and carries the setup messages. One call at a time, for at most six people. */
-const PING_MS = 10000, RING_MS = 35000, NO_ANSWER_MS = 45000;
+const PING_MS = 10000, RING_MS = 45000, NO_ANSWER_MS = 45000;
 
 export function createCalls({ local, ic, esc, toast, initials, colorOf, openDM, onChange = () => {}, rtc = globalThis.RTCPeerConnection }) {
   let call = null, ringing = null, me = null;
@@ -281,21 +281,46 @@ export function createCalls({ local, ic, esc, toast, initials, colorOf, openDM, 
   }
 
   /* ---------- incoming ---------- */
-  let ringBox = null, ringStop = null;
+  let ringBox = null, ringStop = null, audio = null;
+  /* Browsers only allow sound after a tap or key press, so the first one gets the ringtone ready. */
+  function unlock() {
+    try { audio ||= new AudioContext(); if (audio.state === 'suspended') audio.resume().catch(() => {}); } catch {}
+  }
+  addEventListener('pointerdown', unlock, { capture: true });
+  addEventListener('keydown', unlock, { capture: true });
+  /* A phone-like double ring with vibration, repeated until answered. */
   function tone() {
-    try {
-      const ctx = new AudioContext();
-      const beep = () => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 520; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.35); };
-      beep(); const timer = setInterval(beep, 1600);
-      return () => { clearInterval(timer); ctx.close().catch(() => {}); };
-    } catch { return () => {}; }
+    unlock();
+    const note = (frequency, at) => {
+      if (!audio) return;
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+      o.frequency.value = frequency;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + 0.42);
+    };
+    const ringOnce = () => {
+      try { for (const at of [0, 0.55]) { note(880, at); note(660, at + 0.2); } } catch {}
+      try { navigator.vibrate?.([500, 200, 500]); } catch {}
+    };
+    ringOnce();
+    const timer = setInterval(ringOnce, 2500);
+    return () => { clearInterval(timer); try { navigator.vibrate?.(0); } catch {} };
+  }
+  /* Once it is answered or declined here, the ringing notification has done its job. */
+  function clearNotice(userId) {
+    globalThis.navigator?.serviceWorker?.getRegistration()
+      .then(reg => reg?.getNotifications({ tag: 'viora-call-' + userId }))
+      .then(list => list?.forEach(n => n.close())).catch(() => {});
   }
   function hideRing() {
     ringBox?.remove(); ringBox = null; ringStop?.(); ringStop = null;
     clearTimeout(ringing?.timer); ringing = null;
   }
   function ring(data) {
-    if (call) return toast(data.from.name + ' is calling you.');
+    if (call) return call.room === data.room ? undefined : toast(data.from.name + ' is calling you.');
+    if (ringing?.room === data.room) return;
     hideRing();
     ringing = { room: data.room, timer: setTimeout(hideRing, RING_MS) };
     ringBox = document.createElement('div');
@@ -307,8 +332,8 @@ export function createCalls({ local, ic, esc, toast, initials, colorOf, openDM, 
       ${button('decline', 'phonedown', 'Decline', 'leave')}${button('accept', data.video ? 'video' : 'phone', 'Accept', 'accept')}`;
     ringBox.addEventListener('click', async event => {
       const act = event.target.closest('[data-call]')?.dataset.call;
-      if (act === 'decline') { hideRing(); local.call('decline', { room: data.room }).catch(() => {}); }
-      if (act === 'accept') { hideRing(); await openDM(data.from, { video: !!data.video }); }
+      if (act === 'decline') { hideRing(); clearNotice(data.from.id); local.call('decline', { room: data.room }).catch(() => {}); }
+      if (act === 'accept') { hideRing(); clearNotice(data.from.id); await openDM(data.from, { video: !!data.video }); }
     });
     layer().append(ringBox);
     ringStop = tone();
@@ -339,6 +364,10 @@ export function createCalls({ local, ic, esc, toast, initials, colorOf, openDM, 
       active.clear();
       for (const view of calls || []) active.set(keyOf(view), view);
       onChange();
+      // Opened from a notification, or back from the background, while a friend is still calling.
+      const waiting = (calls || []).find(view => view.scopeType === 'dm' && view.peers.length === 1 && view.peers[0].user.id !== me);
+      if (waiting) ring({ room: waiting.room, from: waiting.peers[0].user, video: !!waiting.peers[0].media?.video });
+      else if (ringing && !(calls || []).some(view => view.room === ringing.room)) hideRing();
     } catch {}
   }
   addEventListener('pagehide', () => end());
