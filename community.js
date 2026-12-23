@@ -9,7 +9,7 @@ import { BANNER_WIDTH, BANNER_HEIGHT, bannerCrop } from './assets/x/banner.js';
 import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUNITY_BRANDS, rankChannelDesigns } from './assets/x/channel-design.js?v=20261212-17';
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261222-2';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261222-3';
 import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261221-1';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
 
@@ -145,6 +145,12 @@ function renderDesignedChannel(c, ch) {
 function bindChatScroll() {
   const scroller = $('#chat-scroll');
   if (scroller) scroller.addEventListener('scroll', () => { if (scroller.scrollTop < 70 && state.hasMore && !state.loadingOlder) loadOlder(); });
+  if (scroller) {
+    scroller.insertAdjacentHTML('afterend', `<div class="vc-latest"><button type="button" class="vc-btn sm" hidden>↓ Latest messages</button></div>`);
+    const latest = scroller.nextElementSibling.firstElementChild;
+    scroller.addEventListener('scroll', () => { latest.hidden = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 300; });
+    latest.onclick = () => { scroller.scrollTop = scroller.scrollHeight; };
+  }
   const input = $('#composer-input');
   if (input) { input.value = state.draft || ''; autoGrow(input); syncMention = initVioraMention(input, $('#composer-form')); }
   renderComposerExtras();
@@ -683,6 +689,24 @@ async function addFiles(files) {
   renderComposerExtras();
   const input = $('#file-input'); if (input) input.value = '';
 }
+/* Drag files onto the chat, or paste a picture into it. */
+const canAttach = () => isChat() && !$('#modal-root')?.childElementCount && !(state.view.type === 'channel' && currentChannel()?.canPost === false);
+const dragsFiles = event => [...(event.dataTransfer?.types || [])].includes('Files');
+const showDrop = on => $('#app')?.classList.toggle('vc-dropping', on);
+document.addEventListener('dragover', event => { if (!dragsFiles(event) || !canAttach()) return; event.preventDefault(); showDrop(true); });
+document.addEventListener('dragleave', event => { if (!event.relatedTarget) showDrop(false); });
+document.addEventListener('drop', event => {
+  showDrop(false);
+  if (!dragsFiles(event) || !canAttach()) return;
+  event.preventDefault();
+  addFiles(event.dataTransfer.files);
+});
+document.addEventListener('paste', event => {
+  const files = event.clipboardData?.files;
+  if (!files?.length || !canAttach()) return;
+  event.preventDefault();
+  addFiles(files);
+});
 let typingAt = 0;
 function sendTyping() {
   if (!isChat() || Date.now() - typingAt < 2600) return;
@@ -2124,7 +2148,7 @@ function confirmDialog(title, message, confirmLabel = 'Confirm', danger = true) 
     card.querySelector('[data-confirm]').onclick = () => { answered = true; closeModal(); resolve(true); };
   });
 }
-function lightbox(url) { $('#lightbox-img').src = url; $('#lightbox').hidden = false; }
+function lightbox(url) { $('#lightbox-img').src = url; const save = $('#lightbox-save'); if (save) save.href = url; $('#lightbox').hidden = false; }
 
 /* ---------- data helpers ---------- */
 const currentCommunity = () => state.communities.find(c => c.id === state.view.communityId) || null;

@@ -97,7 +97,7 @@ export const chatAsker = (api, token, send = fetch) => async (prompt, { web = fa
 const PREF_OF = { mention: 'mentions', friend_request: 'friends', friend_accepted: 'friends', community_invite: 'invites', ai: 'ai', reminder: 'reminders' };
 
 export function createLocalCommunity({ account, name = '', avatar = '', backend = indexedKV(), ask = null, now = () => Date.now(),
-  newId = () => crypto.randomUUID(), fileUrl = blob => URL.createObjectURL(blob), channel: tabs = null, remote = null }) {
+  newId = () => crypto.randomUUID(), fileUrl = blob => URL.createObjectURL(blob), channel: tabs = null, remote = null, fetchFile = null }) {
   const owner = clean(account, 254).toLowerCase();
   const me = { id: 'me:' + owner, name: clean(name, 60) || owner.split('@')[0] || 'You', avatar: clean(avatar, 500), status: 'online' };
   const AI = { id: 'viora-ai', name: 'Viora Flash', avatar: '', ai: true };
@@ -139,8 +139,25 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     return urls.get(id);
   }
 
+  /* Pictures that live on the server are kept in this browser too, so they show at once and still show offline.
+     The first showing uses the server address while the copy is saved. A new upload always has a new address. */
+  const fetching = new Set();
+  async function savedPicture(url) {
+    if (!url || !fetchFile || !/\/media\//.test(url)) return url || '';
+    const name = 'img|' + url.split('?')[0];
+    if (!urls.has(name)) {
+      const blob = await backend.get(key(name)).catch(() => null);
+      if (blob) urls.set(name, fileUrl(blob));
+      else if (!fetching.has(name)) {
+        fetching.add(name); // one try per visit
+        fetchFile(url).then(file => write(name, file)).catch(() => {});
+      }
+    }
+    return urls.get(name) || url;
+  }
+
   /* ---------- views ---------- */
-  const view = async m => ({ ...m, attachments: await Promise.all((m.attachments || []).map(async a => ({ ...a, url: (await urlOf(a.id)) || a.url || '' }))),
+  const view = async m => ({ ...m, attachments: await Promise.all((m.attachments || []).map(async a => ({ ...a, url: (await urlOf(a.id)) || (a.contentType?.startsWith('image/') ? await savedPicture(a.url) : a.url || '') }))),
     regenerable: !!(m.ai && m.prompt && !m.tasks && !m.poll && !m.action) });
   const sortMessages = list => list.sort((a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0) || (Number(a.seq) || 0) - (Number(b.seq) || 0) || String(a.id).localeCompare(String(b.id)));
   /* Server ids use the account hash; this browser uses "me:<email>" for itself. Reactions and polls also carry ids. */
@@ -162,7 +179,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
   async function communityView(d, c) {
     return { id: c.id, name: c.name, description: c.description || '', visibility: c.shared ? c.visibility : 'private', role: c.shared ? c.role : 'owner',
       memberCount: c.shared ? c.memberCount : 1, createdAt: c.createdAt, brand: c.brand || 'viora',
-      iconUrl: c.shared ? c.iconUrl || '' : await urlOf(c.iconId), bannerUrl: c.shared ? c.bannerUrl || '' : await urlOf(c.bannerId),
+      iconUrl: c.shared ? await savedPicture(c.iconUrl) : await urlOf(c.iconId), bannerUrl: c.shared ? await savedPicture(c.bannerUrl) : await urlOf(c.bannerId),
       channels: await Promise.all(c.channels.map(async ch => channelView(c, ch, await unreadIn(d, 'channel:' + ch.id)))) };
   }
   async function dmView(d, dm) {
@@ -1309,6 +1326,7 @@ export function openBrowserCommunity({ api, session }) {
   const local = createLocalCommunity({
     account: session.email, name: session.name, avatar: session.picture, remote,
     ask: chatAsker(api, session.token),
+    fetchFile: url => download(url),
     channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('viora-community') : null
   });
   const download = async url => {

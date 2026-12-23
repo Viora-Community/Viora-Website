@@ -155,3 +155,18 @@ test('friend requests from the server reach the bell once', async () => {
   assert.deepEqual(events, ['f1']);
   assert.equal((await local.request('/notifications')).unread, 1);
 });
+
+test('pictures from the server are kept in this browser', async () => {
+  const store = memory(), url = 'https://api.test/api/community/media/icon/abc.png?t=1';
+  const remote = async path => path.startsWith('/bootstrap')
+    ? { me: { id: 'a' }, communities: [{ id: 'c1', name: 'Club', role: 'member', memberCount: 2, iconUrl: url, channels: [] }], dms: [], friends: [], requests: { incoming: [], outgoing: [] }, blocked: [], discover: [] }
+    : { items: [] };
+  let downloads = 0;
+  const fetchFile = async () => { downloads++; return new Blob(['x'], { type: 'image/png' }); };
+  const first = make(store, { remote, fetchFile });
+  assert.equal((await first.request('/bootstrap')).communities[0].iconUrl, url);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const later = make(store, { remote, fetchFile });
+  assert.match((await later.request('/bootstrap')).communities[0].iconUrl, /^blob:/);
+  assert.equal(downloads, 1);
+});

@@ -54,3 +54,11 @@
 :root:root[data-theme="dark"] .vc-app .vc-chat.vc-designed{--vc-bg:#313338;background:var(--dc-main)}
 :root:root[data-theme="dark"] .vc-app .vc-chat.vc-designed .vc-chat-scroll{background:var(--dc-main)}
 :root:root[data-theme="dark"] .vc-app .vc-chat.vc-designed .vc-chat-head{background:var(--dc-main)}
+
+/* drag and drop, jump to latest, save picture */
+.vc-app.vc-dropping .vc-main{position:relative}
+.vc-app.vc-dropping .vc-main::after{content:"Drop to attach";position:absolute;inset:10px;z-index:20;display:grid;place-items:center;border:2px dashed var(--vc-accent);border-radius:14px;background:color-mix(in srgb,var(--vc-accent) 16%,var(--dc-main));color:var(--dc-text);font-weight:700;font-size:18px;pointer-events:none}
+.vc-latest{position:relative;height:0;z-index:5}
+.vc-latest button{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);white-space:nowrap;border-radius:999px}
+.vc-latest button[hidden]{display:none}
+.vc-lightbox-save{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:#fff;color:#111}
