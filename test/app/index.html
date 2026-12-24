@@ -2045,6 +2045,7 @@ async function send(text) {
         else if (j.viora_linux_summary) { LX.applySummary(m, j.viora_linux_summary); refreshLinuxUsage(); render(); }
         else if (j.viora_images) { const pics = normalizePics(j.viora_images); if (pics) { m.pics = pics; m.imgFailed = []; render(); } }
         else if (j.viora_think) { const tn = thinkNote(j.viora_think); if (tn) { m.note = [m.note, tn].filter(Boolean).join(' · '); T.note(tr, 'think', 'Think', tn, { keep: 1 }); } }
+        else if (j.viora_speed) { const v = j.viora_speed, sec = n => (Math.max(0, Number(n) || 0) / 1000).toFixed(1) + 's'; m.note = [m.note, `Slow start ${sec(v.total)}: account ${sec(v.account)}, preparing ${sec(v.prepare)}, AI model ${sec(v.model)}`].filter(Boolean).join(' · '); }
         else if (j.viora_quality) { m.note = [m.note, 'Answer reviewed for completeness and relevance.'].filter(Boolean).join(' · '); T.note(tr, 'review', 'Checked for completeness and relevance', '', { keep: 1 }); }
         else if (j.viora_notes) { m.note = [m.note, ...(j.viora_notes.notes || []).slice(0, 3).map(String)].filter(Boolean).join(' · '); }
         else if (Object.hasOwn(j, 'viora_sources')) {
