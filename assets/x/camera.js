@@ -1,5 +1,5 @@
 /* The camera for Voice Mode. The video stays on the device; one still picture is taken each time the person finishes speaking. */
-export function frameSize(width, height, max = 1024) {
+export function frameSize(width, height, max = 768) {
   const k = Math.min(1, max / Math.max(width, height));
   return { width: Math.round(width * k), height: Math.round(height * k) };
 }
@@ -33,7 +33,7 @@ export function createCamera(video, win = window) {
       const { width, height } = frameSize(video.videoWidth, video.videoHeight);
       const c = video.ownerDocument.createElement('canvas'); c.width = width; c.height = height;
       c.getContext('2d').drawImage(video, 0, 0, width, height);
-      return c.toDataURL('image/jpeg', 0.72);
+      return c.toDataURL('image/jpeg', 0.65);
     }
   };
 }

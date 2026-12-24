@@ -203,7 +203,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
       '<button type="button" class="vm-setbtn" id="vm-setbtn" aria-expanded="false" aria-controls="vm-panel" aria-label="Voice settings">' + svg('gear', 18) + '<span>Settings</span></button>' +
       '<button type="button" class="vm-x" id="vm-close" aria-label="Exit Voice Mode">' + svg('close') + '</button></div>' +
       '<div class="vm-stage">' +
-        '<div class="vm-cam" id="vm-cam" hidden><video id="vm-video" playsinline muted autoplay aria-label="Camera preview"></video><button type="button" class="vm-flip" id="vm-flip">Flip camera</button></div>' +
+        '<div class="vm-cam" id="vm-cam" hidden><video id="vm-video" playsinline muted autoplay aria-label="Camera preview"></video><figure class="vm-shot" id="vm-shot" hidden><img alt="The picture sent to Viora"><figcaption aria-hidden="true"></figcaption></figure><button type="button" class="vm-flip" id="vm-flip">Flip camera</button></div>' +
         '<button type="button" class="vm-orb" id="vm-orb" data-state="ready" aria-describedby="vm-hint"><i class="vm-glow"></i><i class="vm-ring"></i><i class="vm-ring r2"></i><i class="vm-spin"></i><span class="vm-bars" aria-hidden="true">' + bars + '</span><span class="vm-core" id="vm-core"><i class="vm-swirl"></i><span class="vm-ico" id="vm-ico">' + svg('mic', 44) + '</span></span></button>' +
         '<p class="vm-status" id="vm-status" role="status" aria-live="polite">Tap to talk</p>' +
         '<p class="vm-hint" id="vm-hint"></p>' +
@@ -268,6 +268,19 @@ export function initVoice(host, { win = window, doc = document } = {}) {
     showCamera(true);
     try { await camera.start(); } catch (e) { showCamera(false); host.toast(e.message); }
   }
+  /* Shows the exact picture that was sent, with a running count, so a slow answer does not look like a broken one. */
+  let shotTimer = 0;
+  function showShot(shot) {
+    clearInterval(shotTimer);
+    const box = $('#vm-shot', overlay); if (!box) return;
+    box.hidden = !shot; if (!shot) return;
+    $('img', box).src = shot;
+    const label = $('figcaption', box), from = Date.now();
+    const tick = () => { const s = Math.round((Date.now() - from) / 1000); label.textContent = (s < 20 ? 'Viora is looking… ' : 'Still working, the server is slow… ') + s + 's'; };
+    tick(); shotTimer = setInterval(tick, 1000);
+  }
+  /* The count stops when the answer arrives; the picture stays so the person can see what Viora saw. */
+  function settleShot(ok) { clearInterval(shotTimer); const label = overlay && $('#vm-shot figcaption', overlay); if (label) label.textContent = ok ? 'Viora saw this' : 'That did not go through'; }
   const panelOpen = () => !!overlay && !$('#vm-panel', overlay).hidden;
   /* Opening the settings stops listening and talking, so the microphone never hears a voice sample. Closing goes back to listening. */
   function togglePanel(on) {
@@ -338,7 +351,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
   function closeVoiceMode() {
     if (!vm.open) return;
     vm.open = false; vm.turn++;
-    setCamera(false);
+    setCamera(false); showShot(null);
     $('#vm-panel', overlay).hidden = true; overlay.classList.remove('vm-setting'); $('#vm-setbtn', overlay).setAttribute('aria-expanded', 'false');
     if (vm.rec) { vm.rec.cancel(); vm.rec = null; }
     if (vm.ctl) { vm.ctl.abort(); vm.ctl = null; }
@@ -464,7 +477,10 @@ export function initVoice(host, { win = window, doc = document } = {}) {
       timers.push(setTimeout(() => { sp.say(stillWorking(0)); }, plan.delayMs + 7000));
       timers.push(setTimeout(() => { sp.say(stillWorking(1)); }, plan.delayMs + 16000));
     }
-    try { await host.send(text, camera?.snapshot() || null); } catch { finished = null; } finally { win.removeEventListener('viora:reply-done', onDone); timers.forEach(clearTimeout); }
+    const shot = camera?.snapshot() || null;
+    showShot(shot); if (shot) setVm('thinking', 'Got your picture. Looking…', '“' + text.slice(0, 160) + '”');
+    try { await host.send(text, shot); } catch { finished = null; } finally { win.removeEventListener('viora:reply-done', onDone); timers.forEach(clearTimeout); }
+    if (shot) settleShot(!!finished?.ok);
     if (!vm.open || vm.turn !== turn) { if (sp) { sp.abort(); sp.dispose(); } return; }
     if (!finished) { if (sp) { sp.abort(); sp.dispose(); } setVm('error', 'Viora could not send that. Try again.', ''); return; }
     if (!finished.ok) { if (sp) { sp.abort(); sp.dispose(); } setVm('error', 'Viora could not finish that answer. Tap to try again.', ''); return; }
