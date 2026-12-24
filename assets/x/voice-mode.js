@@ -12,6 +12,7 @@ import { Recorder, transcribeAudio, mergeTranscript, micSupport, VoiceInputError
 import { TTSManager, BrowserSpeechProvider, speechText } from './voice-tts.js';
 import { SentenceStreamer, deliveryFor } from './voice-stream.js';
 import { thinkingPlan, stillWorking, foundIt } from './voice-human.js';
+import { createCamera } from './camera.js';
 import { NeuralSpeechProvider, NEURAL_VOICES, DEFAULT_NEURAL_VOICE } from './voice-neural.js';
 
 const SETTINGS_KEY = 'viora_voice';
@@ -53,7 +54,8 @@ const I = {
   speakerOff: '<path d="M11 5L6 9H2.5v6H6l5 4zM16 9.5l5 5M21 9.5l-5 5"/>',
   wave: '<path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/>',
   replay: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/>',
-  close: '<path d="M6 6l12 12M18 6L6 18"/>'
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  camera: '<path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H7l1.5-2.5h7L17 6h1.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.5"/>'
 };
 const svg = (name, size = 20, cls = '') => `<svg${cls ? ' class="' + cls + '"' : ''} viewBox="0 0 24 24"${size ? ` width="${size}" height="${size}"` : ''} fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${I[name]}</svg>`;
 const $ = (s, r = document) => r.querySelector(s);
@@ -181,7 +183,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
 
   /* ================= 2. Voice Mode ================= */
   const vm = { open: false, state: 'ready', rec: null, ctl: null, empties: 0, turn: 0, restore: null, done: null, busyStart: false, last: null, micMuted: false, fillerLast: '' };
-  let overlay = null;
+  let overlay = null, camera = null;
   /* Made and resumed inside a tap, then reused: later turns start by themselves, where iPhone and iPad would leave a new one asleep. */
   let micContext = null;
   function wakeMicContext() {
@@ -201,6 +203,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
       '<button type="button" class="vm-setbtn" id="vm-setbtn" aria-expanded="false" aria-controls="vm-panel" aria-label="Voice settings">' + svg('gear', 18) + '<span>Settings</span></button>' +
       '<button type="button" class="vm-x" id="vm-close" aria-label="Exit Voice Mode">' + svg('close') + '</button></div>' +
       '<div class="vm-stage">' +
+        '<div class="vm-cam" id="vm-cam" hidden><video id="vm-video" playsinline muted autoplay aria-label="Camera preview"></video><button type="button" class="vm-flip" id="vm-flip">Flip camera</button></div>' +
         '<button type="button" class="vm-orb" id="vm-orb" data-state="ready" aria-describedby="vm-hint"><i class="vm-glow"></i><i class="vm-ring"></i><i class="vm-ring r2"></i><i class="vm-spin"></i><span class="vm-bars" aria-hidden="true">' + bars + '</span><span class="vm-core" id="vm-core"><i class="vm-swirl"></i><span class="vm-ico" id="vm-ico">' + svg('mic', 44) + '</span></span></button>' +
         '<p class="vm-status" id="vm-status" role="status" aria-live="polite">Tap to talk</p>' +
         '<p class="vm-hint" id="vm-hint"></p>' +
@@ -217,6 +220,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
       '</div>' +
       '<div class="vm-bottom">' +
         '<button type="button" class="vm-ctl vm-micbtn" id="vm-micmute" aria-pressed="false" aria-label="Microphone on. Tap to mute">' + svg('mic') + '<span>Mic on</span></button>' +
+        '<button type="button" class="vm-ctl" id="vm-camera" aria-pressed="false">' + svg('camera') + '<span>Camera</span></button>' +
         '<button type="button" class="vm-ctl" id="vm-pause" hidden aria-label="Pause speech">' + svg('pause') + '<span>Pause</span></button>' +
         '<button type="button" class="vm-ctl" id="vm-stop" hidden aria-label="Stop speaking">' + svg('stop') + '<span>Stop</span></button>' +
         '<button type="button" class="vm-ctl" id="vm-replay" hidden aria-label="Replay the last answer">' + svg('replay') + '<span>Replay</span></button>' +
@@ -226,6 +230,9 @@ export function initVoice(host, { win = window, doc = document } = {}) {
     doc.body.appendChild(overlay);
     $('#vm-orb', overlay).addEventListener('click', orbTap);
     $('#vm-close', overlay).addEventListener('click', closeVoiceMode);
+    camera = createCamera($('#vm-video', overlay), win);
+    $('#vm-camera', overlay).addEventListener('click', () => camera.on ? setCamera(false) : setCamera(true));
+    $('#vm-flip', overlay).addEventListener('click', () => camera.flip().catch(e => { setCamera(false); host.toast(e.message); }));
     $('#vm-end', overlay).addEventListener('click', closeVoiceMode);
     $('#vm-pause', overlay).addEventListener('click', () => { tts.toggle(); });
     $('#vm-stop', overlay).addEventListener('click', () => { if (vm.state !== 'speaking') return; vm.turn++; tts.stop(); tts.cancelPrefetch(); setVm('ready', 'Stopped. Tap to talk.', ''); });
@@ -250,6 +257,16 @@ export function initVoice(host, { win = window, doc = document } = {}) {
       if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setMicMuted(!vm.micMuted); return; }
       if (e.key === 'Tab') { const f = [...overlay.querySelectorAll('button:not([hidden]), input:not(:disabled), select')].filter(b => b.offsetParent !== null || b === doc.activeElement); if (!f.length) return; const first = f[0], last = f[f.length - 1]; if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); } }
     });
+  }
+  function showCamera(on) {
+    $('#vm-cam', overlay).hidden = !on; overlay.classList.toggle('vm-seeing', on);
+    $('#vm-camera', overlay).setAttribute('aria-pressed', String(on));
+    $('#vm-camera span', overlay).textContent = on ? 'Camera on' : 'Camera';
+  }
+  async function setCamera(on) {
+    if (!on) { camera.stop(); return showCamera(false); }
+    showCamera(true);
+    try { await camera.start(); } catch (e) { showCamera(false); host.toast(e.message); }
   }
   const panelOpen = () => !!overlay && !$('#vm-panel', overlay).hidden;
   /* Opening the settings stops listening and talking, so the microphone never hears a voice sample. Closing goes back to listening. */
@@ -321,6 +338,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
   function closeVoiceMode() {
     if (!vm.open) return;
     vm.open = false; vm.turn++;
+    setCamera(false);
     $('#vm-panel', overlay).hidden = true; overlay.classList.remove('vm-setting'); $('#vm-setbtn', overlay).setAttribute('aria-expanded', 'false');
     if (vm.rec) { vm.rec.cancel(); vm.rec = null; }
     if (vm.ctl) { vm.ctl.abort(); vm.ctl = null; }
@@ -446,7 +464,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
       timers.push(setTimeout(() => { sp.say(stillWorking(0)); }, plan.delayMs + 7000));
       timers.push(setTimeout(() => { sp.say(stillWorking(1)); }, plan.delayMs + 16000));
     }
-    try { await host.send(text); } catch { finished = null; } finally { win.removeEventListener('viora:reply-done', onDone); timers.forEach(clearTimeout); }
+    try { await host.send(text, camera?.snapshot() || null); } catch { finished = null; } finally { win.removeEventListener('viora:reply-done', onDone); timers.forEach(clearTimeout); }
     if (!vm.open || vm.turn !== turn) { if (sp) { sp.abort(); sp.dispose(); } return; }
     if (!finished) { if (sp) { sp.abort(); sp.dispose(); } setVm('error', 'Viora could not send that. Try again.', ''); return; }
     if (!finished.ok) { if (sp) { sp.abort(); sp.dispose(); } setVm('error', 'Viora could not finish that answer. Tap to try again.', ''); return; }
@@ -531,7 +549,8 @@ export function initVoice(host, { win = window, doc = document } = {}) {
     }
     const pz = e.target.closest?.('.msg-speak-pause'); if (pz) tts.toggle();
   });
-  win.addEventListener('pagehide', () => tts.stop());
+  win.addEventListener('pagehide', () => { tts.stop(); if (camera?.on) setCamera(false); });
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden && camera?.on) setCamera(false); }); // never keep filming in the background
   win.addEventListener('viora:turn-start', () => { if (!vm.open) tts.stop(); }); // a new message silences the old answer
 
   /* settings dialog */

@@ -57,6 +57,7 @@
 <link rel="modulepreload" href="assets/x/voice-tts.js">
 <link rel="modulepreload" href="assets/x/voice-stream.js">
 <link rel="modulepreload" href="assets/x/voice-human.js">
+<link rel="modulepreload" href="assets/x/camera.js">
 <link rel="modulepreload" href="assets/x/voice-neural.js">
 <link rel="modulepreload" href="assets/x/suggest.js">
 <link rel="modulepreload" href="assets/x/settings.js">
@@ -584,7 +585,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 <link rel="stylesheet" href="assets/x/think-mode.css?v=20261112-1">
 <link rel="stylesheet" href="assets/x/mobile-first.css?v=20261220-1">
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
-<link rel="stylesheet" href="assets/x/voice-ui.css?v=20261221-4">
+<link rel="stylesheet" href="assets/x/voice-ui.css?v=20261223-1">
 <link rel="stylesheet" href="assets/x/sidebar.css?v=20261124-1">
 <link rel="stylesheet" href="assets/x/rewards.css?v=20261210-1">
 <script src="assets/x/mobile-viewport.js?v=20261103-1" defer></script>
@@ -1084,6 +1085,7 @@ import * as LOC from './assets/x/location.js';
 import * as Weather from './assets/x/weather.js';
 import * as Device from './assets/x/device.js';
 import { faviconState } from './assets/x/favicon.js';
+const CAMERA_NOTE = 'CAMERA: The first attached image is a snapshot from the user’s camera, taken as they finished speaking. Answer about what is visible in it, and if you cannot make something out, say so and ask them to point the camera at it. You see one still picture per message, not live video, and earlier snapshots are not attached.';
 import * as T from './assets/x/think.js';
 import * as LX from './assets/x/linux-activity.js';
 import { readThink, writeThink, thinkApplies, thinkRequestFlag, thinkButtonState, thinkNote } from './assets/x/think-mode.js';
@@ -1742,11 +1744,13 @@ async function flashWeatherExplanation(text, weather, signal, onWait) {
   if (!ended || !answer.trim()) throw new Error('Viora Flash did not complete a weather explanation.');
   return answer.trim();
 }
+let cameraShot = null; // one Voice Mode camera picture, used by the very next send
 async function send(text) {
+  const snapshot = cameraShot; cameraShot = null;
   text = (text || '').trim(); if (!text || busy || locAsking) return;
   const explicitWriting = isWritingRequest(text);
   const appMention = asst !== 'human' && !!window.VioraMentions?.mentioned(text); // "@GitHub …": goes to the plugin, not weather, Planner or web search
-  const weatherRequest = !appMention && !['human', 'search', 'math'].includes(asst) && !explicitWriting && Weather.detectWeatherRequest(text);
+  const weatherRequest = !snapshot && !appMention && !['human', 'search', 'math'].includes(asst) && !explicitWriting && Weather.detectWeatherRequest(text);
   const manualWeatherLocation = weatherRequest && Weather.extractWeatherLocation(text);
   let weatherLocation;
   if (weatherRequest && !manualWeatherLocation) {
@@ -1863,7 +1867,7 @@ async function send(text) {
   if (appMention && !['flash', 'search', 'math'].includes(eff)) eff = 'flash'; // the server runs plugins only for these
   m.eff = eff; if (asst === 'auto') { m.mode = eff; } render();
   const canResearch = !humanizerOnly && !appMention && web && !!A[eff].web;
-  const useWeb = shouldSearch(text, { assistant: eff, enabled: canResearch, hasPage: !!c.page, hasVisual: visualFiles(c).length > 0 }), pj = D.projects.find(x => x.id === c.pid);
+  const useWeb = shouldSearch(text, { assistant: eff, enabled: canResearch, hasPage: !!c.page, hasVisual: !!snapshot || visualFiles(c).length > 0 }), pj = D.projects.find(x => x.id === c.pid);
   const verifyAnswer = useWeb || eff === 'search' || eff === 'math' || hasTextAttachment;
   /* One id per message: the server charges it once, even if the request is retried or falls back to another assistant after a refunded failure. */
   /* Talking out loud: answer fast. Short reply, no thinking step and no second checking pass. */
@@ -1879,6 +1883,7 @@ async function send(text) {
   /* The model has no clock: give it today's date so "how long until", "this year" and recency judgements are right. Put first, since the server cuts the tail of long instructions. */
   if (!humanizerOnly) context.instructions = Device.deviceLine(Device.info()) + '\n\n' + context.instructions;
   if (!humanizerOnly) context.instructions = 'Today is ' + new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ' (' + TZ + ').\n\n' + context.instructions;
+  if (snapshot && !humanizerOnly) context.instructions = CAMERA_NOTE + '\n\n' + context.instructions;
   m.searching = false; m.stage = canResearch ? 'Understanding whether web research is needed…' : 'Preparing your files and context…';
   { /* what Viora is working with, said plainly: routing and the context that was actually attached */
     const parts = [asst === 'auto' ? 'Routed to ' + A[eff].n : 'Using ' + A[eff].n];
@@ -1894,6 +1899,7 @@ async function send(text) {
   try {
     if (attFiles.length) { T.begin(tr, prepKey, codeFiles.length ? 'Processing code' : 'Processing files', fileNames); paint(); }
     const pp = selectedHumanizer ? { page: null, images: [], video: null, audio: null } : await pagePayload(c, text);
+    if (snapshot && !selectedHumanizer) { pp.images = [snapshot, ...pp.images].slice(0, LIMITS.maxImages); validateVisualPayload(pp.images); }
     if (attFiles.length) { const prep = [pp.images.length && pp.images.length + (pp.images.length === 1 ? ' image' : ' images'), pp.video && 'video', pp.audio && 'audio'].filter(Boolean); T.end(tr, prepKey, prep.length ? 'Prepared ' + prep.join(', ') : ''); }
     const expectsVisualData = !selectedHumanizer && !!(c.page && c.page.files.some(f => ((f.ni || 0) > 0 && (f.kind === 'image' || f.kind === 'video' || f.kind === 'file')) || f.nativeVideo));
     if (!selectedHumanizer && c.page && c.page.files.some(f => f.kind === 'audio') && !pp.audio) throw new Error('The audio data did not load. Remove the recording and upload it again.');
@@ -2854,7 +2860,7 @@ $('#s-x').onclick = () => $('#sdlg').close();
 /* Voice: microphone dictation, Voice Mode and spoken replies live in assets/x/voice-*.js. They use the normal send(), so voice chats
    use the selected assistant and are saved in history like typed ones. */
 window.VioraVoice = initVoice({
-  api: API, token: () => S.token, send: t => send(t), busy: () => !!busy, stop: () => { if (busy) busy.abort(); },
+  api: API, token: () => S.token, send: (t, shot) => { cameraShot = shot; return send(t); }, busy: () => !!busy, stop: () => { if (busy) busy.abort(); },
   assistant: () => asst, assistantName: () => (A[asst] || A.auto).n, chatId: () => cur || '',
   message: (chatId, i) => { const c = chats.find(x => x.id === chatId); return c && c.messages[i] ? c.messages[i] : null; },
   toast: t => toast(t)
