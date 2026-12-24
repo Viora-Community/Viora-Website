@@ -922,6 +922,45 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     return { ok: true };
   }
 
+  /* One person, one chat. An older copy brought over from the server, or a chat started on another device, could sit
+     beside the newer one; their messages are put together and nothing is thrown away. */
+  const mergeDuplicateDms = () => locked(async () => {
+    const d = await doc();
+    // Without this browser's server id, "the other person" in an imported chat could be read as oneself.
+    if (remote && !d.uid) return;
+    const chats = new Map();
+    for (const dm of d.dms) {
+      const peer = peerOf(d, dm);
+      if (peer && peer !== AI.id) chats.set(peer, [...(chats.get(peer) || []), dm]);
+    }
+    let changed = false;
+    for (const [peer, group] of chats) {
+      if (group.length < 2) continue;
+      const keep = group.find(x => x.id === 'u-' + peer) || group[0], to = 'dm:' + keep.id;
+      const list = await messagesOf(to);
+      for (const extra of group.filter(x => x !== keep)) {
+        const from = 'dm:' + extra.id;
+        for (const m of await messagesOf(from)) {
+          if (!list.some(x => x.id === m.id || (m.serverId && x.serverId === m.serverId))) list.push({ ...m, scopeId: keep.id });
+        }
+        sortMessages(list);
+        await write('msgs|' + to, list); // saved before the old copy is emptied
+        await write('msgs|' + from, []);
+        for (const map of [d.reads, d.pendingReads || {}]) {
+          if (map[from] && !(map[to] > map[from])) map[to] = map[from];
+          delete map[from];
+        }
+        if (d.muted?.[from]) { d.muted[to] = true; delete d.muted[from]; }
+        for (const serverId of Object.keys(d.dmMap || {})) if (d.dmMap[serverId] === extra.id) d.dmMap[serverId] = keep.id;
+        for (const item of d.outbox || []) if (item.localType === 'dm' && item.localId === extra.id) item.localId = keep.id;
+        for (const n of d.notifications) if (n.link?.dmId === extra.id) n.link.dmId = keep.id;
+        d.dms = d.dms.filter(x => x !== extra);
+        changed = true;
+      }
+    }
+    if (changed) await write('doc', d);
+  });
+
   async function bootstrap() {
     if (remote) {
       const first = await doc();
@@ -932,6 +971,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       flush().catch(() => {});
       syncMessages().catch(() => {});
     }
+    await mergeDuplicateDms();
     const d = await doc();
     const settings = { notifications: d.notificationSettings, presence: 'online' };
     return {
