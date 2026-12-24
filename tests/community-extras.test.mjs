@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mentionAt, decorate, wrap } from '../assets/x/community-extras.js';
+import { mentionAt, decorate, wrap, hideSpoilers } from '../assets/x/community-extras.js';
 
 test('finds the @name being typed, not email addresses', () => {
   assert.deepEqual(mentionAt('hi @an', 6), { start: 3, query: 'an' });
@@ -21,4 +21,8 @@ test('bold toggles on and off', () => {
   const on = wrap('a word', 2, 6, '**');
   assert.equal(on.text, 'a **word**');
   assert.equal(wrap(on.text, on.start, on.end, '**').text, 'a word');
+});
+test('names with apostrophes are highlighted and spoilers stay out of previews', () => {
+  assert.match(decorate('<p>@Sam O&#39;Brien</p>', ["Sam O'Brien"]), /class="vc-at">@Sam O&#39;Brien</);
+  assert.equal(hideSpoilers('he ||dies|| at the end'), 'he (spoiler) at the end');
 });

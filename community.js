@@ -10,10 +10,10 @@ import { resolveChannelDesign, designStyle, designReason, DESIGN_PRESETS, COMMUN
 
 import { createCommunityStore } from './assets/x/community-store.js?v=20261213-1';
 import { createCalls } from './assets/x/calls.js?v=20261223-2';
-import { openBrowserCommunity } from './assets/x/community-local.js?v=20261223-10';
+import { openBrowserCommunity } from './assets/x/community-local.js?v=20261223-12';
 import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261223-2';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
-import { initExtras, decorate } from './assets/x/community-extras.js?v=20261223-1';
+import { initExtras, decorate } from './assets/x/community-extras.js?v=20261223-2';
 
 const API = 'https://viora-auth-website.onrender.com';
 const $ = s => document.querySelector(s);

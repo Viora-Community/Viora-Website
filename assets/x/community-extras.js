@@ -7,10 +7,14 @@ export function mentionAt(text, cursor) {
   const match = /(^|\s)@([^\s@][^@\n]{0,30}|)$/.exec(String(text).slice(0, cursor));
   return match ? { start: cursor - match[2].length - 1, query: match[2].toLowerCase() } : null;
 }
+/* The same escaping the message renderer uses, so a name such as O'Brien is still found. */
+const escHtml = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* Previews and notifications must not give a spoiler away. */
+export const hideSpoilers = text => String(text ?? '').replace(/\|\|[\s\S]+?\|\|/g, '(spoiler)');
 const reEsc = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* Adds spoilers and highlights @names in already-rendered, already-escaped message HTML. Code is left alone. */
 export function decorate(html, names = []) {
-  const people = names.filter(Boolean).sort((a, b) => b.length - a.length).map(reEsc);
+  const people = names.filter(Boolean).map(escHtml).sort((a, b) => b.length - a.length).map(reEsc);
   const mention = people.length ? new RegExp('(^|[\\s>(])@(' + people.join('|') + ')(?![\\w])', 'gi') : null;
   return String(html).split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<[^>]+>)/).map((part, i) => {
     if (i % 2) return part;
@@ -127,6 +131,7 @@ export function initExtras(app) {
     app.openModal({ title: 'Keyboard shortcuts', subtitle: 'For computers and tablets with a keyboard', html: `<dl class="vx-keys">${SHORTCUTS.map(([keys, what]) => `<dt><kbd>${esc(keys)}</kbd></dt><dd>${esc(what)}</dd>`).join('')}</dl>` });
   }
   function step(direction, unreadOnly) {
+    if (document.querySelector('[aria-modal="true"]')) return;
     const rows = [...document.querySelectorAll('#side-scroll [data-act="open-channel"][data-id], #side-scroll [data-act="open-dm"][data-id]')];
     if (!rows.length) return;
     const here = state.view.channelId || state.view.dmId, at = rows.findIndex(row => row.dataset.id === here);
@@ -137,6 +142,9 @@ export function initExtras(app) {
   }
   document.addEventListener('keydown', event => {
     const inBox = event.target.id === 'composer-input', mod = event.ctrlKey || event.metaKey;
+    if (event.isComposing) return;
+    // The list can outlive what opened it: the cursor moved, or the chat (and its message box) changed.
+    if (found.length && (!$('#vx-mentions') || !inBox || !mentionAt(event.target.value, event.target.selectionStart))) closeMentions();
     if (inBox && found.length) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.stopImmediatePropagation(); picked = (picked + (event.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length; return paintMentions(); }
       if (event.key === 'Enter' || event.key === 'Tab') { event.preventDefault(); event.stopImmediatePropagation(); return chooseMention(picked); }

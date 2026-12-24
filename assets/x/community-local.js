@@ -8,6 +8,8 @@
    little recent chat) to the AI service.
    Never rename the database or drop its store in a later version. */
 
+import { hideSpoilers } from './community-extras.js?v=20261223-2';
+
 export const LOCAL_DB = 'viora_community_local';
 const PAGE = 50;
 const MAX_FILE = 400 * 1024 * 1024;
@@ -188,7 +190,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     const last = (await messagesOf('dm:' + dm.id)).filter(m => !m.deleted).at(-1);
     return { id: dm.id, type: dm.type, name: dm.name, avatar: dm.avatar || '', members: dm.members || [], createdAt: dm.createdAt,
       muted: !!d.muted?.['dm:' + dm.id], unread: d.muted?.['dm:' + dm.id] ? 0 : await unreadIn(d, 'dm:' + dm.id),
-      last: last ? { content: clean(last.content, 90), at: last.createdAt, author: last.author?.name || '', ai: !!last.ai } : null };
+      last: last ? { content: clean(hideSpoilers(last.content), 90), at: last.createdAt, author: last.author?.name || '', ai: !!last.ai } : null };
   }
   const communityOf = (d, id) => { const c = d.communities.find(x => x.id === id); if (!c) throw fail(404, 'Community not found.'); return c; };
   const channelOf = (d, id) => {
@@ -343,7 +345,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
       await addMessage(type, id, { id: m.id, scopeType: type, scopeId: id, seq: m.seq, author: m.ai ? AI : { id: from.id, name: from.name, avatar: from.avatar }, ...(m.ai ? { ai: true, promptBy: from.id } : {}),
         content: m.content, attachments, createdAt: m.createdAt || item.at, reactions: {}, replyTo: m.replyTo, threadId: m.threadId || '', tasks: m.tasks, poll: m.poll,
         ...(own ? { status: m.status || 'sent', serverId: m.id } : (m.ai ? {} : { needsAck: true })), ...(m.ai && m.prompt ? { prompt: m.prompt } : {}) });
-      if (type === 'dm' && !(await doc()).muted?.['dm:' + id]) await notify('message', from.name + ': ' + clean(m.content || 'sent a file', 120), { type, dmId: id, messageId: m.id });
+      if (type === 'dm' && !(await doc()).muted?.['dm:' + id]) await notify('message', from.name + ': ' + clean(hideSpoilers(m.content) || 'sent a file', 120), { type, dmId: id, messageId: m.id });
       else if (type !== 'dm' && m.content.toLowerCase().includes('@' + me.name.toLowerCase())) await notify('mention', from.name + ' mentioned you.', { type, channelId: id, messageId: m.id });
       return;
     }
@@ -678,7 +680,7 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     const out = await changeDoc(d => {
       if (d.notificationSettings?.messages === false) return null;
       if (d.notifications.some(n => n.link?.messageId === m.id && n.link?.dmId === localId && (n.type === 'message' || n.type === 'mention'))) return null;
-      const item = { id: newId(), type: 'message', text: (m.author.name || 'Someone') + ': ' + clean(m.content || 'sent a file', 120), at: iso(now()), read: false, link: { type: 'dm', dmId: localId, messageId: m.id } };
+      const item = { id: newId(), type: 'message', text: (m.author.name || 'Someone') + ': ' + clean(hideSpoilers(m.content) || 'sent a file', 120), at: iso(now()), read: false, link: { type: 'dm', dmId: localId, messageId: m.id } };
       d.notifications = [item, ...d.notifications].slice(0, 200);
       return { notification: item, unread: unreadNotes(d) };
     });
