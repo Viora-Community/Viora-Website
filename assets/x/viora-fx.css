@@ -320,3 +320,8 @@ html[data-model="flash"] .pill-icon { filter: drop-shadow(0 0 4px color-mix(in s
   .suggestion::after, .fx-ripple { display: none; }
   .thread { scroll-behavior: auto; }
 }
+
+/* Lite mode (assets/x/device.js): drop the costly decoration, keep spinners and progress feedback. */
+:root[data-perf="lite"] body::before { animation: none; filter: none; }
+:root[data-perf="lite"] *, :root[data-perf="lite"] *::before, :root[data-perf="lite"] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root[data-perf="lite"] .bar { background: var(--ink); }

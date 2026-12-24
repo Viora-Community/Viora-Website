@@ -43,6 +43,7 @@
 <link rel="modulepreload" href="assets/x/location.js">
 <link rel="modulepreload" href="assets/x/weather.js">
 <link rel="modulepreload" href="assets/x/weather-art.js">
+<link rel="modulepreload" href="assets/x/device.js">
 <link rel="modulepreload" href="assets/x/think.js">
 <link rel="modulepreload" href="assets/x/linux-activity.js">
 <link rel="modulepreload" href="assets/x/think-mode.js">
@@ -868,6 +869,10 @@ button:disabled{cursor:not-allowed;opacity:.55}
             <p class="vs-note" id="vs-note" role="status"></p>
           </div>
           <div class="vs-card">
+            <h5><span class="vs-ico" data-ic="bolt"></span>Performance</h5><p>Viora checks this device and how smoothly it draws, then adjusts its effects.</p>
+            <label class="vs-setting"><span>Visual effects<small id="device-info" aria-live="polite"></small></span><select class="vs-select" id="perf-mode" aria-label="Visual effects"><option value="auto">Automatic</option><option value="full">Full</option><option value="lite">Lite</option></select></label>
+          </div>
+          <div class="vs-card">
             <h5><span class="vs-ico" data-ic="bolt"></span>Speed &amp; reliability</h5><p>Control connection waits, retries, and conversation context.</p>
             <div id="np-mount"></div>
           </div>
@@ -1073,6 +1078,7 @@ import { normalizeEvent as normalizePics, galleryHtml, wireGallery } from './ass
 import { parseVideoUrl, findVideoLink, embedUrl, canonicalUrl, fetchVideoMeta, fetchTranscript, fetchDirectVideo, directFileName, buildVideoText, PROVIDER_NAMES } from './assets/x/video-link.js?v=20261219';
 import * as LOC from './assets/x/location.js';
 import * as Weather from './assets/x/weather.js';
+import * as Device from './assets/x/device.js';
 import * as T from './assets/x/think.js';
 import * as LX from './assets/x/linux-activity.js';
 import { readThink, writeThink, thinkApplies, thinkRequestFlag, thinkButtonState, thinkNote } from './assets/x/think-mode.js';
@@ -1866,6 +1872,7 @@ async function send(text) {
   else if (!humanizerOnly) context.instructions = [context.instructions, COPY_GUIDANCE].filter(Boolean).join('\n\n');
   if (!humanizerOnly && !voiceTurn) context.instructions = withSmartRule(context.instructions);
   /* The model has no clock: give it today's date so "how long until", "this year" and recency judgements are right. Put first, since the server cuts the tail of long instructions. */
+  if (!humanizerOnly) context.instructions = Device.deviceLine(Device.info()) + '\n\n' + context.instructions;
   if (!humanizerOnly) context.instructions = 'Today is ' + new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ' (' + TZ + ').\n\n' + context.instructions;
   m.searching = false; m.stage = canResearch ? 'Understanding whether web research is needed…' : 'Preparing your files and context…';
   { /* what Viora is working with, said plainly: routing and the context that was actually attached */
@@ -2835,7 +2842,9 @@ $('#thread').addEventListener('keydown', e => {
 });
 $('#tone-sel').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
 $('#tone-sel').onchange = e => { tone = normLevel(e.target.value); ls.set('viora_tone', tone); };
-$('#open-settings').onclick = () => { $('#tone-sel').value = tone; hide(); VioraPrefs.mount($('#pf-mount')); NP.mount($('#np-mount')); settings.open(); $('#sdlg').showModal(); };
+Device.init(() => { const el = $('#device-info'); if (el) el.textContent = Device.summary(); });
+$('#perf-mode').onchange = e => { Device.setMode(e.target.value); $('#device-info').textContent = Device.summary(); };
+$('#open-settings').onclick = () => { $('#perf-mode').value = Device.getMode(); $('#device-info').textContent = Device.summary(); $('#tone-sel').value = tone; hide(); VioraPrefs.mount($('#pf-mount')); NP.mount($('#np-mount')); settings.open(); $('#sdlg').showModal(); };
 $('#s-x').onclick = () => $('#sdlg').close();
 /* Voice: microphone dictation, Voice Mode and spoken replies live in assets/x/voice-*.js. They use the normal send(), so voice chats
    use the selected assistant and are saved in history like typed ones. */
