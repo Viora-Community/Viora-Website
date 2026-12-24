@@ -44,6 +44,7 @@
 <link rel="modulepreload" href="assets/x/weather.js">
 <link rel="modulepreload" href="assets/x/weather-art.js">
 <link rel="modulepreload" href="assets/x/device.js">
+<link rel="modulepreload" href="assets/x/favicon.js">
 <link rel="modulepreload" href="assets/x/think.js">
 <link rel="modulepreload" href="assets/x/linux-activity.js">
 <link rel="modulepreload" href="assets/x/think-mode.js">
@@ -1079,6 +1080,7 @@ import { parseVideoUrl, findVideoLink, embedUrl, canonicalUrl, fetchVideoMeta, f
 import * as LOC from './assets/x/location.js';
 import * as Weather from './assets/x/weather.js';
 import * as Device from './assets/x/device.js';
+import { faviconState } from './assets/x/favicon.js';
 import * as T from './assets/x/think.js';
 import * as LX from './assets/x/linux-activity.js';
 import { readThink, writeThink, thinkApplies, thinkRequestFlag, thinkButtonState, thinkNote } from './assets/x/think-mode.js';
@@ -1585,7 +1587,7 @@ function syncHumanizer() {
 function jump() { const th = $('#thread'), c = chat(); $('#to-bottom').classList.toggle('show', !!(c && c.messages.length) && th.scrollHeight - th.scrollTop - th.clientHeight > 240); }
 /* Tells the voice layer a turn started / an answer finished, so Voice Mode can speak it. Nothing else listens. */
 const voiceEvent = (name, detail) => { try { window.dispatchEvent(new CustomEvent(name, { detail })); } catch {} };
-function sendState(on) { $('#send').innerHTML = on ? ic('stop') : SEND; $('#send').setAttribute('aria-label', on ? 'Stop' : 'Send'); $('#send').disabled = false; }
+function sendState(on, ok = false) { faviconState(on ? 'working' : ok ? 'done' : 'idle'); $('#send').innerHTML = on ? ic('stop') : SEND; $('#send').setAttribute('aria-label', on ? 'Stop' : 'Send'); $('#send').disabled = false; }
 async function monitorResearch(id, signal, onUpdate) {
   while (!signal.aborted) {
     try {
@@ -1804,7 +1806,7 @@ async function send(text) {
       T.end(tr, 'weather', outcome === 'stopped' ? 'Request stopped' : 'Weather could not be retrieved');
     } finally {
       clearTimeout(timeout);
-      T.finish(tr, outcome); m.stage = ''; m.wait = ''; busy = null; sendState(false); save(); render();
+      T.finish(tr, outcome); m.stage = ''; m.wait = ''; busy = null; sendState(false, outcome === 'done' && !m.err); save(); render();
       voiceEvent('viora:reply-done', { chatId: c.id, index: idx, ok: outcome === 'done' && !m.err && !!m.content, text: m.content || '' });
       if (shouldGenerateTitle(c)) void generateConversationTitle(c);
     }
@@ -1842,7 +1844,7 @@ async function send(text) {
       m.err = true; m.content = ctl.signal.aborted ? 'Planner did not respond in time, or the request was stopped. Open Planner to confirm the latest saved state before retrying.' : 'I could not complete that Planner request: ' + String(error.message || error);
     } finally {
       clearTimeout(plannerTimeout);
-      T.finish(tr, m.err ? 'failed' : 'done'); busy = null; sendState(false); save(); render();
+      T.finish(tr, m.err ? 'failed' : 'done'); busy = null; sendState(false, !m.err); save(); render();
       voiceEvent('viora:reply-done', { chatId: c.id, index: idx, ok: !m.err && !!m.content, text: m.content || '' });
     }
     return;
@@ -2140,7 +2142,7 @@ async function send(text) {
   }
   if (timingStart && m.timing) m.timing.totalMs = Math.round(performance.now() - timingStart);
   T.finish(tr, outcome); /* always runs: whatever was still active is closed, so no indicator can be left running */
-  m.searching = false; m.wait = ''; m.stage = ''; busy = null; sendState(false); save(); render();
+  m.searching = false; m.wait = ''; m.stage = ''; busy = null; sendState(false, outcome === 'done' && !m.err); save(); render();
   if (outcome === 'done' && !m.err && m.content) void Notify.done({ title: 'Viora has finished', body: 'Your answer is ready.', tag: 'viora-reply' });
   else if (outcome === 'failed') void Notify.done({ title: 'Viora ran into a problem', body: 'Open Viora to see what happened and try again.', tag: 'viora-reply' });
   voiceEvent('viora:reply-done', { chatId: c.id, index: idx, ok: outcome === 'done' && !m.err && !!m.content, text: m.content || '' });
