@@ -1381,3 +1381,22 @@ body{line-height:1.58;letter-spacing:.002em}
   .vc-chan,.vc-dm,.vc-member{min-height:44px}
   .vc-composer .vc-icon,.vc-composer-send{min-width:42px;min-height:42px}
 }
+
+/* community-more.js: voice messages, commands, gallery, text size, compact view, big emoji */
+.vc-rec{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:13.5px}
+.vc-rec i{width:10px;height:10px;border-radius:50%;background:#f23f43;animation:vc-rec 1s ease-in-out infinite alternate}
+.vc-rec span{flex:1}
+@keyframes vc-rec{to{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.vc-rec i{animation:none}}
+.vc-attach-audio{display:block;width:min(320px,100%)}
+#vc-commands button span{opacity:.7}
+.vc-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.vc-gallery img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+:root[data-vc-size="small"] .vc-app .vc-msg-md{font-size:13px}
+:root[data-vc-size="large"] .vc-app .vc-msg-md{font-size:17px}
+:root[data-vc-size="huge"] .vc-app .vc-msg-md{font-size:20px}
+:root:root.vc-compact .vc-app .vc-msg{margin-top:0!important;padding-top:1px!important;padding-bottom:1px!important}
+:root:root.vc-compact .vc-app .vc-msg-av{width:24px!important;height:24px!important;font-size:10px}
+:root:root .vc-app .vc-msg-md.vc-jumbo{font-size:34px;line-height:1.25}
+/* The suggestion lists open above the message box, so the box must not clip them. */
+:root:root .vc-app #composer-form{overflow:visible!important}

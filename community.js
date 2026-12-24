@@ -14,6 +14,7 @@ import { openBrowserCommunity } from './assets/x/community-local.js?v=20261223-1
 import { createCommunityPush, pushState, PUSH_TEXT } from './assets/x/community-push.js?v=20261223-2';
 import { unsubscribeDevice } from './assets/x/planner-push.js';
 import { initExtras, decorate } from './assets/x/community-extras.js?v=20261223-2';
+import { initMore, runCommand, emojiOnly } from './assets/x/community-more.js?v=20261224-1';
 
 const API = 'https://viora-auth-website.onrender.com';
 const $ = s => document.querySelector(s);
@@ -27,7 +28,7 @@ const calls = createCalls({ local, ic, esc, toast: (m, bad) => toast(m, bad), in
   openDM: async (person, options) => { const id = await local.dmWith(person); await refresh(); openDM(id); await startCall(options.video); },
   onChange: () => paintCallBar() });
 const chatScope = () => state.view.type === 'channel' ? local.callScope('channel', state.view.channelId) : state.view.type === 'dm' ? local.callScope('dm', state.view.dmId) : Promise.resolve(null);
-const callButtons = () => `<button type="button" class="vc-icon" data-act="call-voice" aria-label="Start a voice call" title="Voice call">${ic('phone')}</button><button type="button" class="vc-icon" data-act="call-video" aria-label="Start a video call" title="Video call">${ic('video')}</button>`;
+const callButtons = () => `<button type="button" class="vc-icon" data-more="tools" aria-label="Chat tools: photos, files, links and text size" title="Photos, files and more">${ic('note')}</button><button type="button" class="vc-icon" data-act="call-voice" aria-label="Start a voice call" title="Voice call">${ic('phone')}</button><button type="button" class="vc-icon" data-act="call-video" aria-label="Start a video call" title="Video call">${ic('video')}</button>`;
 async function startCall(video) {
   if (!isChat()) return;
   const title = state.view.type === 'channel' ? '#' + (currentChannel()?.name || 'channel') : currentDM()?.name || 'Call';
@@ -300,11 +301,12 @@ function composerHtml(ch, dm, design) {
     <div class="vc-pending" id="pending"></div>
     <div class="vc-composer-row">
       <button type="button" class="vc-icon" data-act="attach" aria-label="Attach a file" title="Attach a file">${ic('paperclip')}</button>
-      <input id="file-input" type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,text/markdown,application/zip,.md,.txt,.mp4,.webm">
+      <input id="file-input" type="file" hidden multiple accept="audio/webm,audio/mp4,.weba,.m4a,image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,text/markdown,application/zip,.md,.txt,.mp4,.webm">
       <button type="button" class="vc-icon" data-act="new-poll" aria-label="Create a poll" title="Create a poll">${ic('layers')}</button>
       <button type="button" class="vc-icon" data-act="new-checklist" aria-label="Create a checklist" title="Create a checklist">${ic('check')}</button>
       <textarea id="composer-input" rows="1" placeholder="${esc(placeholder)}" aria-label="Write a message"></textarea>
       <button type="button" class="vc-icon" data-act="emoji-input" aria-label="Add an emoji" title="Add an emoji">${ic('smile')}</button>
+      <button type="button" class="vc-icon" data-more="voice" aria-label="Record a voice message" title="Voice message">${ic('mic')}</button>
       <button type="submit" class="vc-composer-send" id="composer-send" aria-label="Send message">${ic('send')}</button>
     </div>
     <div class="vc-composer-note" id="composer-note">${composerNoteHtml()}</div>
@@ -500,16 +502,16 @@ function messageHtml(m, design = null) {
   const ideaRow = design?.preset === 'requests' && !m.ai && !m.deleted ? `<div class="vc-idea-row"><button type="button" class="vc-idea-vote ${myVote ? 'mine' : ''}" data-act="vote-idea" data-mid="${esc(m.id)}" aria-pressed="${myVote}" title="${myVote ? 'Remove your vote' : 'Vote for this idea'}"><span aria-hidden="true">▲</span><b>${votes}</b><small>${votes === 1 ? 'vote' : 'votes'}</small></button><span class="vc-idea-label">${ic('sparkle')} Suggestion</span></div>` : '';
   const bugRow = bug ? `<div class="vc-bug-row">${bugControl}<span class="vc-bug-note">${bug.status === 'Fixed' ? 'This report is closed.' : bug.status === 'Investigating' ? 'The team is looking into this.' : 'Waiting for triage.'}</span></div>` : '';
   const helpRow = design?.preset === 'help' && !m.ai && !m.deleted ? `<div class="vc-help-row">${solved ? `<span class="vc-solved-chip">${ic('check')} Solved by ${m.reactions['✅'].length === 1 ? 'a member' : m.reactions['✅'].length + ' members'}</span>` : `<span class="vc-count">${ic('help')} Not solved yet</span>`}<button type="button" class="vc-btn sm ${solved ? 'ghost' : 'primary'}" data-act="mark-solved" data-mid="${esc(m.id)}">${ic('check')} ${mySolved ? 'Remove my solved mark' : solved ? 'Add my solved mark' : 'Mark solved'}</button></div>` : '';
-  const body = m.deleted ? `<div class="vc-deleted">This message was deleted.</div>` : `<div class="vc-msg-md ${design?.preset === 'development' ? 'vc-dev-copy' : ''}">${decorate(md(displayContent), ['Viora', ...chatPeople().map(p => p.name), state.me?.name])}</div>`;
+  const body = m.deleted ? `<div class="vc-deleted">This message was deleted.</div>` : `<div class="vc-msg-md ${design?.preset === 'development' ? 'vc-dev-copy' : ''}${emojiOnly(displayContent) ? ' vc-jumbo' : ''}">${decorate(md(displayContent), ['Viora', ...chatPeople().map(p => p.name), state.me?.name])}</div>`;
   const reactionEntries = !m.deleted && m.reactions ? Object.entries(m.reactions).filter(([emoji]) => !(design?.preset === 'requests' && emoji === '👍') && !(design?.preset === 'help' && emoji === '✅')) : [];
   const reactions = reactionEntries.length ? `<div class="vc-reactions">${reactionEntries.map(([emoji, ids]) => `<button type="button" class="vc-react ${(ids || []).includes(state.me?.id) ? 'mine' : ''}" data-act="react" data-mid="${esc(m.id)}" data-emoji="${esc(emoji)}" title="${ids.length} reaction${ids.length === 1 ? '' : 's'}">${emoji}<em>${ids.length}</em></button>`).join('')}<button type="button" class="vc-react add" data-act="react-menu" data-mid="${esc(m.id)}" aria-label="Add a reaction">${ic('plus')}</button></div>` : '';
-  const actions = `<div class="vc-msg-actions">${m.deleted ? '' : `<button type="button" data-act="copy-message" data-mid="${esc(m.id)}" title="Copy text" aria-label="Copy text">${ic('copy')}</button><button type="button" data-act="save-message" data-mid="${esc(m.id)}" title="Save message" aria-label="Save message">${ic('bookmark')}</button><button type="button" data-act="react-menu" data-mid="${esc(m.id)}" title="React" aria-label="React">${ic('smile')}</button><button type="button" data-act="reply" data-mid="${esc(m.id)}" title="Reply" aria-label="Reply">${ic('reply')}</button>`}${canRegen ? `<button type="button" data-act="regenerate" data-mid="${esc(m.id)}" title="Regenerate response" aria-label="Regenerate response">${ic('regen')}</button>` : ''}${canPin ? `<button type="button" data-act="${pinned ? 'unpin-message' : 'pin-message'}" data-mid="${esc(m.id)}" title="${pinned ? 'Unpin message' : 'Pin to channel'}" aria-label="${pinned ? 'Unpin message' : 'Pin to channel'}">${ic('pin')}</button>` : ''}${canEdit ? `<button type="button" data-act="edit-message" data-mid="${esc(m.id)}" title="Edit" aria-label="Edit">${ic('edit')}</button>` : ''}${canDelete ? `<button type="button" data-act="delete-message" data-mid="${esc(m.id)}" title="Delete" aria-label="Delete">${ic('trash')}</button>` : ''}</div>`;
+  const actions = `<div class="vc-msg-actions">${m.deleted ? '' : `<button type="button" data-act="copy-message" data-mid="${esc(m.id)}" title="Copy text" aria-label="Copy text">${ic('copy')}</button><button type="button" data-act="save-message" data-mid="${esc(m.id)}" title="Save message" aria-label="Save message">${ic('bookmark')}</button>${m.content ? `<button type="button" data-act="forward-message" data-mid="${esc(m.id)}" title="Forward" aria-label="Forward">${ic('send')}</button>` : ''}<button type="button" data-act="react-menu" data-mid="${esc(m.id)}" title="React" aria-label="React">${ic('smile')}</button><button type="button" data-act="reply" data-mid="${esc(m.id)}" title="Reply" aria-label="Reply">${ic('reply')}</button>`}${canRegen ? `<button type="button" data-act="regenerate" data-mid="${esc(m.id)}" title="Regenerate response" aria-label="Regenerate response">${ic('regen')}</button>` : ''}${canPin ? `<button type="button" data-act="${pinned ? 'unpin-message' : 'pin-message'}" data-mid="${esc(m.id)}" title="${pinned ? 'Unpin message' : 'Pin to channel'}" aria-label="${pinned ? 'Unpin message' : 'Pin to channel'}">${ic('pin')}</button>` : ''}${canEdit ? `<button type="button" data-act="edit-message" data-mid="${esc(m.id)}" title="Edit" aria-label="Edit">${ic('edit')}</button>` : ''}${canDelete ? `<button type="button" data-act="delete-message" data-mid="${esc(m.id)}" title="Delete" aria-label="Delete">${ic('trash')}</button>` : ''}</div>`;
   return `<div class="vc-msg vc-design-msg ${m.ai ? 'ai' : ''} ${mine && !m.ai ? 'own' : ''} ${m.deleted ? 'deleted' : ''} ${pinned ? 'pinned' : ''}" data-mid="${esc(m.id)}">${av}<div class="vc-msg-body">${head}${reply}${ideaRow}${bugRow}${body}${helpRow}${attachmentsHtml(m, design)}${tasksHtml(m)}${pollHtml(m)}${actionHtml(m)}${reactions}</div>${actions}</div>`;
 }
 
 function attachmentsHtml(m, design = null) {
   if (!m.attachments?.length || m.deleted) return '';
-  return `<div class="vc-attachments ${design?.preset === 'showcase' ? 'vc-showcase-grid' : ''}">${m.attachments.map(a => a.contentType?.startsWith('image/') ? `<button type="button" class="vc-attach-img" data-act="lightbox" data-url="${esc(a.url)}" aria-label="Open ${esc(a.name)}"><img src="${esc(a.url)}" alt="${esc(a.name)}" loading="lazy"></button>` : a.contentType?.startsWith('video/') ? `<video class="vc-attach-video" src="${esc(a.url)}" controls preload="metadata" playsinline></video>` : `<a class="vc-attach-file" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer" download="${esc(a.name)}">${ic('note')}<span>${esc(a.name)}</span><small>${fmtSize(a.size)}</small></a>`).join('')}</div>`;
+  return `<div class="vc-attachments ${design?.preset === 'showcase' ? 'vc-showcase-grid' : ''}">${m.attachments.map(a => a.contentType?.startsWith('image/') ? `<button type="button" class="vc-attach-img" data-act="lightbox" data-url="${esc(a.url)}" aria-label="Open ${esc(a.name)}"><img src="${esc(a.url)}" alt="${esc(a.name)}" loading="lazy"></button>` : a.contentType?.startsWith('audio/') ? `<audio class="vc-attach-audio" src="${esc(a.url)}" controls preload="metadata" aria-label="${esc(a.name)}"></audio>` : a.contentType?.startsWith('video/') ? `<video class="vc-attach-video" src="${esc(a.url)}" controls preload="metadata" playsinline></video>` : `<a class="vc-attach-file" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer" download="${esc(a.name)}">${ic('note')}<span>${esc(a.name)}</span><small>${fmtSize(a.size)}</small></a>`).join('')}</div>`;
 }
 function tasksHtml(m) {
   if (!m.tasks?.length || m.deleted) return '';
@@ -693,7 +695,7 @@ function pickUnread() {
 }
 
 /* ---------- sending, typing, attachments ---------- */
-const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'application/pdf', 'text/plain', 'text/markdown', 'application/zip'];
+const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'audio/webm', 'audio/mp4', 'application/pdf', 'text/plain', 'text/markdown', 'application/zip'];
 const MAX_UPLOAD = 400 * 1024 * 1024; // files in messages, saved in this browser
 const MAX_ART = 15 * 1024 * 1024; // icons and banners
 const BANNER_LABEL = `${BANNER_WIDTH} × ${BANNER_HEIGHT} px`;
@@ -702,6 +704,8 @@ function fileType(file) {
   if (ext === 'md') return 'text/markdown';
   if (ext === 'txt' || !file.type && ext === 'txt') return 'text/plain';
   if (ext === 'zip' && !file.type) return 'application/zip';
+  if (ext === 'weba') return 'audio/webm';
+  if (ext === 'm4a') return 'audio/mp4';
   return file.type || '';
 }
 async function fitBanner(file) {
@@ -735,7 +739,7 @@ async function uploadFile(file, scopeType, scopeId) {
   if (file.size > (art ? MAX_ART : MAX_UPLOAD)) throw new Error(`Files must be ${art ? '15' : '400'} MB or smaller.`);
   if (scopeType === 'icon') file = await shrinkImage(file, 1024 * 1024, 512);
   const contentType = fileType(file);
-  if (!ALLOWED_TYPES.includes(contentType)) throw new Error('Use a PNG, JPEG, WebP, GIF, MP4, WebM, PDF, TXT, MD or ZIP file.');
+  if (!ALLOWED_TYPES.includes(contentType)) throw new Error('Use a picture, video, voice recording, PDF, TXT, MD or ZIP file.');
   const out = await api('/media', { method: 'POST', body: { name: file.name, contentType, file, scope: { type: scopeType, id: scopeId || '' } } });
   return out.attachment;
 }
@@ -873,6 +877,9 @@ async function sendMessage(event) {
   if (state.view.type === 'channel' && channel?.canPost === false) return toast('Only admins and moderators can post here.', true);
   let content = input.value.trim();
   if (!content && !state.pendingAttachments.length) return;
+  const command = runCommand(content);
+  if (command?.open) { input.value = state.draft = ''; autoGrow(input); renderComposerExtras(); return $(`#composer-form [data-act="${command.open}"]`)?.click(); }
+  if (command) content = command.text;
   if (content && channel && !/^\s*\//.test(content) && designOf(channel, currentCommunity()).preset === 'bugs' && !/^\s*\[(open|investigating|fixed)\]/i.test(content)) {
     content = '[' + (state.bugStatus || 'Open') + '] ' + content;
   }
@@ -1135,6 +1142,13 @@ function openJump() {
 }
 document.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') { event.preventDefault(); openJump(); }
+});
+
+initMore({
+  state, ic: name => ic(name), esc, toast: (m, bad) => toast(m, bad), openModal: options => openModal(options), closeModal: () => closeModal(),
+  api: (path, options) => api(path, options), addFiles: files => addFiles(files), send: () => sendMessage(),
+  dmWith: async person => { const id = await local.dmWith(person); await refresh(); return id; },
+  chatTitle: () => state.view.type === 'channel' ? '#' + (currentChannel()?.name || 'channel') : currentDM()?.name || 'Chat'
 });
 
 /* ---------- delegated actions ---------- */
