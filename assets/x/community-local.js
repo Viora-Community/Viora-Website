@@ -967,7 +967,14 @@ export function createLocalCommunity({ account, name = '', avatar = '', backend 
     if (remote) {
       const first = await doc();
       // Wait for the server on a first visit or after a change; otherwise draw what is saved and check behind it.
-      if (stale || !first.social) await sync().catch(() => {});
+      if (stale) await sync().catch(() => {});
+      else if (!first.social) {
+        // A sleeping server can take a minute to wake: draw the page after a few seconds and fill it in when it answers.
+        let late = false, timer;
+        const done = sync().then(changed => { if (late && changed) emit('community', {}); }).catch(() => {});
+        await Promise.race([done, new Promise(resolve => { timer = setTimeout(() => { late = true; resolve(); }, 3000); })]);
+        clearTimeout(timer);
+      }
       else if (now() - syncedAt > 15e3) sync().then(changed => { if (changed) emit('community', {}); }).catch(() => {});
       // Queued messages leave as soon as possible; anything new on the server is merged into IndexedDB behind the draw.
       flush().catch(() => {});
