@@ -18,7 +18,7 @@ const store = {
 async function api(path, method = 'GET') {
   const r = await fetch(API + path + (path.includes('?') ? '&' : '?') + 'tz=' + encodeURIComponent(tz), {
     method, cache: 'no-store', headers: { Authorization: 'Bearer ' + token, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) }, body: method === 'POST' ? JSON.stringify({ tz }) : undefined
-  });
+  }).catch(e => { if (e.name === 'AbortError') throw e; throw new Error('Can’t reach Viora right now. Check your connection and try again in a moment.'); });
   const data = await r.json().catch(() => ({}));
   if (r.status === 401) { location.href = 'login.html'; throw new Error('signed out'); }
   if (!r.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: r.status, code: data.code, data });

@@ -27,7 +27,7 @@
   async function api(path, method = 'GET', body = null) {
     const headers = { Authorization: 'Bearer ' + token() };
     if (body) headers['Content-Type'] = 'application/json';
-    const r = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    const r = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' }).catch(e => { if (e.name === 'AbortError') throw e; throw new Error('Can’t reach Viora right now. Check your connection and try again in a moment.'); });
     const data = await r.json().catch(() => ({}));
     if (r.status === 401) { location.href = 'login.html'; throw new Error('Your session expired. Sign in again.'); }
     if (!r.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: r.status, code: data.code });

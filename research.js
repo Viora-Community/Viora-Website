@@ -10,7 +10,7 @@ import * as Notify from './assets/x/notify.js';
 let job = null, abort = null, poll = 0, prefillBook = '';
 
 async function api(path, { method = 'GET', body, signal } = {}) {
-  const r = await fetch(API + path, { method, signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(API + path, { method, signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }).catch(e => { if (e.name === 'AbortError') throw e; throw new Error('Can’t reach Viora right now. Check your connection and try again in a moment.'); });
   const data = await r.json().catch(() => ({}));
   if (r.status === 401) { location.href = 'login.html'; throw new Error('signed out'); }
   if (!r.ok) throw Object.assign(new Error(data.error || 'Request failed.'), { status: r.status, code: data.code });

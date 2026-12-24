@@ -8,7 +8,7 @@ try { token = JSON.parse(localStorage.getItem('viora_session') || 'null')?.token
 const state = { book: null, doc: null, docs: [], mode: 'read', saveTimer: 0, dirty: false, menu: null, loadSeq: 0 };
 
 async function api(path, { method = 'GET', body } = {}) {
-  const r = await fetch(API + path, { method, cache: 'no-store', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(API + path, { method, cache: 'no-store', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }).catch(e => { if (e.name === 'AbortError') throw e; throw new Error('Can’t reach Viora right now. Check your connection and try again in a moment.'); });
   const data = await r.json().catch(() => ({}));
   if (r.status === 401) { location.href = 'login.html'; throw new Error('signed out'); }
   if (!r.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: r.status, code: data.code });
