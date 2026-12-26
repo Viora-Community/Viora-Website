@@ -142,6 +142,17 @@
       tasks: ['A red fox in fresh snow at dawn, soft golden light', 'A cozy reading nook with rain on the window, watercolor style', 'A product photo of a ceramic mug on a marble table', 'A futuristic city skyline at dusk, cinematic lighting'],
       when: ['You need an illustration or concept picture quickly', 'You want a cover, poster or background image idea', 'You want Flash to write the image prompt for you'],
       note: 'Name the subject, setting, light and style for the best results. Daily limits apply, and images are screened for safety.'
+    },
+    {
+      id: 'captions', assistant: '', href: '/labs/captions', name: 'Video Captions', icon: 'CC',
+      short: 'Turn the speech in a video into captions you can edit and download.',
+      caps: ['NVIDIA speech recognition', 'Editable', 'SRT and VTT'],
+      long: 'Video Captions listens to your video and writes timed captions you can correct and download.',
+      does: 'Pick a video. Viora takes the sound out on your device, turns the speech into timed lines, and lets you fix them while you watch.',
+      list: ['Caption videos up to 30 minutes', 'Edit any line before downloading', 'Preview captions on the video', 'Download SRT or VTT files'],
+      tasks: ['Caption a short social video', 'Make subtitles for a class presentation', 'Get the words from a recorded talk'],
+      when: ['You want viewers to follow without sound', 'You need a subtitle file for an upload'],
+      note: 'Your video stays on your device; only its sound is sent. Check captions before publishing them.'
     }
   ];
 

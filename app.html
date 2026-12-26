@@ -20,6 +20,7 @@
 <link rel="modulepreload" href="assets/x/markdown.js">
 <link rel="modulepreload" href="assets/x/math.js">
 <link rel="modulepreload" href="assets/x/share.js">
+<link rel="modulepreload" href="assets/x/prompts.js">
 <link rel="modulepreload" href="assets/x/icons.js">
 <link rel="modulepreload" href="assets/x/ic.js">
 <link rel="modulepreload" href="assets/x/notify.js">
@@ -71,6 +72,7 @@
 <link rel="modulepreload" href="assets/x/community-local.js?v=20261223-13">
 <link rel="modulepreload" href="assets/x/community-extras.js?v=20261223-2">
 <!-- preload:end -->
+<link rel="stylesheet" href="assets/x/prompts.css">
 <link rel="stylesheet" href="assets/x/tab.css">
 <link rel="stylesheet" href="assets/x/accent.css">
 <link rel="stylesheet" href="assets/x/prefs.css">
@@ -775,6 +777,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
               <p class="sheet-divider">Attach</p>
               <button type="button" id="attach-upload" class="sheet-action"><span class="sheet-action-icon" data-ic="upload"></span><span class="sheet-copy"><span class="sheet-title">Upload a file</span><span class="sheet-sub">Images, video, PDF, Word, Excel, text</span></span></button>
               <button type="button" id="attach-video" class="sheet-action"><span class="sheet-action-icon" data-ic="link"></span><span class="sheet-copy"><span class="sheet-title">Video link</span><span class="sheet-sub">YouTube, Vimeo or a direct .mp4 / .webm</span></span></button>
+              <button type="button" id="attach-prompts" class="sheet-action"><span class="sheet-action-icon" data-ic="edit"></span><span class="sheet-copy"><span class="sheet-title">Prompt library</span><span class="sheet-sub">Save prompts and reuse them</span></span></button>
               <p class="sheet-divider">Search</p>
               <button type="button" id="attach-web" class="sheet-action"><span class="sheet-action-icon" data-ic="globe"></span><span class="sheet-copy"><span class="sheet-title">Search the web</span><span class="sheet-sub"></span></span></button>
             </section>
@@ -1059,6 +1062,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 <script type="module">
 import { renderMarkdown, bindCodeCopy } from './assets/x/markdown.js';
 import { openShare } from './assets/x/share.js';
+import { createPromptStore, openPromptLibrary } from './assets/x/prompts.js';
 import { icon } from './assets/x/icons.js';
 import { ic } from './assets/x/ic.js';
 import * as Notify from './assets/x/notify.js';
@@ -2719,6 +2723,7 @@ $('#think-btn').onclick = () => {
 $('#research-mode').onchange = e => { researchDepth = e.target.value === 'deep' ? 'deep' : 'quick'; ls.set('viora_research_depth', researchDepth); render(); };
 const setAsst = k => { asst = k; ls.set('viora_assistant', k); hide(); render(); $('#input').focus(); };
 $('#model-list').onclick = e => { const b = e.target.closest('[data-model]'); if (b) setAsst(b.dataset.model); };
+$('#attach-prompts').onclick = () => { $('#attach-sheet').hidden = true; $('#attach').setAttribute('aria-expanded', 'false'); openPromptLibrary({ store: createPromptStore(localStorage, S.email), input: $('#input') }); };
 $('#sh-model').onchange = e => setAsst(e.target.value);
 $('#sh-modes').onclick = e => { const sw = e.target.closest('.sh-sw'); if (!sw) return; const k = sw.dataset.m; if (k === 'web') { web = !web; ls.set('viora_web', web); render(); } else setAsst(asst === k ? 'auto' : k); };
 $('.sh-tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (!b) return; $$('.sh-tabs button').forEach(x => x.classList.toggle('on', x === b)); $('#sh-tools').hidden = b.dataset.tab !== 'tools'; $('#sh-files').hidden = b.dataset.tab !== 'files'; };

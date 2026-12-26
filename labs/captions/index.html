@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f6f8fe">
+<meta name="robots" content="noindex">
+<title>Video Captions · Viora Labs</title>
+<meta name="description" content="Turn the speech in a video into captions you can edit and download.">
+<link rel="icon" type="image/png" href="/assets/favicon-32.png">
+<script src="/assets/x/prefs.js"></script>
+<link rel="stylesheet" href="/assets/x/accent.css">
+<link rel="stylesheet" href="/assets/x/viora-pages.css">
+<link rel="stylesheet" href="/assets/labs/motion.css?v=20261215">
+<script type="module" src="/assets/labs/motion-shell.js?v=20261209"></script>
+<link rel="stylesheet" href="../../assets/x/mobile-fit.css?v=20261220-1">
+<link rel="stylesheet" href="/assets/labs/captions.css">
+</head>
+<body>
+<a class="mo-skip" href="#mo-main">Skip to Video Captions</a>
+<div class="layout">
+  <aside id="nav" class="nav" aria-label="Viora navigation">
+    <a class="logo" href="/app.html"><img src="/assets/mark.png" alt="" width="26" height="26"><span>Viora AI</span></a>
+    <h6>FEATURES</h6>
+    <nav class="nav-links">
+      <a href="/app.html"><span class="ico" data-svg="chat"></span>AI Chat</a>
+      <a href="/planner.html"><span class="ico" data-svg="planner"></span>Planner</a>
+      <a href="/research.html"><span class="ico" data-svg="search"></span>Deep Research</a>
+      <a href="/notebooks.html"><span class="ico" data-svg="notebooks"></span>Notebooks</a>
+      <a href="/app.html#labs" aria-current="page"><span class="ico" data-svg="sparkle"></span>Labs</a>
+    </nav>
+    <div class="nav-foot"><span class="mo-who" id="mo-who" hidden></span><button id="theme-toggle" class="btn ghost block" type="button"></button></div>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+  <div class="content">
+    <header class="mobile-bar"><button id="open-nav" class="icon-btn" type="button" aria-label="Open navigation" aria-controls="nav" aria-expanded="false">☰</button><span class="mb-title">Video Captions</span></header>
+    <div class="page">
+
+<main class="mo-main" id="mo-main" tabindex="-1">
+  <a class="mo-back" href="/app.html#labs">← Labs</a>
+  <section class="hero mo-hero"><div class="hero-text"><div><h1>Video Captions</h1><p class="muted">Pick a video and Viora writes timed captions using NVIDIA speech recognition. Fix any words, then download them.</p></div></div></section>
+  <section class="mo-gate" id="cc-gate" hidden><h2>Sign in to use Video Captions</h2><p>Captioning uses your Viora account and credits.</p><button class="mo-btn mo-primary" id="cc-signin" type="button">Sign in</button></section>
+  <section class="mo-card" id="cc-studio" hidden>
+    <label class="mo-btn mo-primary cc-pick">Choose a video<input id="cc-file" type="file" accept="video/*,audio/*"></label>
+    <p class="mo-note">Up to 30 minutes and 300 MB. Your video stays on this device; only its sound is sent, to NVIDIA (or Groq as a backup) for speech recognition. Each started minute uses one voice-input credit charge.</p>
+    <video id="cc-video" controls playsinline hidden></video>
+    <p id="cc-status" role="status" aria-live="polite" hidden></p>
+    <div class="mo-alert" id="cc-error" role="alert" hidden></div>
+    <button class="mo-btn" id="cc-cancel" type="button" hidden>Stop</button>
+    <div id="cc-result" hidden>
+      <div class="mo-actions"><button class="mo-btn mo-primary" id="cc-srt" type="button">Download SRT</button><button class="mo-btn" id="cc-vtt" type="button">Download VTT</button></div>
+      <ol id="cc-list"></ol>
+    </div>
+  </section>
+</main>
+<footer class="mo-footer"><span>© Viora Labs</span><span>Speech recognition can make mistakes. Check captions before you publish them.</span></footer>
+    </div>
+  </div>
+</div>
+<script src="/assets/x/page-chrome.js"></script>
+<script type="module" src="/assets/labs/captions.js"></script>
+</body>
+</html>

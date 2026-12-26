@@ -1,0 +1,9 @@
+.cc-pick { justify-self: start; cursor: pointer; position: relative; }
+.cc-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.cc-pick:focus-within { outline: 3px solid var(--accent); outline-offset: 3px; }
+#cc-video { width: 100%; max-height: 420px; border-radius: 14px; background: #000; }
+#cc-studio [hidden], #cc-studio[hidden] { display: none !important; }
+#cc-list { display: grid; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+#cc-list li { display: flex; gap: 8px; }
+#cc-list button { min-width: 62px; border: 1px solid var(--line); border-radius: 10px; background: var(--accent-bg); color: var(--accent-ink); font-variant-numeric: tabular-nums; cursor: pointer; }
+#cc-list input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); color: var(--paper); font: inherit; }

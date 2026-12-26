@@ -1,0 +1,15 @@
+#prompt-lib { width: min(560px, calc(100vw - 24px)); max-height: min(640px, 85vh); padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--ink-2); color: var(--paper); }
+#prompt-lib::backdrop { background: rgba(10, 8, 20, .55); }
+#prompt-lib h2 { margin: 0; font-size: 18px; }
+#prompt-lib .pl-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+#prompt-lib .pl-body { display: grid; gap: 10px; }
+#prompt-lib .pl-row { display: flex; flex-wrap: wrap; gap: 8px; }
+#prompt-lib input, #prompt-lib textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; }
+#prompt-lib ul { margin: 0; padding: 0; list-style: none; }
+#prompt-lib li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); }
+#prompt-lib .pl-use { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; }
+#prompt-lib .pl-use span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 13px; }
+#prompt-lib .pl-btn { padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; color: inherit; cursor: pointer; font: 600 13px var(--sans); }
+#prompt-lib .pl-main { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+#prompt-lib .pl-note { margin: 0; color: var(--muted); font-size: 13px; }
+#prompt-lib { margin: auto; }
