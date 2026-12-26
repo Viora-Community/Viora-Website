@@ -162,7 +162,18 @@
 <div class="labs-card-body">${t.featured ? '<span class="labs-featured">Featured</span>' : ''}<h3>${esc(t.name)}</h3><p>${esc(t.short)}</p>
 <ul class="labs-caps">${(t.caps || []).map(c => `<li>${esc(c)}</li>`).join('')}</ul>
 <span class="labs-explore">${t.assistant || t.href ? 'Explore' : 'Coming soon'} ${arrow}</span></div></a>`;
-  const renderArticleCards = () => publishedArticles.length ? publishedArticles.slice().sort((a,b)=>Number(b.featured)-Number(a.featured)).map(a => `<a class="labs-article-card" href="/labs-article.html?slug=${encodeURIComponent(a.id)}">${a.coverImageId ? `<img src="${LABS_API}/api/labs/media/${encodeURIComponent(a.coverImageId)}" alt="" loading="lazy">` : '<div class="labs-article-art">VIORA LABS</div>'}<div class="labs-article-card-copy"><span>${esc(a.category || 'Technology')}${a.featured ? ' · Featured' : ''}</span><h4>${esc(a.title)}</h4><p>${esc(a.subtitle)}</p><small>${esc(a.author || 'Viora Team')} · ${a.publishedAt ? new Date(a.publishedAt).toLocaleDateString() : ''}</small></div></a>`).join('') : '<div class="labs-articles-empty">New research and product updates will appear here.</div>';
+  const articleCard = a => {
+    const date = a.publishedAt ? new Date(a.publishedAt).toLocaleDateString() : '';
+    const cover = a.coverImageId ? `<img src="${LABS_API}/api/labs/media/${encodeURIComponent(a.coverImageId)}" alt="" loading="lazy">` : '<div class="labs-article-art">VIORA LABS</div>';
+    return `<a class="labs-article-card" href="/labs-article.html?slug=${encodeURIComponent(a.id)}">${cover}<div class="labs-article-card-copy"><span>${esc(a.category || 'Technology')}${a.featured ? ' · Featured' : ''}</span><h4>${esc(a.title)}</h4><p>${esc(a.subtitle)}</p><small>${[esc(a.author || 'Viora Team'), date].filter(Boolean).join(' · ')}</small></div></a>`;
+  };
+  const renderArticleCards = (q = '', cat = '') => {
+    const rows = publishedArticles
+      .filter(a => (!cat || a.category === cat) && (!q || [a.title, a.subtitle, a.category, ...(a.tags || [])].join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => Number(!!b.featured) - Number(!!a.featured));
+    if (rows.length) return rows.map(articleCard).join('');
+    return `<div class="labs-articles-empty">${publishedArticles.length ? 'No articles match your search.' : 'New research and product updates will appear here.'}</div>`;
+  };
   const homeHtml = () => `<div class="labs-wrap labs-page">
 <header class="labs-hero">${tube('labs-hero-tube')}<h2 tabindex="-1">Viora Labs</h2><p>Explore specialized AI tools built to help you write, research, code, and solve problems.</p></header>
 <div class="labs-grid">${TOOLS.filter(t => t.active !== false).sort((a,b) => (a.order||0)-(b.order||0)).map(card).join('')}</div>
@@ -172,6 +183,7 @@
 
   const sec = (title, inner) => `<section class="labs-sec"><h3>${esc(title)}</h3>${inner}</section>`;
   const ul = items => `<ul>${items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
+  const listSec = (title, items) => items?.length ? sec(title, ul(items)) : '';
   let pendingError = '';
 
   const detailHtml = t => `<div class="labs-wrap labs-page" data-tool="${t.id}">
@@ -181,7 +193,7 @@
 <div class="labs-actions">${t.href && !t.assistant ? `<a class="labs-try" href="${esc(t.href)}"><span class="labs-try-label">Open ${esc(t.name)}</span>${arrow}</a>` : t.assistant ? `<button type="button" class="labs-try" data-try="${t.id}"><span class="labs-try-label">Try ${esc(t.name)}</span>${arrow}<span class="labs-spin" aria-hidden="true"></span></button>` : '<span class="labs-upcoming">Coming soon</span>'}<a class="labs-ghost" href="#labs">Back to Labs</a>${t.documentationUrl ? `<a class="labs-ghost" href="${esc(t.documentationUrl)}" target="_blank" rel="noopener noreferrer">Documentation</a>` : ''}</div>
 <p class="labs-err" role="alert"${pendingError ? '' : ' hidden'}>${esc(pendingError)}</p>
 <p class="labs-note">${esc(t.note)}</p></div></section>
-<div class="labs-secs">${sec('What it does', `<p>${esc(t.does)}</p>`)}${sec('Main capabilities', ul(t.list))}${sec('Example tasks', ul(t.tasks))}${sec('When to use it', ul(t.when))}</div></div>`;
+<div class="labs-secs">${sec('What it does', `<p>${esc(t.does)}</p>`)}${listSec('Main capabilities', t.list)}${listSec('Example tasks', t.tasks)}${listSec('When to use it', t.when)}</div></div>`;
 
   /* ---------- sidebar entry and tool-mode chip ---------- */
   const navBtn = document.createElement('button');
@@ -218,22 +230,46 @@
     if (/^#labs/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   }
   function bindArticleFilters() {
-    const search=document.getElementById('labs-article-search'), category=document.getElementById('labs-article-category');
-    const render=()=>{const q=(search?.value||'').trim().toLowerCase(),cat=category?.value||'';const rows=publishedArticles.filter(a=>(!cat||a.category===cat)&&(!q||(a.title+' '+a.subtitle+' '+(a.tags||[]).join(' ')).toLowerCase().includes(q)));const root=document.getElementById('labs-articles-grid');if(!root)return;root.innerHTML=rows.length?rows.map(a=>`<a class="labs-article-card" href="/labs-article.html?slug=${encodeURIComponent(a.id)}">${a.coverImageId?`<img src="${LABS_API}/api/labs/media/${encodeURIComponent(a.coverImageId)}" alt="" loading="lazy">`:'<div class="labs-article-art">VIORA LABS</div>'}<div class="labs-article-card-copy"><span>${esc(a.category||'Technology')}</span><h4>${esc(a.title)}</h4><p>${esc(a.subtitle)}</p><small>${esc(a.author||'Viora Team')} · ${a.publishedAt?new Date(a.publishedAt).toLocaleDateString():''}</small></div></a>`).join(''):'<div class="labs-articles-empty">No articles match your search.</div>';};search?.addEventListener('input',render);category?.addEventListener('change',render);
+    const search = $('#labs-article-search'), category = $('#labs-article-category'), grid = $('#labs-articles-grid');
+    if (!search || !category || !grid) return;
+    const render = () => { grid.innerHTML = renderArticleCards(search.value.trim().toLowerCase(), category.value); };
+    search.addEventListener('input', render);
+    category.addEventListener('change', render);
+  }
+  /* Redraw when published content arrives, without losing what the person typed or where they scrolled.
+     This also resolves a direct link to a tool that only exists in the published list. */
+  function refresh() {
+    if (!body.classList.contains('labs-open')) return;
+    const y = view.scrollTop, search = $('#labs-article-search'), category = $('#labs-article-category');
+    const q = search?.value || '', cat = category?.value || '', typing = search && document.activeElement === search;
+    render();
+    const s2 = $('#labs-article-search'), c2 = $('#labs-article-category');
+    if (s2 && c2) {
+      s2.value = q; c2.value = cat; if (c2.value !== cat) c2.value = '';
+      s2.dispatchEvent(new Event('input'));
+      if (typing) s2.focus({ preventScroll: true });
+    }
+    view.scrollTop = y;
+  }
+  function render() {
+    const m = /^#labs(?:\/([a-z0-9_-]+))?$/.exec(location.hash);
+    if (!m) return false;
+    const t = TOOLS.find(x => x.id === m[1] && x.active !== false);
+    view.innerHTML = t ? detailHtml(t) : homeHtml();
+    if (!t) bindArticleFilters();
+    return true;
   }
   async function loadPublishedContent() {
     try { const response=await fetch(LABS_API+'/api/labs/content',{cache:'no-store'});if(!response.ok)return;const data=await response.json();
       if(Array.isArray(data.tools)){const base=new Map(TOOLS.map(t=>[t.id,t]));const merged=data.tools.map(remote=>{const old=base.get(remote.id);return {...(old||{caps:[],list:[],tasks:[],when:[],note:remote.assistant?'This opens its connected Viora assistant.':remote.href?'This opens its own Viora Labs page.':'This tool is not connected to an assistant yet.'}),...remote,long:remote.description||old?.long||remote.short,does:remote.description||old?.does||remote.short,assistant:remote.assistant||'',href:remote.href||'',caps:old?.caps||[remote.category||'Labs tool']};});TOOLS.splice(0,TOOLS.length,...merged);}
-      publishedArticles=Array.isArray(data.articles)?data.articles:[];if(body.classList.contains('labs-open')&&location.hash==='#labs'){const y=view.scrollTop;view.innerHTML=homeHtml();bindArticleFilters();view.scrollTop=y;}
+      publishedArticles=Array.isArray(data.articles)?data.articles:[];
+      refresh();
     } catch { /* Built-in tools remain available if publishing storage is offline. */ }
   }
   function route() {
-    const m = /^#labs(?:\/([a-z-]+))?$/.exec(location.hash);
-    if (!m) { if (body.classList.contains('labs-open')) hideShell(); return; }
-    const t = TOOLS.find(x => x.id === m[1]);
+    if (!/^#labs(?:\/[a-z0-9_-]+)?$/.test(location.hash)) { if (body.classList.contains('labs-open')) hideShell(); return; }
     showShell();
-    view.innerHTML = t ? detailHtml(t) : homeHtml();
-    if (!t) bindArticleFilters();
+    render();
     pendingError = '';
     view.scrollTop = 0;
     view.scrollTo(0, 0);
