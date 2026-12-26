@@ -393,6 +393,8 @@ export function initVoice(host, { win = window, doc = document } = {}) {
   async function finishListening(turn, reason) {
     const rec = vm.rec; if (!rec || vm.turn !== turn) return;
     vm.rec = null; setVm('transcribing', '', '');
+    /* The picture is taken the moment the person stops speaking, while they are still pointing at the thing they asked about. */
+    const shot = camera?.snapshot() || null;
     const out = await rec.stop();
     if (!vm.open || vm.turn !== turn) return;
     if (!out || !out.heardSpeech || out.blob.size < 800 || out.durationMs < 350) return nothingHeard(reason === 'no_speech' ? 'I did not hear anything.' : 'I did not catch that.');
@@ -409,7 +411,7 @@ export function initVoice(host, { win = window, doc = document } = {}) {
       return setVm('error', e.message, '');
     } finally { if (vm.ctl === ctl) vm.ctl = null; }
     vm.empties = 0;
-    await converse(text, turn);
+    await converse(text, turn, shot);
   }
   function nothingHeard(why) {
     vm.empties++;
@@ -461,14 +463,15 @@ export function initVoice(host, { win = window, doc = document } = {}) {
       dispose() { win.removeEventListener('viora:reply-delta', onDelta); tts.cancelPrefetch(); }
     };
   }
-  async function converse(text, turn) {
+  async function converse(text, turn, shot = null) {
     setVm('thinking', '', '“' + (text.length > 160 ? text.slice(0, 157) + '…' : text) + '”');
     let finished = null;
     const onDone = e => { finished = e.detail; };
     win.addEventListener('viora:reply-done', onDone);
     /* Thinking out loud: if the answer is slow, say a short human line ("Ummm... just a sec") instead of sitting in silence. The line
        is fetched ahead so it plays the instant the wait is long enough, and it is never spoken if the answer arrives first. */
-    const plan = speakEnabled() ? thinkingPlan(text, { last: vm.fillerLast }) : null;
+    /* A picture takes longer to answer, so say something almost at once. */
+    const plan = !speakEnabled() ? null : shot ? { kind: 'look', filler: 'Let me have a look.', delayMs: 700 } : thinkingPlan(text, { last: vm.fillerLast });
     const sp = speakEnabled() ? streamSpeaker(turn, plan) : null, playing = sp ? sp.run() : null;
     const timers = [];
     if (sp && plan && plan.filler) {
@@ -477,7 +480,6 @@ export function initVoice(host, { win = window, doc = document } = {}) {
       timers.push(setTimeout(() => { sp.say(stillWorking(0)); }, plan.delayMs + 7000));
       timers.push(setTimeout(() => { sp.say(stillWorking(1)); }, plan.delayMs + 16000));
     }
-    const shot = camera?.snapshot() || null;
     showShot(shot); if (shot) setVm('thinking', 'Got your picture. Looking…', '“' + text.slice(0, 160) + '”');
     try { await host.send(text, shot); } catch { finished = null; } finally { win.removeEventListener('viora:reply-done', onDone); timers.forEach(clearTimeout); }
     if (shot) settleShot(!!finished?.ok);
