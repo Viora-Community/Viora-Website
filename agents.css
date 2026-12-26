@@ -1,0 +1,91 @@
+/* Viora Agents — page-specific styles. Shared look lives in assets/x/viora-pages.css. */
+html,body{overflow-x:hidden}
+[hidden]{display:none!important}
+.row{display:flex;gap:10px;align-items:center;margin-top:16px;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+.seg a{border-radius:999px;padding:7px 16px;min-height:38px;display:inline-flex;align-items:center;color:var(--muted);font-weight:500;text-decoration:none}
+.seg a[aria-current]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.back{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);text-decoration:none;font-weight:500}
+.back:hover{color:var(--paper)}
+.section-title{font-size:1.1rem;font-weight:500;margin:28px 0 10px}
+
+.agent-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:14px}
+.agent-card,.run-row{display:flex;gap:14px;align-items:center;text-align:left;text-decoration:none;color:var(--paper);background:var(--ink-2);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:var(--shadow);cursor:pointer;font:inherit;width:100%;min-width:0;transition:border-color .15s,transform .15s}
+.agent-card{align-items:flex-start;position:relative}
+.agent-card:hover,.run-row:hover{border-color:var(--accent);transform:translateY(-1px)}
+.agent-card.new{border-style:dashed;box-shadow:none}
+.agent-card .tag{position:absolute;top:10px;right:6px}
+.a-icon{display:inline-grid;place-items:center;width:44px;height:44px;flex:none;border-radius:14px;background:var(--accent-deep);border:1px solid var(--accent-line);color:var(--accent-ink)}
+.a-icon svg{width:22px;height:22px}
+.a-icon.sm{width:36px;height:36px;border-radius:12px}
+.a-icon.sm svg{width:18px;height:18px}
+.a-text{display:grid;gap:2px;min-width:0;flex:1}
+.a-text b{font-weight:600;overflow-wrap:anywhere}
+.a-text small{color:var(--muted);font-size:.85rem;line-height:1.35}
+.run-list{display:grid;gap:8px}
+.run-row b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.run-row .tag{margin:0;flex:none}
+
+.agent-head{display:flex;gap:14px;align-items:center}
+.agent-head h2{margin:0;overflow-wrap:anywhere}
+.agent-head p{margin:0}
+#goal-form{margin-top:18px}
+#goal{font-size:1.05rem;min-height:110px}
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip-btn{background:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:38px;color:var(--muted);cursor:pointer;font:inherit;font-size:.85rem;text-align:left}
+.chip-btn:hover{color:var(--paper);border-color:var(--accent)}
+.check{display:flex;align-items:center;gap:10px;margin-top:14px;min-height:40px;cursor:pointer}
+.check input{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--accent);padding:0}
+
+.goal-text{margin:14px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:9em;overflow:auto}
+.bad{color:var(--bad)}
+.steps{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:18px minmax(0,1fr);column-gap:10px;align-items:start;color:var(--muted)}
+.steps .dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);margin-top:6px}
+.steps li.active{color:var(--paper);font-weight:500}
+.steps li.active .dot{border-color:var(--accent);border-top-color:transparent;animation:spin .8s linear infinite}
+.steps li.done{color:var(--paper)}
+.steps li.done .dot{background:var(--ok);border-color:var(--ok)}
+.steps li.failed .dot{background:var(--bad);border-color:var(--bad)}
+.steps details{grid-column:2;font-weight:400}
+.steps summary{cursor:pointer;color:var(--muted);font-size:.85rem;padding:6px 0;min-height:32px}
+.steps details .md{font-size:.9rem;color:var(--muted)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.steps li.active .dot{animation:none;border-top-color:var(--accent);background:var(--accent)}}
+.warn{color:var(--warn);font-size:.85rem;padding-left:18px}
+
+.md{overflow-wrap:anywhere;line-height:1.65}
+.md h1{font-size:1.6rem;font-weight:400;margin:0 0 .6em}
+.md h2{font-size:1.25rem;margin:1.3em 0 .5em}
+.md h3,.md h4{font-size:1.05rem;margin:1.1em 0 .4em}
+.md p{margin:0 0 .9em}
+.md ul,.md ol{padding-left:1.3em;margin:0 0 .9em}
+.md a{color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
+.md a.cite{font-size:.75em;vertical-align:super;text-decoration:none;margin-left:1px}
+.md pre{overflow-x:auto;background:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 1em;line-height:1.5}
+.md code{font-size:.9em;background:var(--raised);border-radius:6px;padding:1px 5px}
+.md pre code{background:none;padding:0;overflow-wrap:normal}
+.md .tbl{overflow-x:auto;margin:0 0 1em;border:1px solid var(--line);border-radius:14px}
+.md table{border-collapse:collapse;width:100%;font-size:.92rem}
+.md th,.md td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;min-width:110px;overflow-wrap:normal}
+.md th{background:var(--accent-deep);color:var(--accent-ink)}
+.md tr:last-child td{border-bottom:0}
+#sources-box{border-top:1px solid var(--line);margin-top:18px;padding-top:12px}
+#sources{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:8px;overflow-wrap:anywhere}
+#sources a{color:var(--accent-ink)}
+.result-actions{border-top:1px solid var(--line);padding-top:16px}
+#run-actions{justify-content:flex-end;margin-bottom:24px}
+
+#agent-dlg{width:min(520px,calc(100% - 24px));max-height:calc(100dvh - 32px);overflow:auto}
+#agent-dlg label,#agent-dlg .field-label{display:block;margin:14px 0 6px}
+#agent-dlg label.check{display:flex}
+.idea-row{display:flex;gap:8px}
+.idea-row .btn{flex:none}
+.icons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.icons button{display:grid;place-items:center;min-height:40px;border-radius:12px;border:1px solid var(--line);background:var(--ink);color:var(--muted);cursor:pointer}
+.icons button[aria-checked=true]{border-color:var(--accent);background:var(--accent-deep);color:var(--accent-ink)}
+.dlg-error{color:var(--bad);margin:12px 0 0}
+
+@media(max-width:800px){.agent-grid{grid-template-columns:1fr}.icons{grid-template-columns:repeat(6,1fr)}.result-actions .btn{flex:1 1 40%}}

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const PAGES = ['app.html', 'test/app/index.html', 'community.html', 'planner.html', 'research.html', 'notebooks.html', 'index.html'];
+export const PAGES = ['app.html', 'test/app/index.html', 'community.html', 'planner.html', 'research.html', 'agents.html', 'notebooks.html', 'index.html'];
 const START = '<!-- preload:start -->', END = '<!-- preload:end -->';
 const STATIC = /(?:^|\n|;)\s*(?:import|export)\s+(?:[\w*${}\s,]+?\s+from\s+)?['"](\.{0,2}\/[^'"]+)['"]/g;
 
