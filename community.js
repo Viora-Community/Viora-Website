@@ -407,7 +407,7 @@ function paintMessages({ stick = null } = {}) {
       const day = dayKey(m.createdAt);
       if (day && day !== lastDay) { html += `<div class="vc-date">${esc(dayLabel(m.createdAt))}</div>`; lastDay = day; }
     }
-    if (m.id === state.newFrom) html += '<div class="vc-new" role="separator">New messages</div>';
+    if (m.id === state.newFrom) html += '<div class="vc-new" role="separator">New messages' + (state.capabilities.ai && currentChannel()?.canPost !== false ? '<button type="button" class="vc-link vc-recap" data-act="snippet" data-text="@Viora Summarize the recent messages here in a few short bullet points.">Ask Viora to recap</button>' : '') + '</div>';
     html += messageHtml(m, design) + threadHtml(m.id, threads.get(m.id), design);
   }
   if (!list.length && design) html = filteredEmptyHtml(design, ch);
@@ -880,7 +880,7 @@ async function sendMessage(event) {
   const command = runCommand(content);
   if (command?.open) { input.value = state.draft = ''; autoGrow(input); renderComposerExtras(); return $(`#composer-form [data-act="${command.open}"]`)?.click(); }
   if (command) content = command.text;
-  if (content && channel && !/^\s*\//.test(content) && designOf(channel, currentCommunity()).preset === 'bugs' && !/^\s*\[(open|investigating|fixed)\]/i.test(content)) {
+  if (content && channel && !/^\s*(?:\/|@viora\b)/i.test(content) && designOf(channel, currentCommunity()).preset === 'bugs' && !/^\s*\[(open|investigating|fixed)\]/i.test(content)) {
     content = '[' + (state.bugStatus || 'Open') + '] ' + content;
   }
   const body = { content, attachments: state.pendingAttachments.map(a => ({ key: a.key, name: a.name, contentType: a.contentType, size: a.size })) };

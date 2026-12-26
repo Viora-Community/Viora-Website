@@ -1416,3 +1416,10 @@ body{line-height:1.58;letter-spacing:.002em}
   .vc-app .vc-pinned-card .vc-pinned-foot>span:first-child{display:none}
   .vc-app .vc-design-composer .vc-design-compose-bar>span:last-child:not(:only-child){display:none}
 }
+
+.vc-new .vc-recap{margin-left:8px;font-size:12px;font-weight:700;text-transform:none;letter-spacing:0;white-space:nowrap;padding:6px 4px}
+@media (max-width:640px){
+  .vc-app .vc-chan-intro{padding-top:8px;padding-bottom:4px}
+  .vc-app .vc-chan-intro-mark{display:none}
+  .vc-app .vc-chan-intro h2{font-size:18px}
+}
