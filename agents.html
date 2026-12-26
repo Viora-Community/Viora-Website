@@ -16,8 +16,8 @@
 <!-- preload:end -->
 <link rel="stylesheet" href="assets/x/accent.css">
 <link rel="stylesheet" href="assets/x/viora-pages.css">
-<link rel="stylesheet" href="agents.css?v=20261226-2">
-<script type="module" src="agents.js?v=20261226-2"></script>
+<link rel="stylesheet" href="agents.css?v=20261226-3">
+<script type="module" src="agents.js?v=20261226-3"></script>
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
 <link rel="stylesheet" href="assets/x/polish.css?v=20261221-1">
 <link rel="manifest" href="manifest.json">
@@ -46,25 +46,21 @@
   <div class="content">
     <header class="mobile-bar"><button id="open-nav" class="icon-btn" aria-label="Open navigation" aria-controls="nav" aria-expanded="false">☰</button><span class="mb-title"><span class="ico" data-svg="bot"></span>Agents</span></header>
     <div class="page">
-    <section class="hero">
-      <div class="hero-text">
-        <span class="bk-badge" data-svg="bot"></span>
-        <div><h1>Agents</h1><p class="muted">Your AI teammates. Assign a task and they plan it, do it and report back.</p></div>
-      </div>
-      <nav class="seg" aria-label="Agents sections">
+    <header class="page-head">
+      <div><h1>Agents</h1><p class="muted">Assign work to an agent and review the results.</p></div>
+      <nav class="tabs" aria-label="Agents sections">
         <a id="tab-home" href="#/">Agents</a>
         <a id="tab-history" href="#/history">History</a>
       </nav>
-    </section>
+    </header>
     <main>
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
     <section id="view-home">
+      <dl id="stats" class="stats"></dl>
       <form id="build-form" class="builder">
-        <span class="orb" aria-hidden="true"></span>
-        <h2>Build your own teammate</h2>
-        <p class="muted">Say what you need help with and Viora writes the agent for you.</p>
-        <div class="builder-box"><label class="sr-only" for="build-idea">Describe your agent</label><input id="build-idea" maxlength="600" placeholder="e.g. Plans my week and keeps me on track"><button class="btn primary" type="submit">Build agent</button></div>
+        <div><h2>Create an agent</h2><p class="muted">Describe the job and Viora drafts the setup for you to review.</p></div>
+        <div class="builder-box"><label class="sr-only" for="build-idea">Describe your agent</label><input id="build-idea" maxlength="600" placeholder="e.g. Plans my week and keeps me on track"><button class="btn primary" type="submit">Create</button></div>
         <div class="examples" id="build-ideas"></div>
       </form>
       <div class="team-bar">
@@ -72,7 +68,7 @@
         <input id="agent-search" type="search" placeholder="Search agents" aria-label="Search agents">
       </div>
       <div id="agent-grid" class="agent-grid"><p class="muted">Loading your agents…</p></div>
-      <div id="recent" hidden><h2 class="section-title">Activity</h2><div id="recent-list" class="run-list"></div></div>
+      <div id="recent" hidden><h2 class="section-title">Recent activity</h2><div id="recent-list" class="run-list"></div></div>
     </section>
 
     <section id="view-history" hidden>

@@ -40,15 +40,14 @@ const allAgents = () => [...(state.data?.custom || []), ...(state.data?.builtin 
 const isCustom = id => !!state.data?.custom.some(a => a.id === id);
 
 /* ---------- home and history ---------- */
-/* Every agent keeps the same colour everywhere, worked out from its id. */
-const hue = id => [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const busy = id => !!state.data?.runs.some(r => r.agentId === id && ACTIVE.includes(r.status));
-const card = (a, mine) => `<a class="agent-card" href="#/a/${esc(a.id)}" style="--hue:${hue(a.id)}"><span class="card-top"><span class="a-icon lg">${icon(a.icon)}</span><span class="presence${busy(a.id) ? ' busy' : ''}">${busy(a.id) ? 'Working' : 'Ready'}</span></span><span class="a-text"><b>${esc(a.name)}</b><small>${esc(a.description || (mine ? 'Your agent' : ''))}</small></span><span class="card-foot"><span>${mine ? 'Yours' : 'By Viora'}${a.web ? ' · Web' : ''}</span><span class="assign">Assign task →</span></span></a>`;
-const runRow = r => `<a class="run-row" href="#/r/${esc(r.id)}" style="--hue:${hue(r.agentId)}"><span class="a-icon sm">${icon(r.icon)}</span><span class="a-text"><b>${esc(r.goal)}</b><small>${esc(r.agentName)} · ${esc(ago(r.createdAt))}</small></span><span class="tag ${r.status === 'completed' ? 'ok' : r.status === 'failed' ? 'bad' : ''}">${esc(STATUS[r.status] || r.status)}</span></a>`;
+const card = (a, mine) => `<a class="agent-card" href="#/a/${esc(a.id)}"><span class="card-top"><span class="a-icon lg">${icon(a.icon)}</span><span class="presence${busy(a.id) ? ' busy' : ''}">${busy(a.id) ? 'Working' : 'Ready'}</span></span><span class="a-text"><b>${esc(a.name)}</b><small>${esc(a.description || (mine ? 'Your agent' : ''))}</small></span><span class="card-foot"><span>${mine ? 'Yours' : 'By Viora'}${a.web ? ' · Web' : ''}</span><span class="assign">Open →</span></span></a>`;
+const runRow = r => `<a class="run-row" href="#/r/${esc(r.id)}"><span class="a-icon sm">${icon(r.icon)}</span><span class="a-text"><b>${esc(r.goal)}</b><small>${esc(r.agentName)} · ${esc(ago(r.createdAt))}</small></span><span class="tag ${r.status === 'completed' ? 'ok' : r.status === 'failed' ? 'bad' : ''}">${esc(STATUS[r.status] || r.status)}</span></a>`;
 function paintLists() {
   if (!state.data) return;
   paintAgents();
   const runs = state.data.runs;
+  $('#stats').innerHTML = [['Agents', allAgents().length], ['In progress', runs.filter(r => ACTIVE.includes(r.status)).length], ['Recently completed', runs.filter(r => r.status === 'completed').length]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   $('#recent').hidden = !runs.length;
   $('#recent-list').innerHTML = runs.slice(0, 4).map(runRow).join('');
   $('#history-list').innerHTML = runs.length ? runs.map(runRow).join('') : '<p class="muted">Nothing here yet. Pick an agent and give it a goal.</p>';
@@ -73,7 +72,6 @@ function showAgent(a) {
   const changed = state.agent?.id !== a.id;
   state.agent = a;
   $('#a-icon').innerHTML = icon(a.icon);
-  $('#view-agent').style.setProperty('--hue', hue(a.id));
   const past = state.data.runs.filter(r => r.agentId === a.id);
   $('#a-facts').innerHTML = [['Status', busy(a.id) ? 'Working' : 'Ready'], ['Made by', isCustom(a.id) ? 'You' : 'Viora'], ['Web search', a.web ? 'On by default' : 'Off by default'], ['Recent tasks', past.length]].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
   $('#a-recent').hidden = !past.length;
