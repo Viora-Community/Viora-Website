@@ -55,3 +55,15 @@ body[data-page="login"] .auth-pw .auth-label:not(:first-child){margin-top:8px}
 body[data-page="login"] .auth-or{margin:20px 0;color:#8f859f;letter-spacing:.08em}
 body[data-page="login"] .auth-or::before,body[data-page="login"] .auth-or::after{background:#ffffff14}
 @media(max-width:420px){body[data-page="login"] .auth-box{padding:16px 14px;border-radius:14px}body[data-page="login"] .auth-email{height:50px}}
+
+/* "More ways to sign in" (login.html) */
+body[data-page="login"] .more-ways{margin-top:10px;text-align:center}
+body[data-page="login"] .more-ways summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;color:#c2a9ff}
+body[data-page="login"] .more-ways summary::-webkit-details-marker{display:none}
+body[data-page="login"] .more-ways summary:focus-visible{outline:2px solid #9a70ff;outline-offset:2px;border-radius:10px}
+body[data-page="login"] .more-ways .btn-passkey{margin-top:2px}
+body[data-page="login"] .more-ways .pk-unsupported{display:none}
+body[data-page="login"] #passkey-signin[hidden]~.pk-help{display:none}
+body[data-page="login"] #passkey-signin[hidden]~.pk-unsupported{display:block}
+body[data-page="login"][data-mode="signup"] .more-ways{display:none}
+html body[data-page="login"] details.more-ways{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;backdrop-filter:none}

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/v5.css">
 <link rel="stylesheet" href="assets/x/onboarding.css"><script>try{document.documentElement.dataset.theme=localStorage.getItem("viora_theme")||"light"}catch(e){}</script>
-<link rel="stylesheet" href="assets/x/auth-premium.css?v=20261221-1">
+<link rel="stylesheet" href="assets/x/auth-premium.css?v=20261226-1">
 <title>Sign in or sign up — Viora</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
@@ -35,8 +35,13 @@
       <label class="auth-consent" id="auth-consent-wrap" hidden><input id="auth-consent" type="checkbox"><span>I agree to Viora’s <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
       <button class="btn btn-google btn-block btn-lg" id="google" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"/></svg>Continue with Google</button>
-      <button class="btn btn-block btn-lg btn-passkey" id="passkey-signin" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20.5v-1a5 5 0 015-5h2.2"/><circle cx="17" cy="13" r="3"/><path d="M17 16v5.5M17 19h2.5M17 21.5h1.8"/></svg>Sign in with a passkey</button>
-      <p class="terms" id="passkey-status" role="status" aria-live="polite"></p>
+      <details class="more-ways" id="more-ways">
+        <summary>More ways to sign in…</summary>
+        <button class="btn btn-block btn-lg btn-passkey" id="passkey-signin" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20.5v-1a5 5 0 015-5h2.2"/><circle cx="17" cy="13" r="3"/><path d="M17 16v5.5M17 19h2.5M17 21.5h1.8"/></svg>Sign in with Face ID or fingerprint</button>
+        <p class="terms pk-help">Your face or fingerprint is checked by your device and never sent to Viora. First time? Sign in another way, then add a passkey in Settings &gt; Security.</p>
+        <p class="terms pk-unsupported">This browser doesn’t support Face ID or fingerprint sign-in.</p>
+        <p class="terms" id="passkey-status" role="status" aria-live="polite"></p>
+      </details>
       <div class="auth-or" role="separator"><span>OR</span></div>
       <div class="auth-box">
         <form class="auth-pw" id="pw-form" aria-label="Email and password" novalidate>
