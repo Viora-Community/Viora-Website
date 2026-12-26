@@ -30,6 +30,7 @@
   background:linear-gradient(100deg,var(--muted,#565b72) 35%,var(--vt-a) 48%,var(--vt-b) 54%,var(--muted,#565b72) 67%) 0 0/250% 100%;
   -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
   animation:vt-shimmer 2.2s linear infinite; animation-delay:calc(var(--vt-el,0ms) * -1)}
+.vt-title.vt-typing::after{content:""; display:inline-block; width:2px; height:1em; margin-left:2px; vertical-align:-2px; background:var(--vt-a)}
 @keyframes vt-shimmer{from{background-position:100% 0}to{background-position:-66% 0}}
 .vt-status{font:400 12.5px/1.35 var(--sans,system-ui,sans-serif); color:var(--muted,#565b72); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .vt-status.vt-swap{animation:vt-swap .3s ease}

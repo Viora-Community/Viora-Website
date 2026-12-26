@@ -582,7 +582,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 @media(max-width:600px){:root[data-model] .dots i{width:6px;height:6px}:root[data-model] .msg.assistant.streaming > .body{animation-duration:4s}}
 @media(prefers-reduced-motion:reduce){:root[data-model] .dots i,:root[data-model] .msg.assistant.enter,:root[data-model] .msg.assistant.streaming::before,:root[data-model] .msg.assistant.streaming > .body,:root[data-model] .msg.streaming .body>p:last-child::after{animation:none!important}:root[data-model] .msg.assistant.streaming > .body{ text-shadow:none!important }}
 </style>
-<link rel="stylesheet" href="assets/x/viora-think.css?v=20261226-1">
+<link rel="stylesheet" href="assets/x/viora-think.css?v=20261226-2">
 <link rel="stylesheet" href="assets/x/think-mode.css?v=20261112-1">
 <link rel="stylesheet" href="assets/x/mobile-first.css?v=20261220-1">
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
@@ -1626,7 +1626,7 @@ async function monitorResearch(id, signal, onUpdate) {
   }
 }
 const beginSearchStep = (trace, detail) => {
-  if (T.current(trace)?.k !== 'search') T.begin(trace, 'search', 'Searching for information', detail, { tool: 1 });
+  if (T.current(trace)?.k !== 'search') T.begin(trace, 'search', 'Searching the web', detail, { tool: 1 });
 };
 function isPlannerChatRequest(text) {
   if (window.VioraMentions?.mentioned(text)) return false; // "@GitHub add a task…" is for the plugin

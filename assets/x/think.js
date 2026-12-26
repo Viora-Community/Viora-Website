@@ -75,15 +75,16 @@ export const elapsed = (tr, now = Date.now()) => Math.max(0, (tr.t1 != null ? tr
 /* think = waiting, no answer text yet · write = the answer is streaming in · done = finished (any outcome) */
 export const phaseOf = (live, hasContent) => !live ? 'done' : hasContent ? 'write' : 'think';
 
+/* While waiting, the headline says what is really happening right now: the label of the running step. */
 function titleFor(tr, phase) {
-  if (phase === 'think') return 'Viora is thinking…';
+  if (phase === 'think') { const a = activeStep(tr); return a ? a.l.replace(/…$/, '') + '…' : 'Viora is thinking…'; }
   if (phase === 'write') return 'Writing your answer';
   const t = fmtDur(elapsed(tr));
   return tr.out === 'stopped' ? 'Stopped after ' + t : tr.out === 'failed' ? 'Stopped by an error after ' + t : 'Worked for ' + t;
 }
 function statusFor(tr, phase) {
   const a = activeStep(tr);
-  if (phase === 'think') return a ? a.l : 'Getting started';
+  if (phase === 'think') return (a && a.d) || 'Viora is thinking';
   const n = tr.steps.length;
   if (phase === 'write') return n + (n === 1 ? ' step' : ' steps') + ' so far · tap for details';
   return n + (n === 1 ? ' step' : ' steps') + ' · tap for details';
@@ -144,6 +145,18 @@ export function thinkHtml(tr, o = {}) {
     + `<p class="vt-foot">Short processing steps and real tool activity only. Viora does not show its private reasoning.</p></div></div></div>`;
 }
 
+/* Writes a new headline out letter by letter. data-to holds the full text, so repeated syncs do not restart it. */
+function typeInto(el, text, animate) {
+  if (!el || (el.dataset.to ?? el.textContent) === text) return;
+  clearInterval(el.vtTimer); el.dataset.to = text; el.classList.remove('vt-typing');
+  if (!animate || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { el.textContent = text; return; }
+  let n = 1; el.textContent = text.slice(0, n); el.classList.add('vt-typing');
+  el.vtTimer = setInterval(() => {
+    el.textContent = text.slice(0, ++n);
+    if (n >= text.length) { clearInterval(el.vtTimer); el.classList.remove('vt-typing'); }
+  }, 28);
+}
+
 /* Update an existing panel without rebuilding it (keeps the orb animation and the expand transition alive). */
 export function sync(root, tr, o = {}) {
   if (!root || !tr) return;
@@ -163,7 +176,7 @@ export function sync(root, tr, o = {}) {
     el.textContent = text;
     if (swap) { el.classList.remove('vt-swap'); void el.offsetWidth; el.classList.add('vt-swap'); } /* restart the small slide-in */
   };
-  set('.vt-title', titleFor(tr, phase)); set('.vt-status', statusFor(tr, phase), phase === 'think'); set('.vt-time', fmtDur(elapsed(tr, now)));
+  typeInto(root.querySelector('.vt-title'), titleFor(tr, phase), phase === 'think'); set('.vt-status', statusFor(tr, phase), phase === 'think'); set('.vt-time', fmtDur(elapsed(tr, now)));
   const list = root.querySelector('.vt-steps');
   if (list) {
     /* Reconcile row by row: only a changed row is replaced, and only a brand-new row plays its entrance. */
