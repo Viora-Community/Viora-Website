@@ -7,7 +7,7 @@
   const KIND_LABEL = { info: 'Info', success: 'Good news', warning: 'Heads-up', critical: 'Important' };
   const FB_KIND = { bug: 'Bug', idea: 'Idea', question: 'Question', praise: 'Praise' };
   const FB_STATUS = { new: 'New', in_progress: 'In progress', resolved: 'Resolved', archived: 'Archived' };
-  let config = { announcements: [], maintenance: { on: false, message: '' } }, editing = null, busy = false;
+  let config = { announcements: [], maintenance: { on: false, message: '' }, season: { name: 'off', effects: true, accent: true } }, editing = null, busy = false;
   let feedback = [], counts = {}, fbFilter = 'all', selected = null;
 
   async function api(path, options = {}) {
@@ -50,6 +50,10 @@
     updateMaintPreview();
   }
   function updateMaintPreview() { const t = $('#sc-maint-msg').value.trim(); $('#sc-maint-preview').textContent = t || 'Your maintenance message will look like this.'; }
+  function renderSeason() {
+    const s = config.season || { name: 'off', effects: true, accent: true };
+    $('#sc-season').value = s.name; $('#sc-season-effects').checked = s.effects !== false; $('#sc-season-accent').checked = s.accent !== false;
+  }
   function formValues() {
     const f = $('#sc-form').elements;
     return { id: editing || undefined, message: f.message.value.trim(), kind: f.kind.value, linkUrl: f.linkUrl.value.trim(), linkLabel: f.linkLabel.value.trim(), startsAt: fromLocal(f.startsAt.value), endsAt: fromLocal(f.endsAt.value), active: f.active.checked, dismissible: f.dismissible.checked };
@@ -68,13 +72,14 @@
   async function saveConfig(message) {
     if (busy) return; busy = true; clear('#sc'); flash('#sc-status', 'Saving…');
     try {
-      const data = await api('/api/admin/site', { method: 'POST', body: JSON.stringify({ announcements: config.announcements, maintenance: config.maintenance }) });
-      config = data.config; renderAnnouncements(); renderMaintenance(); flash('#sc-status', message + ' It is live on Viora pages now.');
+      const data = await api('/api/admin/site', { method: 'POST', body: JSON.stringify({ announcements: config.announcements, maintenance: config.maintenance, season: config.season }) });
+      if (config.season && !data.config.season) throw new Error('The auth server does not support seasons yet. Deploy the latest Viora-auth, then save again.');
+      config = data.config; renderAnnouncements(); renderMaintenance(); renderSeason(); flash('#sc-status', message + ' It is live on Viora pages now.');
     } catch (e) { fail('#sc', e); await loadSite(true); } finally { busy = false; }
   }
   async function loadSite(quiet) {
     clear('#sc'); if (!quiet) flash('#sc-status', 'Loading site settings…');
-    try { const data = await api('/api/admin/site'); config = data.config; renderAnnouncements(); renderMaintenance(); if (!quiet) flash('#sc-status', 'Loaded from private server storage.'); }
+    try { const data = await api('/api/admin/site'); config = data.config; renderAnnouncements(); renderMaintenance(); renderSeason(); if (!quiet) flash('#sc-status', 'Loaded from private server storage.'); }
     catch (e) { fail('#sc', e); }
   }
 
@@ -142,6 +147,10 @@
     const on = $('#sc-maint-on').checked, message = $('#sc-maint-msg').value.trim();
     if (on && !message) return fail('#sc', new Error('Write the maintenance message people will see before turning it on.'));
     config = { ...config, maintenance: { ...config.maintenance, on, message } }; saveConfig(on ? 'Maintenance notice is on.' : 'Maintenance notice saved (off).');
+  });
+  $('#sc-season-save').addEventListener('click', () => {
+    config = { ...config, season: { name: $('#sc-season').value, effects: $('#sc-season-effects').checked, accent: $('#sc-season-accent').checked } };
+    saveConfig('Season saved.');
   });
   $('#fb-refresh').addEventListener('click', loadFeedback);
   $('#fb-kind').addEventListener('change', renderFeedback);

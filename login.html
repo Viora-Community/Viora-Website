@@ -128,5 +128,6 @@
 <script src="assets/app.js"></script>
 <script type="module">import { initAccountRecovery } from './assets/x/recovery.js'; initAccountRecovery({ api: 'https://viora-auth-website.onrender.com' });</script>
 <script type="module">import { initPasskeyLogin } from './assets/x/passkeys.js'; initPasskeyLogin({ api: window.VIORA.authApi, finish: (token, provider) => window.VioraAuth.finish(token, provider), done: () => location.replace('login.html') });</script>
+<script src="/assets/x/season.js?v=1" defer></script>
 </body>
 </html>
