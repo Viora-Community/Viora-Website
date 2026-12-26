@@ -2569,7 +2569,12 @@ function renderHome() {
   const status = unread
     ? `${unread} unread message${unread === 1 ? '' : 's'} and ${state.reminders.length} reminder${state.reminders.length === 1 ? '' : 's'} are waiting.`
     : 'Everything is clear. Start a conversation or bring your team into a new space.';
-  const stat = (act, attrs, icon, value, label) => `<button type="button" class="ws-stat" data-act="${act}"${attrs || ''}><span class="ws-stat-ico">${ic(icon)}</span><span><b>${esc(value)}</b><small>${esc(label)}</small></span>${ic('caret', 'ws-go')}</button>`;
+  /* What is waiting, busiest first, one tap from the channel. */
+  const waiting = state.communities.flatMap(c => (c.channels || []).filter(ch => ch.unread > 0).map(ch => ({ c, ch }))).sort((x, y) => y.ch.unread - x.ch.unread).slice(0, 6);
+  const catchUp = waiting.length ? `<article class="vc-card ws-panel ws-catchup">
+      <div class="vc-card-head"><h3>${ic('bell')} Catch up</h3><button type="button" class="vc-link" data-act="read-all">Mark all read</button></div>
+      <div class="ws-list">${waiting.map(({ c, ch }) => `<button type="button" class="ws-item" data-act="open-channel" data-community="${esc(c.id)}" data-id="${esc(ch.id)}"><span class="ws-item-ico">${ic(designOf(ch, c).icon)}</span><span class="ws-item-copy"><b>#${esc(ch.name)}</b><small>${esc(c.name)}</small></span><span class="vc-badge">${ch.unread > 9 ? '9+' : ch.unread}</span></button>`).join('')}</div>
+    </article>` : '';
   return `<section class="vc-page ws-home">
     <header class="ws-hero">
       <div class="ws-hero-copy">
@@ -2586,12 +2591,7 @@ function renderHome() {
         <span>${ic('sparkle')}${state.capabilities.ai ? 'Viora AI is ready in every channel' : 'Viora AI is limited right now'}</span>
       </div>
     </header>
-    <div class="ws-stats">
-      ${stat('open-unread', '', 'chat', unread, 'Unread messages')}
-      ${stat('open-friends', ' data-tab="online"', 'users', online.length, 'Teammates online')}
-      ${stat(firstCommunity ? 'open-community' : 'create-community', firstCommunity ? ` data-id="${esc(firstCommunity.id)}"` : '', 'layers', state.communities.length, 'Communities')}
-      ${stat('open-reminders', '', 'clock', state.reminders.length, 'Reminders')}
-    </div>
+    ${catchUp}
     <div class="ws-columns">
       <div class="ws-col-main">
         <article class="vc-card ws-panel">

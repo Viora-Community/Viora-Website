@@ -1400,3 +1400,19 @@ body{line-height:1.58;letter-spacing:.002em}
 :root:root .vc-app .vc-msg-md.vc-jumbo{font-size:34px;line-height:1.25}
 /* The suggestion lists open above the message box, so the box must not clip them. */
 :root:root .vc-app #composer-form{overflow:visible!important}
+
+/* Home: the catch-up list leads; on phones the greeting stays short so the list is on the first screen. */
+.ws-catchup .ws-list{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+@media (max-width:640px){
+  .ws-hero .ws-statusbar,.ws-hero .ws-hero-art,.ws-hero .ws-hero-actions{display:none}
+}
+
+/* Phones: give the messages the room. The notification prompt stays on Home, the pinned note is one line,
+   and the composer drops its explanation line. */
+@media (max-width:640px){
+  body:not(:has(.ws-home)) #push-banner{display:none}
+  .vc-app .vc-pinned-card{padding-top:6px;padding-bottom:6px}
+  .vc-app .vc-pinned-body{max-height:1.5em;overflow:hidden}
+  .vc-app .vc-pinned-card .vc-pinned-foot>span:first-child{display:none}
+  .vc-app .vc-design-composer .vc-design-compose-bar>span:last-child:not(:only-child){display:none}
+}
