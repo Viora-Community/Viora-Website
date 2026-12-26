@@ -1,4 +1,4 @@
-const CACHE = 'viora-shell-v45';
+const CACHE = 'viora-shell-v46';
 const SHELL = ['/','/index.html','/app.html','/mobile.html','/labs-article.html','/manifest.json','/assets/x/icon32.png','/assets/mark.png','/assets/pwa-icon.svg','/assets/icons/icon-192.png','/assets/icons/icon-512.png','/assets/icons/apple-touch-180.png','/assets/x/studio-polish.css','/assets/x/app-polish.css','/assets/x/viora-theme.css','/assets/x/chat-surface.css','/assets/x/pwa.js','/assets/x/mobile-first.css','/assets/x/mobile-fit.css','/assets/x/mobile-viewport.js'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -69,7 +69,8 @@ self.addEventListener('notificationclick', event => {
   const target = new URL((event.notification.data && event.notification.data.url) || 'app.html', self.registration.scope).href;
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     const same = list.find(c => c.url.split('#')[0] === target.split('#')[0]) || list[0];
-    if (same && 'focus' in same) { return same.focus().then(c => { if (c && 'navigate' in c && c.url !== target) return c.navigate(target); }); }
+    // A window this worker does not control cannot be steered, so a new one opens at the chat instead.
+    if (same && 'focus' in same) { return same.focus().then(c => { if (c && 'navigate' in c && c.url !== target) return c.navigate(target); }).catch(() => self.clients.openWindow(target)); }
     return self.clients.openWindow(target);
   }));
 });

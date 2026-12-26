@@ -925,6 +925,32 @@ function setPresence(userId, status) {
   apply(state.friends); apply(state.dms.flatMap(d => d.members || [])); apply(state.memberList); apply(state.friendResults);
   if (state.communityDetails) apply(state.communityDetails.members);
 }
+/* A message in another chat pops up with who sent it and what it says; tapping it opens that chat. */
+function popMessage({ message: m, conversationId, channelId }) {
+  if (document.hidden || m.deleted || state.settings.notifications?.messages === false) return;
+  if (!(Date.now() - Date.parse(m.createdAt) < 120e3)) return; // older messages arriving in a sync stay quiet
+  const channel = channelId ? state.communities.flatMap(c => c.channels || []).find(c => c.id === channelId) : null;
+  const dm = channelId ? null : state.dms.find(d => d.id === conversationId);
+  const chatId = channel ? channel.id : conversationId; // a first-ever direct message is not in the list yet
+  if (!chatId || (channelId && !channel) || m.author?.id === state.me?.id || mutedIds().includes(chatId) || popMessage.last === m.id) return;
+  popMessage.last = m.id;
+  const who = (m.author?.name || 'Viora AI') + (channel ? ' in #' + channel.name : '');
+  const file = m.attachments?.[0];
+  const text = String(m.content || '').replace(/\s+/g, ' ').trim() || (file ? (/image/.test(file.type) ? 'Sent a photo' : /audio/.test(file.type) ? 'Sent a voice message' : /video/.test(file.type) ? 'Sent a video' : 'Sent a file') : 'Sent a message');
+  document.querySelector('.vc-msg-pop')?.remove();
+  const box = document.createElement('button');
+  box.type = 'button'; box.className = 'vc-msg-pop';
+  box.innerHTML = `<b></b><span></span>`;
+  box.querySelector('b').textContent = who;
+  box.querySelector('span').textContent = state.settings.notifications?.previews === false ? 'Sent you a message' : text.slice(0, 160);
+  box.onclick = async () => {
+    box.remove();
+    if (!channel) { if (!dm) await refresh(); openDM(conversationId); }
+    else openChannel(state.communities.find(c => (c.channels || []).some(x => x.id === channel.id))?.id, channel.id);
+  };
+  document.body.append(box);
+  setTimeout(() => box.remove(), 6000);
+}
 function handleEvent(name, data) {
   if (name === 'ready') return;
   if (name.startsWith('call')) return calls.handle(name, data);
@@ -939,6 +965,7 @@ function handleEvent(name, data) {
       if (m.author?.id !== state.me?.id || m.ai) {
         if (data.channelId) bumpUnread('channel', data.channelId);
         if (data.conversationId) bumpUnread('dm', data.conversationId);
+        popMessage(data);
       }
       scheduleRefresh(1800);
     }
@@ -2137,7 +2164,7 @@ async function openNotifications() {
   let data = state.notifications;
   try { const fresh = await api('/notifications'); data = { items: fresh.items || [], unread: fresh.unread || 0 }; state.notifications = data; renderBadges(); } catch (e) { /* show what we have */ }
   const icons = { message: 'chat', mention: 'bell', friend_request: 'user', friend_accepted: 'user', community_invite: 'globe', ai: 'sparkle', reminder: 'clock', system: 'info' };
-  const prefs = [['messages', 'Messages', 'New messages in channels and direct messages'], ['mentions', 'Mentions', 'When someone writes @yourname'], ['friends', 'Friends', 'Requests and accepted requests'], ['invites', 'Community invites', 'Invitations to join a community'], ['ai', 'Viora AI tasks', 'When an AI task finishes'], ['reminders', 'Reminders', 'Your private reminders']];
+  const prefs = [['messages', 'Messages', 'New messages in channels and direct messages'], ['previews', 'Show message text', 'Notifications include what was written, even on a lock screen'], ['mentions', 'Mentions', 'When someone writes @yourname'], ['friends', 'Friends', 'Requests and accepted requests'], ['invites', 'Community invites', 'Invitations to join a community'], ['ai', 'Viora AI tasks', 'When an AI task finishes'], ['reminders', 'Reminders', 'Your private reminders']];
   const card = openModal({
     title: 'Notifications', subtitle: data.unread ? data.unread + ' unread' : 'All caught up', wide: true,
     html: `<div class="vc-tabs small"><span class="vc-tab on">Recent</span><button type="button" class="vc-tab" data-act="mark-notifs" style="margin-left:auto">Mark all read</button></div>
@@ -2150,7 +2177,7 @@ async function openNotifications() {
 }
 function openSettings() {
   const meProfile = readLocalProfile();
-  const prefs = [['messages', 'Messages'], ['mentions', 'Mentions'], ['friends', 'Friends'], ['invites', 'Community invites'], ['ai', 'Viora AI tasks'], ['reminders', 'Reminders']];
+  const prefs = [['messages', 'Messages'], ['previews', 'Show message text'], ['mentions', 'Mentions'], ['friends', 'Friends'], ['invites', 'Community invites'], ['ai', 'Viora AI tasks'], ['reminders', 'Reminders']];
   const card = openModal({
     title: 'Your settings', subtitle: 'Presence, notifications and account',
     html: `<div style="display:flex;gap:12px;align-items:flex-start;margin-bottom:16px">${avatar(state.me, 'lg')}<div><b style="font-size:15px">${esc(state.me?.name || 'You')}</b><p class="vc-small vc-muted">${esc(state.me?.email || '')}</p>${state.me?.bio || meProfile.bio ? `<p class="vc-small vc-muted" style="margin:4px 0 0;max-width:320px;line-height:1.45">${esc(state.me?.bio || meProfile.bio)}</p>` : ''}</div></div>
