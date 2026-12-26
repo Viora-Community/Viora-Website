@@ -16,8 +16,8 @@
 <!-- preload:end -->
 <link rel="stylesheet" href="assets/x/accent.css">
 <link rel="stylesheet" href="assets/x/viora-pages.css">
-<link rel="stylesheet" href="agents.css?v=20261224-1">
-<script type="module" src="agents.js?v=20261226-1"></script>
+<link rel="stylesheet" href="agents.css?v=20261226-2">
+<script type="module" src="agents.js?v=20261226-2"></script>
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
 <link rel="stylesheet" href="assets/x/polish.css?v=20261221-1">
 <link rel="manifest" href="manifest.json">
@@ -49,7 +49,7 @@
     <section class="hero">
       <div class="hero-text">
         <span class="bk-badge" data-svg="bot"></span>
-        <div><h1>Agents</h1><p class="muted">Give an agent a goal. It plans the steps, does the work and hands you the result.</p></div>
+        <div><h1>Agents</h1><p class="muted">Your AI teammates. Assign a task and they plan it, do it and report back.</p></div>
       </div>
       <nav class="seg" aria-label="Agents sections">
         <a id="tab-home" href="#/">Agents</a>
@@ -60,8 +60,19 @@
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
     <section id="view-home">
+      <form id="build-form" class="builder">
+        <span class="orb" aria-hidden="true"></span>
+        <h2>Build your own teammate</h2>
+        <p class="muted">Say what you need help with and Viora writes the agent for you.</p>
+        <div class="builder-box"><label class="sr-only" for="build-idea">Describe your agent</label><input id="build-idea" maxlength="600" placeholder="e.g. Plans my week and keeps me on track"><button class="btn primary" type="submit">Build agent</button></div>
+        <div class="examples" id="build-ideas"></div>
+      </form>
+      <div class="team-bar">
+        <div class="filters" role="group" aria-label="Show agents"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="mine" aria-pressed="false">Yours</button><button type="button" data-filter="viora" aria-pressed="false">By Viora</button></div>
+        <input id="agent-search" type="search" placeholder="Search agents" aria-label="Search agents">
+      </div>
       <div id="agent-grid" class="agent-grid"><p class="muted">Loading your agents…</p></div>
-      <div id="recent" hidden><h2 class="section-title">Recent results</h2><div id="recent-list" class="run-list"></div></div>
+      <div id="recent" hidden><h2 class="section-title">Activity</h2><div id="recent-list" class="run-list"></div></div>
     </section>
 
     <section id="view-history" hidden>
@@ -70,16 +81,25 @@
 
     <section id="view-agent" hidden>
       <a class="back" href="#/">← All agents</a>
-      <div class="card">
-        <div class="agent-head"><span id="a-icon" class="a-icon"></span><div><h2 id="a-name"></h2><p id="a-desc" class="muted"></p></div></div>
+      <div class="profile">
+      <aside class="card who">
+        <span id="a-icon" class="a-icon xl"></span>
+        <h2 id="a-name"></h2><p id="a-desc" class="muted"></p>
+        <dl id="a-facts" class="facts"></dl>
         <div id="a-manage" class="row" hidden><a id="a-edit" class="btn ghost" href="#/">Edit</a><button id="a-delete" class="btn danger" type="button">Delete agent</button></div>
+      </aside>
+      <div class="work">
+      <div class="card">
         <form id="goal-form">
-          <label for="goal">What should it do?</label>
+          <label for="goal">Assign a task</label>
           <textarea id="goal" rows="4" maxlength="4000" required></textarea>
           <div id="examples" class="examples"></div>
           <label class="check"><input type="checkbox" id="use-web"><span>Search the web</span></label>
-          <div class="row"><button id="run-btn" class="btn primary" type="submit">Start agent</button><span id="cost" class="muted small"></span></div>
+          <div class="row"><button id="run-btn" class="btn primary" type="submit">Assign task</button><span id="cost" class="muted small"></span></div>
         </form>
+      </div>
+      <div id="a-recent" hidden><h2 class="section-title">Past work</h2><div id="a-runs" class="run-list"></div></div>
+      </div>
       </div>
     </section>
 

@@ -12,7 +12,7 @@ const ICONS = ['sparkle', 'search', 'note', 'cap', 'globe', 'check', 'scale', 'm
 const STATUS = { queued: 'Starting', running: 'Working', completed: 'Done', failed: 'Stopped', cancelled: 'Cancelled' };
 const ACTIVE = ['queued', 'running'];
 const VIEWS = ['home', 'history', 'agent', 'run'];
-const state = { data: null, agent: null, run: null, editing: null, follow: null, poll: 0, seq: 0, watched: '' };
+const state = { data: null, agent: null, run: null, editing: null, filter: 'all', follow: null, poll: 0, seq: 0, watched: '' };
 
 async function api(path, { method = 'GET', body, signal } = {}) {
   const r = await fetch(API + path, { method, signal, cache: 'no-store', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
@@ -40,18 +40,29 @@ const allAgents = () => [...(state.data?.custom || []), ...(state.data?.builtin 
 const isCustom = id => !!state.data?.custom.some(a => a.id === id);
 
 /* ---------- home and history ---------- */
-const card = (a, mine) => `<a class="agent-card" href="#/a/${esc(a.id)}"><span class="a-icon">${icon(a.icon)}</span><span class="a-text"><b>${esc(a.name)}</b><small>${esc(a.description || (mine ? 'Your agent' : ''))}</small></span>${mine ? '<span class="tag">Yours</span>' : ''}</a>`;
-const runRow = r => `<a class="run-row" href="#/r/${esc(r.id)}"><span class="a-icon sm">${icon(r.icon)}</span><span class="a-text"><b>${esc(r.goal)}</b><small>${esc(r.agentName)} · ${esc(ago(r.createdAt))}</small></span><span class="tag ${r.status === 'completed' ? 'ok' : r.status === 'failed' ? 'bad' : ''}">${esc(STATUS[r.status] || r.status)}</span></a>`;
+/* Every agent keeps the same colour everywhere, worked out from its id. */
+const hue = id => [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const busy = id => !!state.data?.runs.some(r => r.agentId === id && ACTIVE.includes(r.status));
+const card = (a, mine) => `<a class="agent-card" href="#/a/${esc(a.id)}" style="--hue:${hue(a.id)}"><span class="card-top"><span class="a-icon lg">${icon(a.icon)}</span><span class="presence${busy(a.id) ? ' busy' : ''}">${busy(a.id) ? 'Working' : 'Ready'}</span></span><span class="a-text"><b>${esc(a.name)}</b><small>${esc(a.description || (mine ? 'Your agent' : ''))}</small></span><span class="card-foot"><span>${mine ? 'Yours' : 'By Viora'}${a.web ? ' · Web' : ''}</span><span class="assign">Assign task →</span></span></a>`;
+const runRow = r => `<a class="run-row" href="#/r/${esc(r.id)}" style="--hue:${hue(r.agentId)}"><span class="a-icon sm">${icon(r.icon)}</span><span class="a-text"><b>${esc(r.goal)}</b><small>${esc(r.agentName)} · ${esc(ago(r.createdAt))}</small></span><span class="tag ${r.status === 'completed' ? 'ok' : r.status === 'failed' ? 'bad' : ''}">${esc(STATUS[r.status] || r.status)}</span></a>`;
 function paintLists() {
   if (!state.data) return;
-  $('#agent-grid').innerHTML = `<button type="button" class="agent-card new" id="new-agent"><span class="a-icon">${ic('plus')}</span><span class="a-text"><b>Create your own</b><small>Make an agent for something you do often.</small></span></button>`
-    + state.data.custom.map(a => card(a, true)).join('') + state.data.builtin.map(a => card(a, false)).join('');
-  $('#new-agent').onclick = () => openDialog(null);
+  paintAgents();
   const runs = state.data.runs;
   $('#recent').hidden = !runs.length;
   $('#recent-list').innerHTML = runs.slice(0, 4).map(runRow).join('');
   $('#history-list').innerHTML = runs.length ? runs.map(runRow).join('') : '<p class="muted">Nothing here yet. Pick an agent and give it a goal.</p>';
 }
+function paintAgents() {
+  if (!state.data) return;
+  const q = $('#agent-search').value.trim().toLowerCase(), match = a => !q || `${a.name} ${a.description || ''}`.toLowerCase().includes(q);
+  const mine = state.filter === 'viora' ? [] : state.data.custom.filter(match), ours = state.filter === 'mine' ? [] : state.data.builtin.filter(match);
+  const create = q || state.filter === 'viora' ? '' : `<button type="button" class="agent-card new" id="new-agent"><span class="a-icon lg">${ic('plus')}</span><span class="a-text"><b>New agent</b><small>Set one up from scratch.</small></span></button>`;
+  $('#agent-grid').innerHTML = create + mine.map(a => card(a, true)).join('') + ours.map(a => card(a, false)).join('') || '<p class="muted">No agents match.</p>';
+  const add = $('#new-agent'); if (add) add.onclick = () => openDialog(null);
+}
+$('#agent-search').oninput = paintAgents;
+$$('[data-filter]').forEach(b => { b.onclick = () => { state.filter = b.dataset.filter; $$('[data-filter]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); paintAgents(); }; });
 async function refresh() {
   state.data = await api('/api/agents');
   paintLists();
@@ -62,6 +73,11 @@ function showAgent(a) {
   const changed = state.agent?.id !== a.id;
   state.agent = a;
   $('#a-icon').innerHTML = icon(a.icon);
+  $('#view-agent').style.setProperty('--hue', hue(a.id));
+  const past = state.data.runs.filter(r => r.agentId === a.id);
+  $('#a-facts').innerHTML = [['Status', busy(a.id) ? 'Working' : 'Ready'], ['Made by', isCustom(a.id) ? 'You' : 'Viora'], ['Web search', a.web ? 'On by default' : 'Off by default'], ['Recent tasks', past.length]].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+  $('#a-recent').hidden = !past.length;
+  $('#a-runs').innerHTML = past.slice(0, 5).map(runRow).join('');
   $('#a-name').textContent = a.name;
   $('#a-desc').textContent = a.description || '';
   $('#a-manage').hidden = !isCustom(a.id);
@@ -87,6 +103,15 @@ $('#goal-form').onsubmit = once($('#run-btn'), async () => {
 $('#goal').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#goal-form').requestSubmit(); });
 
 /* ---------- create / edit an agent ---------- */
+const IDEAS = ['Meal planner for busy weeks', 'Coach for job interviews', 'Weekly study planner'];
+$('#build-ideas').innerHTML = IDEAS.map(x => `<button type="button" class="chip-btn">${x}</button>`).join('');
+$$('#build-ideas .chip-btn').forEach((b, i) => { b.onclick = () => { $('#build-idea').value = IDEAS[i]; $('#build-idea').focus(); }; });
+$('#build-form').onsubmit = e => {
+  e.preventDefault();
+  const idea = $('#build-idea').value.trim();
+  if (idea.length < 6) { notice('Say what your agent should help with.'); $('#build-idea').focus(); return; }
+  openDialog(null); $('#idea').value = idea; $('#build-idea').value = ''; draft();
+};
 function pickIcon(name) { $$('#icons button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.icon === name))); }
 const pickedIcon = () => $('#icons [aria-checked="true"]')?.dataset.icon || 'sparkle';
 $('#icons').innerHTML = ICONS.map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n}" data-icon="${n}">${ic(n)}</button>`).join('');
