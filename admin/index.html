@@ -287,6 +287,15 @@
         <div class="view-head"><div><div class="eyebrow">Configuration</div><h2>Features and notices</h2><p>Publish announcements and a maintenance notice to every Viora page. Changes are saved to private server storage and go live immediately.</p></div><button class="btn" id="sc-refresh" type="button">↻ Refresh</button></div>
         <div id="sc-error" class="error" role="alert"></div>
         <div id="sc-status" class="sc-status" role="status" aria-live="polite"></div>
+        <article class="card" style="margin-bottom:14px">
+          <div class="card-head"><h3>Season</h3></div>
+          <div class="sc-body">
+            <div class="sc-form"><label>Season shown to everyone<select class="select" id="sc-season"><option value="off">Off (normal look)</option><option value="auto">Automatic (follows the date)</option><option value="spring">Spring</option><option value="summer">Summer</option><option value="autumn">Autumn</option><option value="winter">Winter</option><option value="halloween">Halloween</option><option value="holidays">Holidays</option></select></label>
+              <label class="sc-check"><input type="checkbox" id="sc-season-effects" checked> Falling effects (snow, leaves, petals)</label>
+              <label class="sc-check"><input type="checkbox" id="sc-season-accent" checked> Season accent color (a visitor's own color choice wins)</label></div>
+            <button class="btn primary" id="sc-season-save" type="button">Save season</button>
+          </div>
+        </article>
         <div class="sc-grid">
           <article class="card">
             <div class="card-head"><h3>Announcements</h3><span class="spacer"></span><button class="btn primary" id="sc-add" type="button">+ New announcement</button></div>
@@ -680,7 +689,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#storage-modal').hidden)
 })();
 </script>
 <script src="/admin/labs-admin.js?v=20261205-1" defer></script>
-<script src="/admin/site-control.js" defer></script>
+<script src="/admin/site-control.js?v=season1" defer></script>
 <script src="/admin/rewards-admin.js?v=20261212" defer></script>
 <script src="/admin/credits-admin.js?v=20261205-1" defer></script>
 <script src="/admin/questions-admin.js?v=20261220" defer></script>
