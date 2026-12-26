@@ -257,6 +257,11 @@ $('#save-nb').onclick = once($('#save-nb'), async () => {
   notice('Saved to your Notebooks.', true);
 });
 
+$('#to-study').onclick = () => {
+  try { sessionStorage.setItem('viora_study_prefill', document_().slice(0, 20000)); } catch {}
+  location.href = 'study.html';
+};
+
 /* ---------- pages (#/, #/history, #/a/<agent>, #/r/<run>) ---------- */
 function show(view) {
   for (const v of VIEWS) $('#view-' + v).hidden = v !== view;

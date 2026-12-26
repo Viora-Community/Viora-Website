@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-model="search">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f8fe">
+<meta name="robots" content="noindex,nofollow">
+<title>Study — Viora</title>
+<link rel="icon" href="assets/icon-128.png">
+<script src="assets/x/prefs.js"></script>
+<!-- preload:start -->
+<link rel="preload" as="style" href="assets/x/sidebar-look.css?v=20261209-1">
+<link rel="modulepreload" href="md.js">
+<link rel="modulepreload" href="assets/x/ic.js">
+<!-- preload:end -->
+<link rel="stylesheet" href="assets/x/accent.css">
+<link rel="stylesheet" href="assets/x/viora-pages.css">
+<link rel="stylesheet" href="study.css?v=20261226-1">
+<script type="module" src="study.js?v=20261226-1"></script>
+<link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
+<link rel="stylesheet" href="assets/x/polish.css?v=20261221-1">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
+<link rel="stylesheet" href="assets/x/look.css?v=20261223-1">
+<script src="assets/x/look.js?v=20261223-1" defer></script>
+</head>
+<body>
+<script src="assets/x/splash.js?v=20261223-1"></script>
+<div id="gate" class="gate" hidden><div class="gate-card"><a class="logo" href="index.html"><img src="assets/mark.png" alt="" width="26" height="26"><span>Viora AI</span></a><h1>Sign in to study</h1><p class="muted">Your study sets are private to your Viora account.</p><a class="btn primary" href="login.html">Sign in</a></div></div>
+<div id="app" class="layout" hidden>
+  <aside id="nav" class="nav" aria-label="Viora navigation">
+    <a class="logo" href="app.html"><img src="assets/mark.png" alt="" width="26" height="26"><span>Viora AI</span></a>
+    <h6>FEATURES</h6>
+    <nav class="nav-links">
+      <a href="app.html"><span class="ico" data-svg="chat"></span>AI Chat</a>
+      <a href="planner.html"><span class="ico" data-svg="planner"></span>Planner</a>
+      <a href="agents.html"><span class="ico" data-svg="bot"></span>Agents</a>
+      <a href="study.html" aria-current="page"><span class="ico" data-svg="cap"></span>Study</a>
+      <a href="research.html"><span class="ico" data-svg="search"></span>Deep Research</a>
+      <a href="notebooks.html"><span class="ico" data-svg="notebooks"></span>Notebooks</a>
+    </nav>
+    <div class="nav-foot"><button id="theme-toggle" class="btn ghost block" type="button"></button></div>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+  <div class="content">
+    <header class="mobile-bar"><button id="open-nav" class="icon-btn" aria-label="Open navigation" aria-controls="nav" aria-expanded="false">☰</button><span class="mb-title"><span class="ico" data-svg="cap"></span>Study</span></header>
+    <div class="page">
+    <section class="hero"><div class="hero-text"><span class="bk-badge" data-svg="cap"></span><div><h1>Study</h1><p class="muted">Turn a topic or your notes into flashcards and a quiz.</p></div></div></section>
+    <main>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <section id="view-home">
+      <form id="make" class="card">
+        <label for="source">Type a topic, or paste your notes</label>
+        <textarea id="source" rows="6" maxlength="20000" required placeholder="e.g. The water cycle · or paste a page of class notes"></textarea>
+        <details id="from-nb"><summary>Use a document from Notebooks</summary>
+          <div class="two"><div><label for="book">Notebook</label><select id="book"><option value="">Choose a notebook</option></select></div>
+          <div><label for="doc">Document</label><select id="doc"><option value="">Choose a document</option></select></div></div>
+        </details>
+        <div class="row"><label class="inline" for="count">Cards</label><select id="count"><option>5</option><option selected>10</option><option>15</option><option>20</option><option>25</option></select><button id="make-btn" class="btn primary" type="submit">Make study set</button><span id="cost" class="muted small"></span></div>
+      </form>
+      <h2 class="section-title">Your study sets</h2>
+      <div id="decks" class="decks"><p class="muted">Loading…</p></div>
+    </section>
+
+    <section id="view-deck" hidden>
+      <a class="back" href="#/">← All study sets</a>
+      <div class="row between"><h2 id="deck-title"></h2><div class="seg" role="group" aria-label="How to study"><button id="mode-cards" type="button" aria-pressed="true">Flashcards</button><button id="mode-quiz" type="button" aria-pressed="false">Quiz</button></div></div>
+      <p id="progress" class="muted small" aria-live="polite"></p>
+      <div id="cards-mode">
+        <button id="flash" class="flash" type="button"><span id="side" class="eyebrow">Question</span><span id="face"></span><span class="muted small">Tap to turn over</span></button>
+        <div class="row center"><button id="missed" class="btn" type="button">Still learning</button><button id="knew" class="btn primary" type="button">I know it</button></div>
+      </div>
+      <div id="quiz-mode" class="card" hidden>
+        <p id="question" class="question"></p>
+        <div id="options" class="options"></div>
+        <p id="feedback" role="status" aria-live="polite"></p>
+        <div class="row center"><button id="next" class="btn primary" type="button" hidden>Next</button></div>
+      </div>
+      <div id="done" class="card done" hidden><h2 id="score"></h2><p id="score-note" class="muted"></p><div class="row center"><button id="review" class="btn primary" type="button">Practice missed cards</button><button id="restart" class="btn" type="button">Start over</button></div></div>
+      <div class="row end"><button id="delete" class="btn danger" type="button">Delete set</button></div>
+    </section>
+    </main>
+    </div>
+  </div>
+</div>
+<dialog id="confirm-dlg" class="dlg">
+  <form method="dialog"><h2>Delete this study set?</h2><p class="muted">This cannot be undone.</p>
+  <div class="dlg-actions"><button class="btn ghost" value="no">Cancel</button><button class="btn danger-fill" value="yes">Delete</button></div></form>
+</dialog>
+<script src="assets/x/page-chrome.js"></script>
+</body>
+</html>

@@ -33,6 +33,7 @@
 <link rel="modulepreload" href="assets/x/humanize-stats.js">
 <link rel="modulepreload" href="assets/x/humanize-analysis.js">
 <link rel="modulepreload" href="assets/x/humanize-prompt.js">
+<link rel="modulepreload" href="assets/x/diff.js">
 <link rel="modulepreload" href="assets/x/planner-intent.js?v=20261208">
 <link rel="modulepreload" href="assets/x/humanize-chunks.js">
 <link rel="modulepreload" href="assets/x/voice.js">
@@ -396,7 +397,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 
 </style>
 <link rel="stylesheet" href="assets/x/chat-surface.css?v=20261220-1">
-<link rel="stylesheet" href="assets/x/humanizer.css?v=20261210-1">
+<link rel="stylesheet" href="assets/x/humanizer.css?v=20261226-1">
 
 <style id="app-final">
 /* Final layer — keep this block last.
@@ -675,6 +676,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
     <button type="button" class="on" id="nav-chat" data-ic="chat"> AI Chat</button>
     <a href="planner.html" data-ic="planner"> Planner</a>
     <a href="agents.html" data-ic="bot"> Agents</a>
+    <a href="study.html" data-ic="cap"> Study</a>
     <a href="research.html" data-ic="search"> Deep Research</a>
     <a href="notebooks.html" data-ic="notebooks"> Notebooks</a>
     <a href="plugins/" data-ic="plugins"> Plugins</a>
@@ -734,8 +736,9 @@ button:disabled{cursor:not-allowed;opacity:.55}
       </section>
       <section class="hz-card hz-output-card"><header class="hz-card-head"><h3>Humanized</h3><span class="hz-live" aria-hidden="true"><i></i> <span id="hz-live-text">READY</span></span></header>
         <label class="sr-only" for="hz-output">AI rewritten text</label><div class="hz-progress" aria-hidden="true"><i></i></div><textarea id="hz-output" readonly placeholder="Your polished version will appear here…"></textarea>
+        <div id="hz-changes" class="hz-changes" tabindex="0" aria-label="What changed: removed words are struck through, new words are highlighted" hidden></div>
         <div id="hz-signals" class="hz-signals" hidden></div>
-        <footer class="hz-tools hz-output-tools"><span id="hz-status" role="status" aria-live="polite">Your rewritten text will appear here.</span><button class="hz-small" id="hz-again" type="button" disabled title="Rewrite the same draft again for a different version">Try again</button><button class="hz-small" id="hz-copy" type="button" disabled>Copy</button><button class="hz-small" id="hz-undo" type="button" disabled title="Restore the draft you replaced">Undo replace</button><button class="hz-small" id="hz-replace" type="button" disabled>Use this text</button></footer>
+        <footer class="hz-tools hz-output-tools"><span id="hz-status" role="status" aria-live="polite">Your rewritten text will appear here.</span><button class="hz-small" id="hz-again" type="button" disabled title="Rewrite the same draft again for a different version">Try again</button><button class="hz-small" id="hz-diff" type="button" aria-pressed="false" disabled title="Highlight what was added and removed">Show changes</button><button class="hz-small" id="hz-copy" type="button" disabled>Copy</button><button class="hz-small" id="hz-undo" type="button" disabled title="Restore the draft you replaced">Undo replace</button><button class="hz-small" id="hz-replace" type="button" disabled>Use this text</button></footer>
       </section>
     </form>
   </section>
@@ -1073,6 +1076,7 @@ import { withPersona, normLevel, LEVELS, userProfile } from './assets/x/persona.
 import { cleanRewrite, matchesHumanizerDraft, addHumanSlips } from './assets/x/humanize-post.js';
 import { signalsHtml } from './assets/x/humanize-stats.js';
 import { extraGuides } from './assets/x/humanize-prompt.js';
+import { changesHtml } from './assets/x/diff.js';
 import { isPlannerRequest, followUpTaskIds, verifyAgainstState, failedResults } from './assets/x/planner-intent.js?v=20261208';
 import { splitDocument, needsChunks, minWordsFor, isCompleteRewrite, partNote } from './assets/x/humanize-chunks.js';
 import { chatVoiceSample } from './assets/x/voice.js';
@@ -1589,7 +1593,20 @@ function syncHumanizer() {
   const phase = active ? (job ? 'Polishing section ' + (job.i + 1) + ' of ' + job.n + '…' : (last && (last.wait || last.stage) || 'Analyzing your writing…')) : '';
   $('#hz-status').textContent = active ? (words && !job ? 'Improving your text… ' + words + (words === 1 ? ' word' : ' words') + ' so far' : phase) : incomplete ? errorMessage || 'The rewrite was too short or omitted details. Your draft is unchanged; try again.' : has ? 'Done · ' + words + (words === 1 ? ' word' : ' words') + ' (original ' + sourceWords + ')' + (slipCount ? ' · ' + slipCount + (slipCount === 1 ? ' small human slip' : ' small human slips') + ' added' : '') + ' · ready to use or copy.' : 'Your rewritten text will appear here.';
   if (sig) { const html = !active && has ? signalsHtml(source, out.value) : ''; sig.innerHTML = html; sig.hidden = !html; }
+  syncChanges(source, has && !active);
 }
+let hzShowChanges = false, hzCompared = '';
+/* "Show changes" swaps the rewrite box for a marked-up comparison with the draft. The rewrite itself is never altered. */
+function syncChanges(source, ready) {
+  const box = $('#hz-changes'), button = $('#hz-diff'), out = $('#hz-output'), on = hzShowChanges && ready;
+  button.disabled = !ready; button.setAttribute('aria-pressed', String(on)); button.textContent = on ? 'Show clean text' : 'Show changes';
+  box.hidden = !on; out.hidden = on;
+  if (!on) return;
+  const key = source.trim() + '\u0000' + out.value;
+  if (key !== hzCompared) { const c = changesHtml(source.trim(), out.value); box.innerHTML = c.html; box.dataset.summary = c.added + ' words added, ' + c.removed + ' removed'; hzCompared = key; }
+  $('#hz-status').textContent = box.dataset.summary;
+}
+$('#hz-diff').onclick = () => { hzShowChanges = !hzShowChanges; syncHumanizer(); };
 function jump() { const th = $('#thread'), c = chat(); $('#to-bottom').classList.toggle('show', !!(c && c.messages.length) && th.scrollHeight - th.scrollTop - th.clientHeight > 240); }
 /* Tells the voice layer a turn started / an answer finished, so Voice Mode can speak it. Nothing else listens. */
 const voiceEvent = (name, detail) => { try { window.dispatchEvent(new CustomEvent(name, { detail })); } catch {} };
