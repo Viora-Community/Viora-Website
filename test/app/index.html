@@ -69,6 +69,7 @@
 <link rel="modulepreload" href="assets/x/rewards-core.js?v=20261210-1">
 <link rel="modulepreload" href="assets/x/recovery.js">
 <link rel="modulepreload" href="assets/x/passkeys.js">
+<link rel="modulepreload" href="assets/x/face.js">
 <link rel="modulepreload" href="assets/x/writing.js">
 <link rel="modulepreload" href="assets/x/prompt-handoff.js">
 <link rel="modulepreload" href="assets/x/community-local.js?v=20261223-13">
@@ -938,6 +939,17 @@ button:disabled{cursor:not-allowed;opacity:.55}
             </form>
             <p id="pk-status" role="status" aria-live="polite"></p>
           </div>
+          <div class="vs-card" id="face-card">
+            <h5><span class="vs-ico" data-ic="user"></span>Face sign-in</h5><p>Sign in by looking at your camera. Set it up on each device where you want to use it. It is a convenience, and less secure than a passkey.</p>
+            <ul id="face-list"></ul>
+            <form id="face-form" hidden>
+              <label id="face-password-row"><small>Current password (to add or remove)</small><input id="face-password" class="vs-input" type="password" autocomplete="current-password" maxlength="128"></label>
+              <label><small>Name for this device (optional)</small><input id="face-name" class="vs-input" type="text" autocomplete="off" maxlength="60"></label>
+              <label><input id="face-consent" type="checkbox"> <small>I agree to Viora storing an encrypted template of my face to sign me in. No photo or video is uploaded, and I can remove it here at any time.</small></label>
+              <button class="vs-action primary" type="submit" id="face-add" data-ic="plus">Set up face sign-in</button>
+            </form>
+            <p id="face-status" role="status" aria-live="polite"></p>
+          </div>
           <div class="vs-card" id="rc-card">
             <h5><span class="vs-ico" data-ic="clipboard"></span>Recovery codes</h5><p>One-time codes that let you set a new password if you forget yours.</p>
             <p id="rc-count"></p>
@@ -1106,6 +1118,7 @@ import { initRewardsLive } from './assets/x/rewards-live.js?v=20261210-1';
 import { vioraTimeZone, flameSvg } from './assets/x/rewards-core.js?v=20261210-1';
 import { initRecoverySettings, initSessionSettings } from './assets/x/recovery.js';
 import { initPasskeySettings } from './assets/x/passkeys.js';
+import { initFaceSettings } from './assets/x/face.js';
 import { isWritingRequest, writingPresentation, writingWordCount, WRITING_GUIDANCE } from './assets/x/writing.js';
 import { COPY_GUIDANCE } from './assets/x/writing.js';
 import { readPrompt, clearPrompt } from './assets/x/prompt-handoff.js';
@@ -2898,6 +2911,7 @@ const signOut = async () => {
 };
 initRecoverySettings({ api: API, token: () => S.token });
 initPasskeySettings({ api: API, token: () => S.token });
+initFaceSettings({ api: API, token: () => S.token, email: () => S.email });
 initSessionSettings({ api: API, token: () => S.token, onToken: value => { S.token = value; ls.set('viora_session', S); } });
 const settings = initSettings({
   api: API, email: S.email, token: () => S.token, name: () => myName(), assistant: () => asst,
