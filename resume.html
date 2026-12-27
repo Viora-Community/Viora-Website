@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-model="search">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f8fe">
+<meta name="robots" content="noindex,nofollow">
+<title>Resume builder — Viora</title>
+<link rel="icon" href="assets/icon-128.png">
+<script src="assets/x/prefs.js"></script>
+<link rel="stylesheet" href="assets/x/accent.css">
+<link rel="stylesheet" href="assets/x/viora-pages.css">
+<link rel="stylesheet" href="labs-extras.css?v=20261227-1">
+<script type="module" src="resume.js?v=20261227-1"></script>
+<link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
+<link rel="stylesheet" href="assets/x/polish.css?v=20261221-1">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
+<link rel="stylesheet" href="assets/x/look.css?v=20261223-1">
+<script src="assets/x/look.js?v=20261223-1" defer></script>
+</head>
+<body>
+<div id="gate" class="gate" hidden><div class="gate-card"><a class="logo" href="index.html"><img src="assets/mark.png" alt="" width="26" height="26"><span>Viora AI</span></a><h1>Sign in first</h1><p class="muted">Your resume draft is tied to your Viora account.</p><a class="btn primary" href="login.html">Sign in</a></div></div>
+<div id="app" class="layout" hidden>
+  <aside id="nav" class="nav" aria-label="Viora navigation">
+    <a class="logo" href="app.html"><img src="assets/mark.png" alt="" width="26" height="26"><span>Viora AI</span></a>
+    <h6>FEATURES</h6>
+    <nav class="nav-links">
+      <a href="app.html"><span class="ico" data-svg="chat"></span>AI Chat</a>
+      <a href="briefing.html"><span class="ico" data-svg="sparkle"></span>Daily briefing</a>
+      <a href="resume.html" aria-current="page"><span class="ico" data-svg="edit"></span>Resume builder</a>
+      <a href="planner.html"><span class="ico" data-svg="planner"></span>Planner</a>
+      <a href="agents.html"><span class="ico" data-svg="bot"></span>Agents</a>
+      <a href="study.html"><span class="ico" data-svg="cap"></span>Study</a>
+      <a href="research.html"><span class="ico" data-svg="search"></span>Deep Research</a>
+      <a href="notebooks.html"><span class="ico" data-svg="notebooks"></span>Notebooks</a>
+    </nav>
+    <div class="nav-foot"><button id="theme-toggle" class="btn ghost block" type="button"></button></div>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+  <div class="content">
+    <header class="mobile-bar"><button id="open-nav" class="icon-btn" aria-label="Open navigation" aria-controls="nav" aria-expanded="false">☰</button><span class="mb-title"><span class="ico" data-svg="edit"></span>Resume builder</span></header>
+    <div class="page">
+    <section class="hero"><div class="hero-text"><span class="bk-badge" data-svg="edit"></span><div><h1 id="heading">Resume builder</h1><p class="muted">Type the facts. Viora polishes the wording, and you edit and save it as a PDF.</p></div></div></section>
+    <main>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <form id="make" class="card">
+      <div class="two"><div><label for="name">Full name</label><input id="name" required maxlength="80" autocomplete="name"></div>
+      <div><label for="contact">Contact line (not sent to the AI)</label><input id="contact" maxlength="160" placeholder="Email · phone · city"></div></div>
+      <label for="target">Job you want</label><input id="target" maxlength="120" placeholder="e.g. Junior web developer">
+      <label for="about">About you</label><textarea id="about" rows="3" maxlength="1500"></textarea>
+      <h2>Experience</h2><div id="jobs"></div>
+      <button id="add-job" class="btn" type="button">Add a job</button>
+      <label for="education">Education (not sent to the AI)</label><textarea id="education" rows="3" maxlength="1000" placeholder="One per line"></textarea>
+      <label for="skills">Skills</label><textarea id="skills" rows="2" maxlength="800" placeholder="Separated by commas"></textarea>
+      <div class="row"><button id="make-btn" class="btn primary" type="submit">Write my resume</button><span id="cost" class="muted small"></span></div>
+    </form>
+    <section id="result" hidden>
+      <p class="muted small">Click any text to edit it. Check every line is true before you send it.</p>
+      <article id="sheet" class="sheet" contenteditable="true" spellcheck="true" aria-label="Your resume"></article>
+      <div class="row"><button id="print" class="btn primary" type="button">Save as PDF / Print</button></div>
+    </section>
+    </main>
+    </div>
+  </div>
+</div>
+<script src="assets/x/page-chrome.js"></script>
+<script src="/assets/x/season.js?v=1" defer></script>
+</body>
+</html>

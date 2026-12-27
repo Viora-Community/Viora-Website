@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var PAGES = [['AI Chat', 'app.html'], ['Community', 'community.html'], ['Planner', 'planner.html'], ['Deep Research', 'research.html'],
-    ['Notebooks', 'notebooks.html'], ['Rewards', 'rewards.html'], ['Shop', 'shop.html'], ['Account', 'account.html'], ['Help', 'help.html']];
+    ['Notebooks', 'notebooks.html'], ['Daily briefing', 'briefing.html'], ['Resume builder', 'resume.html'], ['Rewards', 'rewards.html'], ['Shop', 'shop.html'], ['Account', 'account.html'], ['Help', 'help.html']];
   var here = location.pathname.split('/').pop();
   var note = null;
   function network() {

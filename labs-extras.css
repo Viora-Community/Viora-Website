@@ -1,0 +1,34 @@
+/* Daily briefing and Resume builder. Shared look lives in assets/x/viora-pages.css. */
+main .card{margin-bottom:16px}
+.card h2{margin:0 0 10px;font-size:1.1rem}
+.card label{display:block;margin-top:12px}
+.card input,.card textarea{width:100%}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+#place{margin-top:0}
+#place input{flex:1;min-width:160px;width:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.weather{display:grid;gap:4px;margin-top:14px}
+.weather b{font-size:1.6rem}
+.list{padding-left:20px}
+.list li{margin:8px 0;overflow-wrap:anywhere}
+.list small{display:block;color:var(--muted)}
+.late{color:var(--bad)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.job{display:grid;gap:8px;border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 12px}
+.job .btn{justify-self:start}
+.sheet{background:#fff;color:#111;border-radius:12px;box-shadow:var(--shadow-lg);padding:40px;font:15px/1.5 Georgia,serif;overflow-wrap:anywhere}
+.sheet h1{margin:0;font-size:28px}
+.sheet h2{font-size:14px;text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid #999;margin:22px 0 8px}
+.sheet h3{margin:12px 0 0;font-size:15px}
+.sheet p{margin:4px 0}
+.sheet .contact,.sheet .dates{color:#555}
+.sheet .target{font-weight:700}
+@media(max-width:640px){.two{grid-template-columns:1fr}.sheet{padding:22px}}
+@page{margin:18mm}
+@media print{
+  body *{visibility:hidden}
+  #sheet,#sheet *{visibility:visible}
+  #sheet{position:absolute;left:0;top:0;width:100%;box-shadow:none;border-radius:0;padding:0}
+  html,body{background:#fff!important;min-height:0}
+  .nav,.mobile-bar,.hero,#make,#result>p,#result>.row,#viora-splash{display:none!important}
+}

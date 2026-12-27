@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-model="search">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f8fe">
+<meta name="robots" content="noindex,nofollow">
+<title>Daily briefing — Viora</title>
+<link rel="icon" href="assets/icon-128.png">
+<script src="assets/x/prefs.js"></script>
+<link rel="stylesheet" href="assets/x/accent.css">
+<link rel="stylesheet" href="assets/x/viora-pages.css">
+<link rel="stylesheet" href="labs-extras.css?v=20261227-1">
+<script type="module" src="briefing.js?v=20261227-1"></script>
+<link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
+<link rel="stylesheet" href="assets/x/polish.css?v=20261221-1">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
+<link rel="stylesheet" href="assets/x/look.css?v=20261223-1">
+<script src="assets/x/look.js?v=20261223-1" defer></script>
+</head>
+<body>
+<div id="gate" class="gate" hidden><div class="gate-card"><a class="logo" href="index.html"><img src="assets/mark.png" alt="" width="26" height="26"><span>Viora AI</span></a><h1>Sign in first</h1><p class="muted">Your briefing uses your private Planner tasks.</p><a class="btn primary" href="login.html">Sign in</a></div></div>
+<div id="app" class="layout" hidden>
+  <aside id="nav" class="nav" aria-label="Viora navigation">
+    <a class="logo" href="app.html"><img src="assets/mark.png" alt="" width="26" height="26"><span>Viora AI</span></a>
+    <h6>FEATURES</h6>
+    <nav class="nav-links">
+      <a href="app.html"><span class="ico" data-svg="chat"></span>AI Chat</a>
+      <a href="briefing.html" aria-current="page"><span class="ico" data-svg="sparkle"></span>Daily briefing</a>
+      <a href="resume.html"><span class="ico" data-svg="edit"></span>Resume builder</a>
+      <a href="planner.html"><span class="ico" data-svg="planner"></span>Planner</a>
+      <a href="agents.html"><span class="ico" data-svg="bot"></span>Agents</a>
+      <a href="study.html"><span class="ico" data-svg="cap"></span>Study</a>
+      <a href="research.html"><span class="ico" data-svg="search"></span>Deep Research</a>
+      <a href="notebooks.html"><span class="ico" data-svg="notebooks"></span>Notebooks</a>
+    </nav>
+    <div class="nav-foot"><button id="theme-toggle" class="btn ghost block" type="button"></button></div>
+  </aside>
+  <div id="scrim" class="scrim" hidden></div>
+  <div class="content">
+    <header class="mobile-bar"><button id="open-nav" class="icon-btn" aria-label="Open navigation" aria-controls="nav" aria-expanded="false">☰</button><span class="mb-title"><span class="ico" data-svg="sparkle"></span>Daily briefing</span></header>
+    <div class="page">
+    <section class="hero"><div class="hero-text"><span class="bk-badge" data-svg="sparkle"></span><div><h1 id="heading">Daily briefing</h1><p class="muted">Your weather, your tasks and the news, in one place.</p></div></div></section>
+    <main>
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+    <section class="card"><h2>Weather</h2>
+      <form id="place" class="row"><label class="sr" for="city">City</label><input id="city" maxlength="80" placeholder="City, e.g. London" autocomplete="address-level2"><button class="btn primary" type="submit">Show</button><button id="here" class="btn" type="button">Use my location</button></form>
+      <div id="weather" class="weather" aria-live="polite"></div>
+    </section>
+    <section class="card"><h2>Today</h2><ul id="tasks" class="list"><li class="muted">Loading…</li></ul><a href="planner.html">Open Planner →</a></section>
+    <section class="card"><h2>News</h2><div id="news"><p class="muted">Loading…</p></div></section>
+    </main>
+    </div>
+  </div>
+</div>
+<script src="assets/x/page-chrome.js"></script>
+<script src="/assets/x/season.js?v=1" defer></script>
+</body>
+</html>
