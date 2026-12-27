@@ -1,0 +1,5 @@
+dialog.face-scan{box-sizing:border-box;width:min(420px,calc(100vw - 32px));margin:auto;padding:18px;border:1px solid #9a70ff66;border-radius:20px;background:#15121f;color:#f1ebfc;text-align:center}
+dialog.face-scan::backdrop{background:#000c}
+dialog.face-scan video{display:block;width:100%;aspect-ratio:3/4;max-height:56vh;object-fit:cover;border-radius:50%/42%;background:#000;transform:scaleX(-1)}
+dialog.face-scan p{min-height:2.8em;margin:14px 0;color:#f1ebfc!important;font-weight:600;font-size:15px}
+dialog.face-scan button{min-height:44px;padding:0 26px;border:1px solid #ffffff33;border-radius:12px;background:transparent;color:inherit;font:inherit;cursor:pointer}
