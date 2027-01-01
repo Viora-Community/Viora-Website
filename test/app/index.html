@@ -592,6 +592,9 @@ button:disabled{cursor:not-allowed;opacity:.55}
 <style>
 /* Grouped menu: keep each heading above its own links, with rows compact enough that chat history stays in view. */
 :root[data-model] #sh-left .sh-nav h6{order:0;margin:8px 12px 2px}
+/* Chat history always keeps room: on a short screen the menu above it scrolls instead. */
+:root[data-model] #sh-left .sh-nav{flex:0 1 auto!important;min-height:120px!important;overflow-y:auto!important;grid-auto-rows:max-content;align-content:start}
+:root[data-model] #sh-left #sh-hist{flex:1 0 clamp(150px,30vh,300px)!important;min-height:150px!important}
 @media (min-width:901px){:root[data-model] #sh-left .sh-nav > :is(button,a){min-height:34px!important;padding-block:2px!important}}
 </style>
 <link rel="stylesheet" href="assets/x/rewards.css?v=20261210-1">
