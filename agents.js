@@ -46,6 +46,7 @@ const runRow = r => `<a class="run-row" href="#/r/${esc(r.id)}"><span class="a-i
 function paintLists() {
   if (!state.data) return;
   paintAgents();
+  $('#task-cost').textContent = state.data.cost ? `Uses ${state.data.cost} credits. They come back if the agent does not finish.` : '';
   const runs = state.data.runs;
   $('#stats').innerHTML = [['Agents', allAgents().length], ['In progress', runs.filter(r => ACTIVE.includes(r.status)).length], ['Recently completed', runs.filter(r => r.status === 'completed').length]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   $('#recent').hidden = !runs.length;
@@ -101,15 +102,15 @@ $('#goal-form').onsubmit = once($('#run-btn'), async () => {
 $('#goal').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#goal-form').requestSubmit(); });
 
 /* ---------- create / edit an agent ---------- */
-const IDEAS = ['Meal planner for busy weeks', 'Coach for job interviews', 'Weekly study planner'];
-$('#build-ideas').innerHTML = IDEAS.map(x => `<button type="button" class="chip-btn">${x}</button>`).join('');
-$$('#build-ideas .chip-btn').forEach((b, i) => { b.onclick = () => { $('#build-idea').value = IDEAS[i]; $('#build-idea').focus(); }; });
-$('#build-form').onsubmit = e => {
-  e.preventDefault();
-  const idea = $('#build-idea').value.trim();
-  if (idea.length < 6) { notice('Say what your agent should help with.'); $('#build-idea').focus(); return; }
-  openDialog(null); $('#idea').value = idea; $('#build-idea').value = ''; draft();
-};
+const IDEAS = ['Plan a 3-day trip to Washington DC on a budget', 'Teach me photosynthesis with a short quiz', 'Best headphones for school under $50'];
+$('#task-ideas').innerHTML = IDEAS.map(x => `<button type="button" class="chip-btn">${esc(x)}</button>`).join('');
+$$('#task-ideas .chip-btn').forEach((b, i) => { b.onclick = () => { $('#task').value = IDEAS[i]; $('#task').focus(); }; });
+$('#task-form').onsubmit = once($('#task-btn'), async () => {
+  const goal = $('#task').value.trim();
+  if (goal.length < 4) { notice('Tell Viora what you want done.'); $('#task').focus(); return; }
+  await startRun({ agentId: 'auto', goal });
+  $('#task').value = '';
+});
 function pickIcon(name) { $$('#icons button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.icon === name))); }
 const pickedIcon = () => $('#icons [aria-checked="true"]')?.dataset.icon || 'sparkle';
 $('#icons').innerHTML = ICONS.map(n => `<button type="button" role="radio" aria-checked="false" aria-label="${n}" data-icon="${n}">${ic(n)}</button>`).join('');

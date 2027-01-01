@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="assets/x/accent.css">
 <link rel="stylesheet" href="assets/x/viora-pages.css">
 <link rel="stylesheet" href="agents.css?v=20261226-3">
-<script type="module" src="agents.js?v=20261226-3"></script>
+<script type="module" src="agents.js?v=20270101-1"></script>
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
 <link rel="stylesheet" href="assets/x/polish.css?v=20261221-1">
 <link rel="manifest" href="manifest.json">
@@ -63,10 +63,11 @@
 
     <section id="view-home">
       <dl id="stats" class="stats"></dl>
-      <form id="build-form" class="builder">
-        <div><h2>Create an agent</h2><p class="muted">Describe the job and Viora drafts the setup for you to review.</p></div>
-        <div class="builder-box"><label class="sr-only" for="build-idea">Describe your agent</label><input id="build-idea" maxlength="600" placeholder="e.g. Plans my week and keeps me on track"><button class="btn primary" type="submit">Create</button></div>
-        <div class="examples" id="build-ideas"></div>
+      <form id="task-form" class="builder">
+        <div><h2>What do you want done?</h2><p class="muted">Type your task. Viora picks the best agent and starts right away.</p></div>
+        <div class="builder-box"><label class="sr-only" for="task">Your task</label><input id="task" maxlength="4000" placeholder="e.g. Plan a birthday party for 12 people at home"><button id="task-btn" class="btn primary" type="submit">Start</button></div>
+        <div class="examples" id="task-ideas"></div>
+        <span id="task-cost" class="muted small"></span>
       </form>
       <div class="team-bar">
         <div class="filters" role="group" aria-label="Show agents"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="mine" aria-pressed="false">Yours</button><button type="button" data-filter="viora" aria-pressed="false">By Viora</button></div>
