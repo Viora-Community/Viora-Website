@@ -587,6 +587,11 @@ button:disabled{cursor:not-allowed;opacity:.55}
 <link rel="stylesheet" href="assets/x/mobile-fit.css?v=20261221-2">
 <link rel="stylesheet" href="assets/x/voice-ui.css?v=20261223-2">
 <link rel="stylesheet" href="assets/x/sidebar.css?v=20261124-1">
+<style>
+/* Grouped menu: keep each heading above its own links, with rows compact enough that chat history stays in view. */
+:root[data-model] #sh-left .sh-nav h6{order:0;margin:8px 12px 2px}
+@media (min-width:901px){:root[data-model] #sh-left .sh-nav > :is(button,a){min-height:34px!important;padding-block:2px!important}}
+</style>
 <link rel="stylesheet" href="assets/x/rewards.css?v=20261210-1">
 <script src="assets/x/mobile-viewport.js?v=20261103-1" defer></script>
 <style id="app-compact">
@@ -672,13 +677,15 @@ button:disabled{cursor:not-allowed;opacity:.55}
   <h6>FEATURES</h6>
   <nav class="sh-nav">
     <button type="button" class="on" id="nav-chat" data-ic="chat"> AI Chat</button>
-    <a href="planner.html" data-ic="planner"> Planner</a>
-    <a href="agents.html" data-ic="bot"> Agents</a>
-    <a href="study.html" data-ic="cap"> Study</a>
     <a href="briefing.html" data-ic="sparkle"> Daily briefing</a>
-    <a href="resume.html" data-ic="edit"> Resume builder</a>
+    <a href="planner.html" data-ic="planner"> Planner</a>
+    <h6>LEARN</h6>
+    <a href="study.html" data-ic="cap"> Study</a>
     <a href="research.html" data-ic="search"> Deep Research</a>
     <a href="notebooks.html" data-ic="notebooks"> Notebooks</a>
+    <h6>CREATE</h6>
+    <a href="agents.html" data-ic="bot"> Agents</a>
+    <a href="resume.html" data-ic="edit"> Resume builder</a>
     <a href="plugins/" data-ic="plugins"> Plugins</a>
     <button type="button" id="mem" data-ic="user"> You &amp; Memory</button>
     <button type="button" id="nav-more" class="sh-more-toggle" data-ic="more" aria-expanded="false" aria-controls="nav-more-list"> More<span class="rw-caret" data-ic="caret"></span></button>
