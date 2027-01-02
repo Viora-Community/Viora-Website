@@ -22,6 +22,9 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-180.png">
 <link rel="stylesheet" href="assets/x/look.css?v=20261223-1">
+<style>/* same tinted backdrop as the other pages */
+body,:root[data-theme="dark"] body,#planner-app,:root[data-theme="dark"] #planner-app{background:color-mix(in srgb,var(--accent) 7%,var(--ink))!important}
+#planner-app .sidebar{background:transparent}</style>
 <script src="assets/x/look.js?v=20261223-1" defer></script>
 </head>
 <body>
@@ -51,11 +54,11 @@
 </defs></svg>
 <div id="planner-loading" class="planner-loading" role="status" aria-live="polite"><span class="planner-spinner" aria-hidden="true"></span><strong>Opening your Planner…</strong><small>Checking your account and saved workspace.</small></div>
 <div id="signin-gate" class="gate" hidden>
-  <div class="gate-card"><a class="brand" href="index.html"><span class="orb"></span>Viora</a><p class="eyebrow">YOUR WORKSPACE</p><h1>Sign in to Planner</h1><p>Planner data is private to your Viora account and syncs through Viora’s server.</p><a class="button primary" href="login.html">Continue with Google</a></div>
+  <div class="gate-card"><a class="brand" href="index.html"><img src="assets/mark.png" alt="" width="26" height="26">Viora AI</a><p class="eyebrow">YOUR WORKSPACE</p><h1>Sign in to Planner</h1><p>Planner data is private to your Viora account and syncs through Viora’s server.</p><a class="button primary" href="login.html">Continue with Google</a></div>
 </div>
 <div class="app" id="planner-app" hidden>
   <aside class="sidebar" id="sidebar">
-    <div class="brand-row"><a class="brand" href="app.html"><span class="orb"></span>Viora</a><button class="icon-button mobile-close" id="close-sidebar" aria-label="Close navigation"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="brand-row"><a class="brand" href="app.html"><img src="assets/mark.png" alt="" width="26" height="26">Viora AI</a><button class="icon-button mobile-close" id="close-sidebar" aria-label="Close navigation"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <a class="back-chat" href="app.html"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>Back to AI Chat</a>
     <div class="workspace-label">WORKSPACE <button id="add-project" class="tiny-add" title="Create project" aria-label="Create project"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
     <div class="side-scroll">

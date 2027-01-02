@@ -1,0 +1,16 @@
+/* Sidebar and rounded sheet for Plugins, matching the rest of the app. */
+.vx-side{display:none}
+@media (min-width:821px){
+  body,:root[data-theme="dark"] body{padding-left:264px;background:color-mix(in srgb,var(--accent) 7%,var(--bg,#fff))}
+  .vx-side{display:flex;flex-direction:column;gap:1px;position:fixed;inset:0 auto 0 0;width:264px;padding:12px;overflow-y:auto;z-index:31}
+  .vx-logo{display:flex;align-items:center;gap:10px;padding:6px 10px 10px;font-size:18px;font-weight:650;text-decoration:none;color:var(--text)}
+  .vx-side h6{margin:8px 12px 3px;font-size:11px;letter-spacing:.1em;color:var(--muted);font-weight:600}
+  .vx-side>a:not(.vx-logo){display:flex;align-items:center;gap:12px;min-height:36px;padding:0 12px;border-radius:12px;font-size:14px;font-weight:500;color:var(--muted);text-decoration:none}
+  .vx-side>a:not(.vx-logo):hover{background:var(--hover);color:var(--text)}
+  .vx-side>a[aria-current]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent-ink)}
+  .vx-ico{width:18px;height:18px;display:inline-block}
+  .vx-ico svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+  .pl-top{margin:6px 6px 0 0;border-radius:20px 20px 0 0;justify-content:flex-end;background:var(--panel,var(--glass))}
+  .pl-brand,.pl-top nav a[href="/app.html"]{display:none}
+  .pl-main{width:auto;margin:0 6px 6px 0;min-height:calc(100vh - 74px);background:var(--panel,var(--glass));border-radius:0 0 20px 20px}
+}
