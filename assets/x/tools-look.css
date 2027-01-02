@@ -7,3 +7,10 @@ body,:root[data-theme="dark"] body{background:color-mix(in srgb,var(--accent) 7%
 }
 :root[data-narrow] .page{max-width:820px}
 .content .card{box-shadow:none;border:1px solid var(--line)}
+/* Shorter screens such as a tablet held sideways: tighter rows, so the whole menu and the theme button fit. */
+@media (min-width:821px) and (max-height:880px){
+  .nav{padding-block:10px;gap:4px}
+  .nav .nav-links a{min-height:36px;padding-block:4px}
+  .nav .nav-links{gap:0}
+  .nav h6{margin-block:6px 2px}
+}
