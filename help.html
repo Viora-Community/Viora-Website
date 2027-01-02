@@ -24,7 +24,7 @@
     <h1>How can we <span class="grad-text">help</span>?</h1>
     <p>Search guides and answers, or browse by topic.</p>
     <div class="search"><span data-i="search"></span><input id="help-search" type="search" placeholder="Search guides and answers…" aria-label="Search the help center" autocomplete="off"></div>
-    <div class="chips" role="group" aria-label="Topics"><button class="chip" data-cat="all" aria-pressed="true" type="button">All topics</button><button class="chip" data-cat="assistants" aria-pressed="false" type="button">Assistants</button><button class="chip" data-cat="agents" aria-pressed="false" type="button">Agents &amp; memory</button><button class="chip" data-cat="humanizer" aria-pressed="false" type="button">Humanizer</button><button class="chip" data-cat="backup" aria-pressed="false" type="button">Account &amp; backup</button><button class="chip" data-cat="troubleshooting" aria-pressed="false" type="button">Troubleshooting</button></div>
+    <div class="chips" role="group" aria-label="Topics"><button class="chip" data-cat="all" aria-pressed="true" type="button">All topics</button><button class="chip" data-cat="website" aria-pressed="false" type="button">Website</button><button class="chip" data-cat="assistants" aria-pressed="false" type="button">Assistants</button><button class="chip" data-cat="agents" aria-pressed="false" type="button">Agents &amp; memory</button><button class="chip" data-cat="humanizer" aria-pressed="false" type="button">Humanizer</button><button class="chip" data-cat="backup" aria-pressed="false" type="button">Account &amp; backup</button><button class="chip" data-cat="troubleshooting" aria-pressed="false" type="button">Troubleshooting</button></div>
   </section>
 
   <div class="help-grid">
@@ -32,7 +32,7 @@
       <a href="#start">Get started</a><a href="#faq">Questions &amp; answers</a><a href="#troubleshooting">Troubleshooting</a><a href="#contact">Contact us</a></nav>
     <div>
       <section class="help-sec" id="start">
-        <h2>Get started in four steps</h2><p class="lead">From zero to your first answer.</p>
+        <h2>Get started in four steps</h2><p class="lead">Using the browser extension. To use Viora without installing anything, <a href="app.html" style="text-decoration:underline">open the website</a>.</p>
         <div class="quick">
           <div class="qcard" id="install"><div class="num">1</div><div><b>Install Viora</b><span>Add the extension to Chrome (version 116 or newer). No key or setup needed.</span></div></div>
           <div class="qcard"><div class="num">2</div><div><b>Open the panel</b><span>Click the Viora icon or press <span class="code">Ctrl</span>+<span class="code">Shift</span>+<span class="code">Y</span>.</span></div></div>
@@ -45,6 +45,17 @@
       <section class="help-sec" id="faq">
         <h2>Questions &amp; answers</h2><p class="lead">Tap a question to expand it.</p>
         <div id="help-empty" class="empty"><b>No matches.</b><br>Try a different word, or <a href="#contact" style="color:var(--accent-ink);text-decoration:underline">ask us directly</a>.</div>
+        <div class="group" id="g-website"><h3 class="group-title"><span data-i="zap"></span>Viora website</h3><div class="faq-list">
+<details class="q" data-cat="website"><summary>Do I need an account to use the website?<span data-i="chev"></span></summary><div class="ans"><p>Yes. The website asks you to sign in. The browser extension works without an account.</p></div></details>
+<details class="q" data-cat="website"><summary>Where do I find everything?<span data-i="chev"></span></summary><div class="ans"><p>Use the sidebar. <b>AI Chat</b>, <b>Daily briefing</b> and <b>Planner</b> are at the top, <b>Study</b>, <b>Deep Research</b> and <b>Notebooks</b> are under Learn, and <b>Agents</b> and <b>Resume builder</b> are under Create. On a phone, open the menu button first.</p></div></details>
+<details class="q" data-cat="website"><summary>Where is my chat history?<span data-i="chev"></span></summary><div class="ans"><p>In the sidebar of AI Chat, under <b>Chat history</b>. Use <b>Search chats</b> to find an old one. Chats are saved in the browser you used, so another device or browser will not show them, and clearing site data removes them.</p></div></details>
+<details class="q" data-cat="website"><summary>How do I get an agent to do a task?<span data-i="chev"></span></summary><div class="ans"><p>Open <b>Agents</b>, type your task under <b>What do you want done?</b> and press <b>Start</b>. Viora picks an agent. To change the result, write in <b>Ask for changes or a follow-up</b>. To make your own agent, use the <b>New agent</b> card.</p></div></details>
+<details class="q" data-cat="website"><summary>How do I research a topic?<span data-i="chev"></span></summary><div class="ans"><p>Open <b>Deep Research</b> and type your question. Press <b>Research this</b>, or <b>Preview the plan first</b> to check the plan. The finished report lists its sources and is saved to Notebooks. Check important points against those sources.</p></div></details>
+<details class="q" data-cat="website"><summary>My research stopped before writing a report. What now?<span data-i="chev"></span></summary><div class="ans"><p>Press <b>Retry</b> to try again. The <b>Sources</b> tab shows the pages that were found. If it stops again, try a more specific question.</p></div></details>
+<details class="q" data-cat="website"><summary>How do I study with flashcards?<span data-i="chev"></span></summary><div class="ans"><p>Open <b>Study</b>, type a topic or paste your notes, choose how many cards, and press <b>Make study set</b>. You can flip through the cards or take a quiz. You can also start from a document in Notebooks.</p></div></details>
+<details class="q" data-cat="website"><summary>How do I make a resume?<span data-i="chev"></span></summary><div class="ans"><p>Open <b>Resume builder</b> and type the facts about yourself. Viora improves the wording, then you edit it and save it as a PDF. Read it carefully and make sure everything is true before you send it.</p></div></details>
+</div></div>
+
         <div class="group" id="g-assistants"><h3 class="group-title"><span data-i="zap"></span>Assistants</h3><div class="faq-list">
 <details class="q" data-cat="assistants"><summary>Which assistant should I use?<span data-i="chev"></span></summary><div class="ans"><p>Use <b>Flash</b> for everyday questions, <b>Deep Search</b> when you want sources and fresh facts, <b>Math &amp; Code</b> for calculations and programming, and <b>Humanizer</b> to polish clarity, flow, and tone.</p><p>Switch with the pill next to the Viora name at the top of the panel.</p></div></details>
 <details class="q" data-cat="assistants"><summary>Why does an answer show sources sometimes and not others?<span data-i="chev"></span></summary><div class="ans"><p>Viora decides whether current or outside information is needed before answering. Small talk, writing, maths, code, and stable facts usually skip search, even in Pro Search. When it researches, sources appear below the answer.</p><p>Open the <b>…</b> menu under a reply and choose <b>Sources</b> to see the numbered list.</p></div></details>
@@ -64,7 +75,7 @@
 <details class="q" data-cat="humanizer"><summary>Will it beat every AI detector?<span data-i="chev"></span></summary><div class="ans"><p>No tool can promise that, and Viora cannot see ZeroGPT or any other detector's score. Viora measures the text itself: stock phrases, sentence variety, repeated sentence openers, and facts kept. Detectors disagree with each other and can flag human writing. Read the result before you submit it.</p></div></details>
 </div></div>
 <div class="group" id="g-backup"><h3 class="group-title"><span data-i="cloud"></span>Account &amp; backup</h3><div class="faq-list">
-<details class="q" data-cat="backup"><summary>Do I need an account?<span data-i="chev"></span></summary><div class="ans"><p>No. Everything works without one. An account only adds cloud backup and syncing across devices.</p></div></details>
+<details class="q" data-cat="backup"><summary>Do I need an account for the extension?<span data-i="chev"></span></summary><div class="ans"><p>No. The extension works without one. An account adds cloud backup and syncing across devices. The website does ask you to sign in.</p></div></details>
 <details class="q" data-cat="backup" id="backup-how"><summary>How do I back up my chats?<span data-i="chev"></span></summary><div class="ans"><p>Open Viora → <b>Settings → Account</b>, create an account or sign in, then press <b>Back up now</b>. After that, changes upload automatically about 30 seconds later, even with the panel closed. Use <b>Restore from cloud</b> on a new device.</p></div></details>
 <details class="q" data-cat="backup"><summary>What does a sync "conflict" mean?<span data-i="chev"></span></summary><div class="ans"><p>Another device backed up since this one last synced, so Viora stops instead of overwriting newer data. Press <b>Restore from cloud</b> to take the cloud copy, or <b>Back up now</b> to replace it with this device's copy.</p></div></details>
 <details class="q" data-cat="backup"><summary>Are my API keys uploaded?<span data-i="chev"></span></summary><div class="ans"><p>No. Personal API keys and per-device model memory are never part of a backup.</p></div></details>
@@ -86,7 +97,7 @@
       <section class="help-sec" id="contact">
         <h2>Get help</h2><p class="lead">Report a bug or share the steps and message you saw so the problem can be investigated.</p>
         <div class="contact">
-          <a class="c-card" href="https://github.com/Mr-Hacker-2/Viora-Website/issues" target="_blank" rel="noopener noreferrer"><span data-i="bug"></span><b>Report an issue</b><span>Open the Viora Website issue tracker on GitHub.</span></a>
+          <a class="c-card" href="https://github.com/Viora-Community/Viora-Website/issues" target="_blank" rel="noopener noreferrer"><span data-i="bug"></span><b>Report an issue</b><span>Open the Viora Website issue tracker on GitHub.</span></a>
           <a class="c-card" href="login.html"><span data-i="user"></span><b>Manage your account</b><span>Sign in to see your details and sync info.</span></a>
         </div>
         <h3 style="margin-top:28px">Send feedback</h3>
